@@ -43,12 +43,14 @@ There are **three matcher flavors**:
   `GetLocation`/`GetTitle` are **page-level** (no selector) — pass `b` as `Eventually`'s actual; the matcher ignores it and reads the page each poll. `b.InvokeOn`/`b.InvokeWith` call a method (or arbitrary callable) on the matched element and follow the **same trailing-pointer convention** — the *last* arg captures the return value; pass `nil` to discard it:
 
   ```go
-  var rect map[string]any
-  Eventually(sel).Should(b.InvokeOn("getBoundingClientRect", &rect))
+  var names []string
+  Eventually(sel).Should(b.InvokeOn("getAttributeNames", &names))           // capture the return value
   Eventually(sel).Should(b.InvokeOn("setAttribute", "data-age", "17", nil)) // method args, discard return
   var n int
   Eventually(sel).Should(b.InvokeWith("el=>el.children.length", &n))
   ```
+
+  Capture coerces the JS return value (string/number/bool/array → your pointer's type). A host object whose fields live on a prototype — notably a `DOMRect` from `getBoundingClientRect()` — serializes to `{}`, so capture the scalar you need or return a plain object literal: `b.InvokeWith("el=>{const r=el.getBoundingClientRect();return {top:r.top,left:r.left}}", &box)`.
 
 **The matcher form has no downside — there is no immediate form to weigh it against.** Firing a read or action a frame too early (right after a re-render, a list load, an injected node) used to no-op or hit a stale element and surface the failure downstream; with everything polling inside `Eventually`, that footgun is gone by construction. Full catalog of remaining flake smells + fixes: `biloba:flaky-specs`.
 

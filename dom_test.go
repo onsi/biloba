@@ -1131,6 +1131,12 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			Ω(magic).Should(Equal("on"))
 		})
 
+		It("fails its attempt when the trailing capture argument is neither a pointer nor nil", func() {
+			match, err := b.InvokeOn("click", 42).Match(".notice")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring("the last argument must be a capture pointer or nil")))
+		})
+
 		It("fails if the dom element does not exist", func() {
 			match, err := b.InvokeOn("click", nil).Match("#non-existing")
 			Ω(match).Should(BeFalse())
@@ -1168,6 +1174,13 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			Ω(result).Should(Equal("henry!"))
 		})
 
+		It("captures an object return value into a map", func() {
+			var info map[string]any
+			Eventually(".notice").Should(b.InvokeWith("(n) => ({tag: n.tagName, name: n.dataset.name})", &info))
+			Ω(info).Should(HaveKeyWithValue("tag", "DIV"))
+			Ω(info).Should(HaveKeyWithValue("name", "henry"))
+		})
+
 		It("fails if the dom element does not exist", func() {
 			match, err := b.InvokeWith("(n) => 1", nil).Match("#non-existing")
 			Ω(match).Should(BeFalse())
@@ -1178,6 +1191,12 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			match, err := b.InvokeWith("(n) => 1").Match(".notice")
 			Ω(match).Should(BeFalse())
 			Ω(err).Should(MatchError(ContainSubstring("InvokeWith requires a trailing capture pointer or nil")))
+		})
+
+		It("fails its attempt when the trailing capture argument is neither a pointer nor nil", func() {
+			match, err := b.InvokeWith("(n) => 1", 42).Match(".notice")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring("the last argument must be a capture pointer or nil")))
 		})
 	})
 

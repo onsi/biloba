@@ -135,6 +135,15 @@ var _ = Describe("Property and attribute capture matchers", func() {
 			Ω(party).Should(ConsistOf("luke", "han", "vader"))
 		})
 
+		It("captures an empty-string value as \"\" rather than treating it as absent", func() {
+			// GetValue is allowNil: a present-but-falsy value (false/""/empty) must be
+			// captured, not retried away. Empty the field, then confirm we read back "".
+			Eventually("#text-input").Should(b.SetValue(""))
+			var v string
+			Eventually("#text-input").Should(b.GetValue(&v))
+			Ω(v).Should(Equal(""))
+		})
+
 		It("retries (and times out) when the element does not exist", func() {
 			var v string
 			match, err := b.GetValue(&v).Match("#non-existing")

@@ -110,9 +110,10 @@ Three pathways, all flow through every method/matcher. **CSS is the default** (t
 - `b.SetUpload(path)` or `b.SetUpload([]string{...})` (matcher) — set `<input type=file>` files via CDP (paths must exist on Chrome's machine); fires `change`: `Eventually(sel).Should(b.SetUpload("/abs/path"))`. Multiple files must be a single `[]string`.
 
 ## Run JS on selected elements  (matcher-only; **last arg is the capture pointer, or `nil` to discard**)
-- `b.InvokeOn(method, ...args, dest)` (matcher) — `el[method](...invokeArgs)` on the first match. Trailing `dest` is a pointer the return value is coerced into, or `nil`: `Eventually(sel).Should(b.InvokeOn("getBoundingClientRect", &rect))`; `Eventually(sel).Should(b.InvokeOn("setAttribute", "data-age", "17", nil))`.
+- `b.InvokeOn(method, ...args, dest)` (matcher) — `el[method](...invokeArgs)` on the first match. Trailing `dest` is a pointer the return value is coerced into, or `nil`: `Eventually(sel).Should(b.InvokeOn("getAttributeNames", &names))`; `Eventually(sel).Should(b.InvokeOn("setAttribute", "data-age", "17", nil))`.
 - `b.InvokeWith(jsFn, ...args, dest)` (matcher) — `jsFn(el, ...invokeArgs)` on the first match; same trailing-pointer convention: `Eventually(sel).Should(b.InvokeWith("el=>el.children.length", &n))`; `Eventually(sel).Should(b.InvokeWith("(el,t)=>el.append(t)", "hi", nil))`.
 - The trailing `dest` is **required** (a pointer or `nil`) — there is no zero-arg form. (Removed: `InvokeOnEach`/`InvokeWithEach`.)
+- Capture coerces the return *by value*: a `DOMRect` (`getBoundingClientRect()`) serializes to `{}` (its fields are prototype getters) — capture a scalar field or return a plain object literal from `InvokeWith`.
 
 ## Dialogs  (register handlers BEFORE the triggering action; per-tab; reset by Prepare)
 - `b.HandleAlertDialogs()` / `HandleConfirmDialogs()` / `HandlePromptDialogs()` / `HandleBeforeUnloadDialogs()` → `DialogHandler`.

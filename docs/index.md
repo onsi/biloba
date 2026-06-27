@@ -1731,16 +1731,24 @@ At the end of the day, Biloba can give you a pile of DOM methods and matchers bu
 You invoke a method defined on a DOM element (e.g. `getBoundingClientRect()` or `setAttribute(...)`) with `b.InvokeOn`:
 
 ```go
-var rect map[string]any
-Eventually("input.login").Should(b.InvokeOn("getBoundingClientRect", &rect)) // capture the return value
-
 var names []string
-Eventually(".notice").Should(b.InvokeOn("getAttributeNames", &names))
+Eventually(".notice").Should(b.InvokeOn("getAttributeNames", &names)) // capture the return value
+
+var age string
+Eventually(".notice").Should(b.InvokeOn("getAttribute", "data-age", &age)) // method arg + capture
 
 Eventually(".notice").Should(b.InvokeOn("setAttribute", "data-age", "17", nil)) // 2 method args, discard the return value
 ```
 
 Each polls until an element matches and the method is defined on it, then calls `el[methodName](...args)`.  The trailing `nil` in the last example is the "discard the return value" opt-out; omit it and the matcher will complain that it needs a trailing capture pointer or `nil`.
+
+The captured value is coerced via the [`Get*` rules](#reading-values-the-get-capture-matchers), which round-trip the JS value by value.  One gotcha: a host object whose properties live on its prototype — most commonly the `DOMRect` returned by `getBoundingClientRect()` — serializes to an empty `{}`.  To capture geometry, read the field you want (`b.InvokeWith("el => el.getBoundingClientRect().top", &top)`) or return a plain object literal that copies the fields:
+
+```go
+var box map[string]any
+Eventually("input.login").Should(b.InvokeWith(
+    "el => { const r = el.getBoundingClientRect(); return {top: r.top, left: r.left, width: r.width, height: r.height} }", &box))
+```
 
 If you want to do something more complex with the element - or call several methods atomically - use `b.InvokeWith`.  It takes a callable snippet of javascript and invokes it, passing in the element followed by any invocation args.  The same trailing-pointer convention applies:
 

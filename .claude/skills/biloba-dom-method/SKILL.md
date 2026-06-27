@@ -95,10 +95,12 @@ Rules for capture matchers: element absent ⇒ `(false, r.Error())`; `nil`/undef
 **`InvokeOn`/`InvokeWith`** are matcher-only with a firm convention: **the last element of `args` is the capture pointer (or `nil` to discard the return value)**; everything before it is passed to the method/script. Split `dest := args[len-1]` / `invokeArgs := args[:len-1]`, validate `dest` is a pointer or nil, and on success `assignCaptured(dest, r.Result)`. `len(args)==0` is a programmer error the matcher reports.
 
 ```go
-Eventually(sel).Should(b.InvokeOn("getBoundingClientRect", &rect))
+Eventually(sel).Should(b.InvokeOn("getAttributeNames", &names))           // capture the return value
 Eventually(sel).Should(b.InvokeOn("setAttribute", "data-age", "17", nil)) // 2 method args, discard return
 Eventually(sel).Should(b.InvokeWith("el=>el.children.length", &n))
 ```
+
+Capture coerces via `assignCaptured`, so the return value must JSON-round-trip: a `DOMRect` (`getBoundingClientRect()`) serializes to `{}` because its fields live on the prototype — capture a scalar field, or return a plain object literal from `InvokeWith`.
 
 **First-vs-all naming.** A bare matcher acts on the **first** match; the `Each*` counterpart asserts over **all** matches (over the `[]any` of values). When you add a first-element matcher, consider its `Each*` sibling, mirroring `HaveProperty`/`EachHaveProperty`, `HaveAttribute`/`EachHaveAttribute`, `HaveClass`/`EachHaveClass`. The `Each*` two-mode shape (0 args = every match has it; 1+ args = a single matcher applied to the slice, or `HaveExactElements` over the values) is the template — `EachHaveAttribute` was added by mirroring `EachHaveProperty` exactly and reusing the `getAttributeForEach` JS handler. (There is no `Get*ForEach` capture-into-slice family — capture a slice with `GetProperty(prop, &[]string{...})` or assert with `EachHaveProperty`.)
 

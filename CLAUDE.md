@@ -21,16 +21,21 @@ Every design decision traces back to one of these. When in doubt, weigh changes 
 - **Tabs.** `b` is the reusable root tab (never closed). `b.NewTab()` makes an isolated tab (its own `BrowserContextID`, i.e. incognito-like). Spawned tabs inherit their opener's context. `b.Prepare()` closes everything but the root and resets state.
 - **chromedp escape hatch.** Every tab exposes `b.Context`; Biloba deliberately does not hide chromedp/cdproto. Missing features (e.g. cookies) are expected to be done through `b.Context` until/unless Biloba grows native support.
 
-## The dual immediate/matcher API convention
+## The matcher-only API convention
 
-This is the single most important pattern to preserve. Many DOM methods have **two forms** keyed on argument count:
+This is the single most important pattern to preserve. **There is no immediate mode** — every DOM interaction and read is a Gomega matcher the user wraps in `Eventually`/`Consistently`/`Expect`; the selector is supplied by the assertion's *actual*, not passed to the method. **Biloba itself never polls** — it returns matchers and lets the user drive the polling. (This replaced the old dual immediate/matcher API, which hard-failed via `gt.Fatalf` and was a chronic flake footgun — removed pre-1.0 on the `drop-immediate-mode` work.)
 
-- **Fully-applied → acts immediately, fails the test on error.** `b.Click("#go")`, `b.SetValue("#x", 3)`, `b.GetProperty(sel, "href")`.
-- **Under-applied → returns a Gomega matcher you poll.** `Eventually("#go").Should(b.Click())`, `Eventually("#x").Should(b.SetValue(3))`.
+Three matcher flavors:
 
-Immediate methods call `b.gt.Helper()` then `b.gt.Fatalf(...)` on error. Matchers are built with `gcustom.MakeMatcher` and return `(bool, error)` (commonly via `bilobaJSResponse.MatcherResult()`), using `.WithMessage`/`.WithTemplate` for failure output. **Biloba itself never polls** — it returns matchers and lets the user wrap them in `Eventually`/`Consistently`.
+- **Assert** — `Have*` / `Each*` / `Be*`. `Eventually(sel).Should(b.HaveClass("open"))`, `b.HaveProperty(name, expected)`, `b.BeVisible()`.
+- **Capture** — `Get*`. A trailing **pointer** receives the value, type-coerced; selector is the actual. `Eventually(sel).Should(b.GetProperty("href", &s))`, `b.GetValue(&v)`, `b.GetInnerText(&s)`. Page-level `GetLocation`/`GetTitle` ignore the actual (carrier idiom: `Eventually(b).Should(b.GetTitle(&t))`). Coercion + the `captureMatcher`/`assignCaptured`/`failingMatcher` helpers live in `capture.go`.
+- **Action** — `Click`, `SetValue`, `Tap`, `Type`, `SetUpload`, … matcher-only: `Eventually(sel).Should(b.Click())`, `Eventually(sel).Should(b.SetValue(3))`. `InvokeOn`/`InvokeWith` are matchers where the **last arg is a capture pointer (or `nil` to discard)**.
 
-Also common: a `Foo`/`HaveFoo`/`EachHaveFoo` family — `Foo` acts on the **first** match, `FooForEach`/`EachHaveFoo` act on **all** matches (returning/asserting slices, empty when nothing matches). The "first vs. all" distinction is conveyed by the method name.
+Matchers are built with `gcustom.MakeMatcher` and return `(bool, error)` (commonly via `bilobaJSResponse.MatcherResult()`), using `.WithMessage`/`.WithTemplate` for failure output. **An absent element / uncoercible value returns `(false, err)`** so `Eventually` *retries* (a returned error does not abort an `Eventually`, only a panic does) — Biloba methods must never `gt.Fatalf`/panic from a matcher. Construction-time programmer errors (bad arity, a non-pointer capture target) are surfaced as a `failingMatcher` rather than a panic.
+
+A few non-DOM helpers remain **immediate** by design (no selector, no readiness race): `SendKeys`, `Run`/`RunAsync` (pollable as plain funcs via `Eventually(b.Run)`), `ClearSelection`, and Class-4 page/session/setup (cookies, storage accessors, tabs, navigation, screenshots, dialogs, downloads, network).
+
+Also common: a first-vs-all naming split — a bare matcher acts on the **first** match; the `Each*` sibling asserts **all** matches (`HaveProperty`/`EachHaveProperty`, `HaveAttribute`/`EachHaveAttribute`, `BeVisible`/`EachBeVisible`). The "first vs. all" distinction is conveyed by the method name.
 
 ## Testing
 
