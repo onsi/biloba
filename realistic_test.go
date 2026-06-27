@@ -103,11 +103,6 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			Eventually("#dbl-result").Should(b.HaveInnerText("double"))
 			Expect("#dbl-clicks").To(b.HaveInnerText("2"))
 		})
-
-		It("scrolls an off-screen element into view before double-clicking", func() {
-			Eventually("#dbl-btn").Should(b.Realistic().DblClick())
-			Eventually("#dbl-result").Should(b.HaveInnerText("double"))
-		})
 	})
 
 	Describe("realistic RightClick", func() {

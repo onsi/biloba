@@ -10,7 +10,7 @@ Terse lookup. **Everything DOM is a matcher — there is no immediate mode.** Yo
 - **(matcher)** = returns a matcher; the selector is the `Eventually` actual.
 - **(capture)** = a `Get*` matcher: the selector is the actual, a **trailing pointer** receives the value (type-coerced). Wrong/uncoercible type or absent element ⇒ never matches ⇒ `Eventually` times out (it retries through transient absence). Idiom: `Eventually(sel).Should(b.GetProperty("href", &s))`.
 - **(assert)** = a `Have*`/`Each*`/`Be*` matcher that asserts a condition.
-- **first** = acts on / asserts the first match; **each** (`Each*`) = asserts over all matches (vacuously true / empty when none).
+- **first** = acts on / asserts the first match; **each** (`Each*`) = asserts over all matches (fails when none match).
 
 Selectors are CSS strings, `XPath` (see `biloba:xpath`), or semantic **`Locator`**s. Full docs: <https://onsi.github.io/biloba/>.
 
@@ -56,15 +56,15 @@ Three pathways, all flow through every method/matcher. **CSS is the default** (t
 ## Existence, count, visibility, enabled
 - `b.Exist()` (assert) — element matches. (No `HasElement` — use `Eventually(sel).Should(b.Exist())`.)
 - `b.HaveCount(int|matcher)` (assert) — number of matches. (No `Count` — use `HaveCount`.)
-- `b.BeVisible()` (assert) — non-zero `offsetWidth`/`offsetHeight`. / `b.EachBeVisible()` (assert) — every match visible (vacuously true if none).
-- `b.BeEnabled()` (assert) — `!el.disabled`. / `b.EachBeEnabled()` (assert) — every match enabled (vacuously true if none).
+- `b.BeVisible()` (assert) — non-zero `offsetWidth`/`offsetHeight`. / `b.EachBeVisible()` (assert) — every match visible (fails if none match).
+- `b.BeEnabled()` (assert) — `!el.disabled`. / `b.EachBeEnabled()` (assert) — every match enabled (fails if none match).
 - `b.BeClickable()` (assert) — visible + enabled + topmost at its center (deterministic occlusion guard; opt-in, `Click` does **not** run it).
 
 ## Contents, classes, attributes, state
 - `b.GetInnerText(&dest)` (capture) — `innerText` of the first match. / `b.HaveInnerText(string|matcher)` (assert, exact) / `b.EachHaveInnerText(...)` (assert, over all matches).
 - `b.GetTextContent(&dest)` (capture) — `textContent` of the first match. / `b.HaveTextContent(string|matcher)` (assert) / `b.EachHaveTextContent(...)` (assert).
 - `b.HaveText(string|matcher)` (assert) — trims & collapses whitespace before matching.
-- `b.HaveClass(string|matcher)` (assert) — string ⇒ "list contains"; matcher receives `[]string`. / `b.EachHaveClass(string)` (assert) — every match has the class (vacuously true if none).
+- `b.HaveClass(string|matcher)` (assert) — string ⇒ "list contains"; matcher receives `[]string`. / `b.EachHaveClass(string)` (assert) — every match has the class (fails if none match).
 - `b.HaveAttribute(name[, string|matcher])` (assert) — HTML attribute via `getAttribute`. / `b.EachHaveAttribute(name[, ...])` (assert) — every match has the attribute (0 args), or a matcher / `HaveExactElements` over the `[]any` of values (1+ args) — mirrors `EachHaveProperty`.
 - `b.HaveComputedStyle(prop, string|matcher)` (assert) — via `getComputedStyle`.
 - `b.BeChecked()` (assert) — checkbox/radio checked.

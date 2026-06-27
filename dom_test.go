@@ -104,8 +104,8 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			Ω(".each-vis").ShouldNot(b.EachBeVisible())
 		})
 
-		It("matches vacuously when no elements match the selector", func() {
-			Ω(".non-existing").Should(b.EachBeVisible())
+		It("fails when no elements match the selector", func() {
+			Ω(".non-existing").ShouldNot(b.EachBeVisible())
 		})
 
 		It("fails the spec via the immediate-failure path of a captured failure", func() {
@@ -129,8 +129,8 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			Ω(".each-vis").Should(b.EachBeEnabled())
 		})
 
-		It("matches vacuously when no elements match the selector", func() {
-			Ω(".non-existing").Should(b.EachBeEnabled())
+		It("fails when no elements match the selector", func() {
+			Ω(".non-existing").ShouldNot(b.EachBeEnabled())
 		})
 	})
 
@@ -144,8 +144,8 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			Ω("#each-group > *").ShouldNot(b.EachHaveClass("tagged"))
 		})
 
-		It("matches vacuously when no elements match the selector", func() {
-			Ω(".non-existing").Should(b.EachHaveClass("tagged"))
+		It("fails when no elements match the selector", func() {
+			Ω(".non-existing").ShouldNot(b.EachHaveClass("tagged"))
 		})
 	})
 

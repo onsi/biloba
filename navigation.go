@@ -122,7 +122,7 @@ func (b *Biloba) HaveURL(expected any) types.GomegaMatcher {
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
-	return gcustom.MakeMatcher(func(_ *Biloba) (bool, error) {
+	return gcustom.MakeMatcher(func(_ any) (bool, error) {
 		location, err := b.location()
 		if err != nil {
 			return false, err
@@ -166,7 +166,7 @@ func (b *Biloba) HaveTitle(expected any) types.GomegaMatcher {
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
-	return gcustom.MakeMatcher(func(_ *Biloba) (bool, error) {
+	return gcustom.MakeMatcher(func(_ any) (bool, error) {
 		title, err := b.title()
 		if err != nil {
 			return false, err

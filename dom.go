@@ -162,7 +162,7 @@ func (b *Biloba) BeEnabled() types.GomegaMatcher {
 }
 
 /*
-EachBeVisible() is a Gomega matcher that passes if every element returned by selector is visible.  It passes vacuously when no elements match.
+EachBeVisible() is a Gomega matcher that passes if every element returned by selector is visible.  It fails when no elements match.
 
 Use it like this:
 
@@ -180,7 +180,7 @@ func (b *Biloba) EachBeVisible() types.GomegaMatcher {
 }
 
 /*
-EachBeEnabled() is a Gomega matcher that passes if every element returned by selector is not disabled.  It passes vacuously when no elements match.
+EachBeEnabled() is a Gomega matcher that passes if every element returned by selector is not disabled.  It fails when no elements match.
 
 Use it like this:
 
@@ -559,7 +559,7 @@ func (b *Biloba) HaveClass(expected string) types.GomegaMatcher {
 }
 
 /*
-EachHaveClass returns a Gomega matcher to assert that every element matching selector has the expected class.  It passes vacuously when no elements match.
+EachHaveClass returns a Gomega matcher to assert that every element matching selector has the expected class.  It fails when no elements match.
 
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
@@ -574,7 +574,7 @@ func (b *Biloba) EachHaveClass(expected string) types.GomegaMatcher {
 		}
 		data["Result"] = r.Result
 		if classLists, ok := r.Result.([]any); ok && len(classLists) == 0 {
-			return true, nil // vacuously true when no elements match
+			return false, nil // fails when no elements match (consistent across the Each* family)
 		}
 		return matcher.Match(data["Result"])
 	}).WithTemplate("EachHaveClass for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)
@@ -645,7 +645,7 @@ func (b *Biloba) HaveAttribute(name string, expected ...any) types.GomegaMatcher
 }
 
 /*
-EachHaveAttribute() is a Gomega matcher with two modes of operation, mirroring [Biloba.EachHaveProperty] for HTML attributes (via getAttribute).
+EachHaveAttribute() is a Gomega matcher with two modes of operation, mirroring [Biloba.EachHaveProperty] for HTML attributes (via getAttribute).  Like the rest of the Each* family it fails when no elements match.
 
 When invoked with only the attribute name, it passes if every element matching selector has the requested attribute:
 

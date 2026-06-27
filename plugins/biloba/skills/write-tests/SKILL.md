@@ -54,7 +54,7 @@ There are **three matcher flavors**:
 
 **The matcher form has no downside — there is no immediate form to weigh it against.** Firing a read or action a frame too early (right after a re-render, a list load, an injected node) used to no-op or hit a stale element and surface the failure downstream; with everything polling inside `Eventually`, that footgun is gone by construction. Full catalog of remaining flake smells + fixes: `biloba:flaky-specs`.
 
-**First-vs-all naming.** A bare matcher acts on / asserts the **first** match; the `Each*` sibling asserts over **all** matches (empty slice when nothing matches): `HaveInnerText` vs `EachHaveInnerText`; `HaveProperty` vs `EachHaveProperty`; `HaveAttribute` vs `EachHaveAttribute`; `HaveClass` vs `EachHaveClass`. The name tells you which. (Capture matchers have only a first-match form — to read *every* match, assert with an `Each*` matcher instead.)
+**First-vs-all naming.** A bare matcher acts on / asserts the **first** match; the `Each*` sibling asserts over **all** matches (and fails when nothing matches): `HaveInnerText` vs `EachHaveInnerText`; `HaveProperty` vs `EachHaveProperty`; `HaveAttribute` vs `EachHaveAttribute`; `HaveClass` vs `EachHaveClass`. The name tells you which. (Capture matchers have only a first-match form — to read *every* match, assert with an `Each*` matcher instead.)
 
 ## The spec shape
 

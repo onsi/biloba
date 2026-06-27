@@ -35,7 +35,7 @@ There are three matcher flavors:
 Primitives are registered as `b.<name> = ...` inside the `if (!window["_biloba"])` block. Use the existing combinators — match the dense, functional style:
 
 - `one(...chain)` — operates on the **first** element matching the selector. Each step in the chain is `(n, ...args) => r(...)`; the chain short-circuits if a step's `success` is falsy. Use this for single-element actions/checks. Existence is validated for you (`one` returns an error if `sel(s)` is null).
-- `each(cb)` — operates on **all** matching elements; `cb` receives the node array. Use this for `Each*` matcher behavior (e.g. the `getPropertyForEach`/`getAttributeForEach` handlers that back `EachHaveProperty`/`EachHaveAttribute`); returns an empty result when nothing matches rather than erroring.
+- `each(cb)` — operates on **all** matching elements; `cb` receives the node array. Use this for `Each*` matcher behavior (e.g. the `getPropertyForEach`/`getAttributeForEach` handlers that back `EachHaveProperty`/`EachHaveAttribute`); `selEach` returns an empty node list rather than erroring when nothing matches, and every `Each*` matcher treats zero matches as a failure.
 - Result helpers: `r(success, guardMessage)` for boolean checks (a falsy `success` yields a failure with `guardMessage`), `rErr(msg)` for hard errors, `rRes(value)` to return a value.
 - `dispatchInputChange(n)` fires `input`+`change` events — reuse it for anything that mutates form state.
 
