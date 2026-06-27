@@ -87,21 +87,31 @@ func (b *Biloba) NavigateWithStatus(url string, status int) *Biloba {
 	return b
 }
 
-/*
-Location() returns the location (i.e. url) of the current tab.
-*/
-func (b *Biloba) Location() string {
+// location reads the current tab's URL.  It is the internal read behind HaveURL/GetLocation and the
+// tab/cookie helpers; an error is propagated so matcher callers keep polling and surfaced as "" to
+// plain-string callers.
+func (b *Biloba) location() (string, error) {
 	var location string
 	err := chromedp.Run(b.Context, chromedp.Location(&location))
-	if err != nil {
-		b.gt.Fatalf("Failed to fetch location:\n%s", err.Error())
-		return ""
-	}
-	return location
+	return location, err
 }
 
 /*
-HaveURL(expected) is a Gomega matcher that matches against the current tab's [Biloba.Location].  Apply it to the tab itself so you can poll for navigation:
+GetLocation(dest) is a Gomega capture matcher that reads the current tab's location (URL) and coerces it into the pointer dest.  It is page-level: it ignores the matcher's actual and reads the location each poll, so apply it to the tab itself as a carrier:
+
+	var url string
+	Eventually(b).Should(b.GetLocation(&url))
+
+Read https://onsi.github.io/biloba/#navigation to learn more about navigation
+*/
+func (b *Biloba) GetLocation(dest any) types.GomegaMatcher {
+	return b.captureMatcher(dest, false, "location", func(_ any) (any, error) {
+		return b.location()
+	})
+}
+
+/*
+HaveURL(expected) is a Gomega matcher that matches against the current tab's location.  Apply it to the tab itself so you can poll for navigation:
 
 	Eventually(b).Should(b.HaveURL("https://onsi.github.io/biloba/"))
 	Eventually(b).Should(b.HaveURL(HaveSuffix("biloba/")))
@@ -113,26 +123,39 @@ func (b *Biloba) HaveURL(expected any) types.GomegaMatcher {
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
 	return gcustom.MakeMatcher(func(_ *Biloba) (bool, error) {
-		data["Result"] = b.Location()
+		location, err := b.location()
+		if err != nil {
+			return false, err
+		}
+		data["Result"] = location
 		return matcher.Match(data["Result"])
 	}).WithTemplate("HaveURL:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)
 }
 
-/*
-Title() returns the window title of the current tab.
-*/
-func (b *Biloba) Title() string {
+// title reads the current tab's window title.  It is the internal read behind HaveTitle/GetTitle and
+// the tab/identity helpers; an error is propagated for matcher callers and surfaced as "" elsewhere.
+func (b *Biloba) title() (string, error) {
 	var title string
 	err := chromedp.Run(b.Context, chromedp.Title(&title))
-	if err != nil {
-		b.gt.Fatalf("Failed to fetch title:\n%s", err.Error())
-		return ""
-	}
-	return title
+	return title, err
 }
 
 /*
-HaveTitle(expected) is a Gomega matcher that matches against the current tab's [Biloba.Title].  Apply it to the tab itself so you can poll for the title to change:
+GetTitle(dest) is a Gomega capture matcher that reads the current tab's window title and coerces it into the pointer dest.  Like [Biloba.GetLocation] it is page-level - it ignores the matcher's actual and reads the title each poll, so apply it to the tab itself as a carrier:
+
+	var t string
+	Eventually(b).Should(b.GetTitle(&t))
+
+Read https://onsi.github.io/biloba/#navigation to learn more about navigation
+*/
+func (b *Biloba) GetTitle(dest any) types.GomegaMatcher {
+	return b.captureMatcher(dest, false, "title", func(_ any) (any, error) {
+		return b.title()
+	})
+}
+
+/*
+HaveTitle(expected) is a Gomega matcher that matches against the current tab's window title.  Apply it to the tab itself so you can poll for the title to change:
 
 	Eventually(b).Should(b.HaveTitle("Introduction"))
 	Eventually(b).Should(b.HaveTitle(HaveSuffix("Introduction")))
@@ -144,7 +167,11 @@ func (b *Biloba) HaveTitle(expected any) types.GomegaMatcher {
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
 	return gcustom.MakeMatcher(func(_ *Biloba) (bool, error) {
-		data["Result"] = b.Title()
+		title, err := b.title()
+		if err != nil {
+			return false, err
+		}
+		data["Result"] = title
 		return matcher.Match(data["Result"])
 	}).WithTemplate("HaveTitle:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)
 }

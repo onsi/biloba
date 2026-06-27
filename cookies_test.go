@@ -29,7 +29,7 @@ var _ = Describe("Cookies", func() {
 		It("makes the cookie visible to the page", func() {
 			b.SetCookie(biloba.Cookie{Name: "user", Value: "Joe"})
 			b.Run("window.refresh()")
-			Ω(b.GetProperty("#cookie", "innerText")).Should(ContainSubstring("user=Joe"))
+			Eventually("#cookie").Should(b.HaveInnerText(ContainSubstring("user=Joe")))
 		})
 
 		It("can set multiple cookies at once", func() {

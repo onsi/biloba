@@ -45,7 +45,7 @@ Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cook
 */
 func (b *Biloba) SetCookie(cookies ...Cookie) {
 	b.gt.Helper()
-	location := b.Location()
+	location, _ := b.location()
 	params := make([]*network.CookieParam, len(cookies))
 	for i, cookie := range cookies {
 		param := &network.CookieParam{

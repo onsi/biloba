@@ -1,6 +1,6 @@
 ---
 name: flaky-specs
-description: Diagnose and prevent flaky Biloba specs — tests that pass locally but fail in CI, fail intermittently under `ginkgo -p`, or fail "somewhere else" than the line that's actually wrong. The throughline — a browser test should never assert on a value it read exactly once — and the concrete smells behind it: single-shot `b.Run(expr,&x)` reads, immediate interactions that race silently and surface the failure later, optimistic-UI/server-reconciliation traps, and async-settling geometry/layout/document-order reads. Use when a browser spec is flaky, nondeterministic, order-dependent, or load-sensitive, or when reviewing a suite for latent races.
+description: Diagnose and prevent flaky Biloba specs — tests that pass locally but fail in CI, fail intermittently under `ginkgo -p`, or fail "somewhere else" than the line that's actually wrong. The throughline — everything is a matcher, so always `Eventually`; never assert on a value you read exactly once — and the concrete smells behind it: single-shot `b.Run(expr,&x)` reads, capture matchers vs. nodes that remount, optimistic-UI/server-reconciliation traps, and async-settling geometry/layout/document-order reads. Note the old immediate-interaction race is now removed by construction (there is no immediate mode). Use when a browser spec is flaky, nondeterministic, order-dependent, or load-sensitive, or when reviewing a suite for latent races.
 ---
 
 # Avoiding & fixing flaky Biloba specs
@@ -9,7 +9,7 @@ The one rule that prevents almost every Biloba flake:
 
 > **Never assert on a value you read exactly once.** A browser is a pile of async settles — a WS frame, a layout/measure pass, an rAF-scheduled DOM injection, an optimistic→authoritative reconciliation. Any single read can land *before* the thing you care about settles. Poll it instead.
 
-Biloba's ergonomics quietly invite the single-shot read (it has a clean "read a value directly" API), so this is the first thing to suspect when a spec flakes. The smells below are the recurring shapes; each has a polling fix. For the failure-artifact side (reading outlines/screenshots once a spec *has* failed) see `biloba:debug-failures`; for the authoring baseline see `biloba:write-tests`.
+Biloba is built to push you the right way: **everything is a matcher, so you always `Eventually` it.** `Get*` matchers *capture* a value into a pointer (`Eventually(sel).Should(b.GetProperty("href", &s))`); `Have*`/`Each*`/`Be*` matchers *assert*; action matchers (`Click`, `SetValue`, …) *act once* when the element is ready. Because reads and actions poll for you, the single-shot footgun now survives in exactly one place — `b.Run`/`RunAsync`, the only immediate reads left — so that's the first thing to suspect when a spec flakes. The smells below are the recurring shapes; each has a polling fix. For the failure-artifact side (reading outlines/screenshots once a spec *has* failed) see `biloba:debug-failures`; for the authoring baseline see `biloba:write-tests`.
 
 ## Smell 1 — the single-shot `b.Run` read  (the #1 flake source)
 
@@ -52,47 +52,61 @@ rg ', &(\w+)\)' -n          # every "…, &x)" — incl. the orphan close-line o
 
 — then for each captured var, check whether an `Expect(x)`/`Ω(x)` follows within a few lines (that's the single-shot read). The decode target, not the `b.Run(` token, is the reliable anchor.
 
-## Smell 2 — an immediate interaction that races, and fails *somewhere else*
+**`Get*` capture matchers also produce a `, &x)` — and those are *safe*.** `Eventually(sel).Should(b.GetProperty("dataset.side", &s))` decodes into `&s` too, but it polls (the matcher re-runs the read every iteration and retries until the value shows up and type-coerces), so it is the *fix*, not the smell. When triaging the grep, the dangerous form is `&x` fed by an **immediate** `b.Run(...)` and then asserted; a `&x` that's a trailing pointer inside a `Get*` matcher under `Eventually` is exactly what you want. Reads that used to be immediate (`b.GetProperty`, `b.GetAttribute`, `b.GetValue`, `b.GetInnerText`, `b.GetTextContent`, `b.GetTitle`, `b.GetLocation`) are now capture matchers — prefer one of those over a hand-rolled `b.Run` read whenever a built-in covers it.
 
-`b.Click(sel)`, `b.Tap(sel)`, `b.SelectText(sel)`, `b.SetValue(sel, …)`, a raw `b.Run(…click())` — every **immediate** (fully-applied) form acts *now* and **does not poll** (Biloba never polls itself). Fire one a frame too early — right after a re-render, a list load, a hero/card injection — and it no-ops or hits a stale element. The cruel part: **the spec doesn't fail at the interaction.** It fails later, at the assertion that depended on it — a downstream `Eventually(...class…)` that times out, or a `null is not an object` from the app's own handler — with nothing pointing back at the racing interaction.
+## Smell 2 — interactions race a re-render (the old immediate footgun, now removed by construction)
 
-**The fix is the matcher form — and it should be your default for every interaction.** `Eventually(sel).Should(b.Click())` **polls until the element exists and is clickable (visible + enabled), dispatches exactly one atomic click on the first success, then succeeds and stops.** It does *not* re-click on later polls — the successful dispatch *is* the matcher's success condition, so `Eventually` stops the instant the click lands. That makes it the safe default everywhere — including on a **toggle**: it never oscillates, because it fires once and the poll ends.
+Older Biloba had a second, *immediate* form of every interaction — `b.Click(sel)`, `b.SetValue(sel, …)`, `b.Tap(sel)`, `b.SelectText(sel)` — that acted *now* and **never polled** (Biloba never polls itself). Fired a frame too early — right after a re-render, a list load, a hero/card injection — it no-oped or hit a stale element, then **failed somewhere else**: not at the interaction, but later, at a downstream `Eventually(...class…)` that timed out or a `null is not an object` from the app's own handler, with nothing pointing back at the racing call. Worse, the immediate form hard-failed the test (`gt.Fatalf`) the instant it raced — aborting even an enclosing `Eventually`.
+
+**That footgun is gone by construction. There is no immediate interaction mode anymore.** Every interaction is a matcher you poll, and the matcher *is* the fix:
 
 ```go
 Eventually(sel).Should(b.Click())           // poll until clickable, click once, stop — then…
 Eventually(out).Should(b.HaveClass("open")) // …assert the observable outcome
 ```
 
-This generalizes across the whole dual vocabulary — `Click/DblClick/RightClick/MiddleClick`, `Tap`, `SetValue`, `SelectText`, `SelectRange`, `Type`, `Focus`, `Blur`, `Hover`, `ScrollIntoView`, `ScrollWheel`, `SetUpload`, `DragTo`. Selector-only verbs become `Eventually(sel).Should(b.Verb())`; verbs with trailing args move the selector into `Eventually` and keep the rest in the matcher (`b.SetValue(sel, v)` → `Eventually(sel).Should(b.SetValue(v))`; `b.ScrollWheel(sel, dx, dy)` → `Eventually(sel).Should(b.ScrollWheel(dx, dy))`; `b.SetUpload(sel, path)` → `Eventually(sel).Should(b.SetUpload(path))`, with multiple files passed as a `[]string`).
+`Eventually(sel).Should(b.Click())` **polls until the element exists and is clickable (visible + enabled), dispatches exactly one atomic click on the first success, then succeeds and stops.** It does *not* re-click on later polls — the successful dispatch *is* the matcher's success condition, so `Eventually` stops the instant the click lands. That makes it safe everywhere — including on a **toggle**: it never oscillates, because it fires once and the poll ends. (It re-fires only if you wrap it in `Consistently`, or `.And()` it with a condition that never settles — neither is a normal form.)
 
-**Reach for the immediate `b.Click(sel)` only when you've *just* proven readiness on the line above** — and even then the matcher form is never wrong, so when in doubt use it. If you do go immediate, gate first:
+This is the whole interaction vocabulary — `Click/DblClick/RightClick/MiddleClick`, `Tap`, `SetValue`, `SetProperty`, `SelectText`, `SelectRange`, `Type`, `Focus`, `Blur`, `Hover`, `ScrollIntoView`, `ScrollWheel`, `SetUpload`, `DragTo`. Selector-only verbs are `Eventually(sel).Should(b.Verb())`; verbs with trailing args keep the selector in `Eventually` and the rest in the matcher (`Eventually(sel).Should(b.SetValue(v))`; `Eventually(sel).Should(b.ScrollWheel(dx, dy))`; `Eventually(sel).Should(b.SetUpload(path))`, with multiple files passed as a `[]string`; `Eventually(src).Should(b.DragTo(targetSel))`).
 
-```go
-Eventually(sel).Should(b.BeClickable())     // prove it's there & actionable…
-b.Click(sel)                                // …then act once
-```
-
-(When does the action genuinely re-fire? Only if you wrap it in `Consistently` instead of `Eventually`, or `.And()` it with a condition that never settles so the surrounding poll never terminates. Neither is the normal form — `Eventually(sel).Should(b.Click())` is single-shot and safe.)
-
-**The one sanctioned use of immediate mode inside a poll: "set-and-confirm-it-stuck".** When you act on an *optimistic* field that can silently revert (Smell 3), put the immediate action *and* its confirmation inside one `Eventually(func(g Gomega){...})` closure — the closure is the poll, so the action re-fires each iteration until the value is observed to have stuck:
+**The set-and-confirm-it-stuck pattern (for optimistic fields that silently revert — Smell 3).** An action matcher acts *once* and stops, which is wrong when the value can reconcile away after you set it. Put the action matcher *and* its confirmation inside one `Eventually(func(g Gomega){...})` closure — the closure is the poll, so the matcher re-fires each iteration until the value is observed to have stuck:
 
 ```go
 Eventually(func(g Gomega) {
-    b.SetValue("#qty", 3)                       // immediate — re-runs each poll…
+    g.Expect("#qty").To(b.SetValue(3))          // matcher acts each poll…
     g.Expect("#qty").To(b.HaveValue("3"))       // …until the value actually sticks
 }).Should(Succeed())
 ```
 
-This is correct and deliberate — don't "convert" these immediates to the matcher form. The matcher form acts *once*; here you want to keep re-asserting against a value that may reconcile away.
+Don't "simplify" this to a bare `Eventually("#qty").Should(b.SetValue(3))` — that sets *once*; here you want to keep re-setting against a value that may revert.
 
 **The action matcher does not check occlusion — keep an explicit `BeClickable` gate when an overlay may cover the target.** `Eventually(sel).Should(b.Click())` gates on visible + enabled, but a fast click is `element.click()`; it does **not** verify the element is the topmost thing at its center, so it will happily "click" through a modal/overlay sitting on top. When occlusion is possible, gate with `Eventually(sel).Should(b.BeClickable())` (which adds the topmost-at-center check) before acting, or use `b.Realistic()` (which refuses to click through an overlay). The matcher form alone won't catch it.
 
-**A few interactions have no matcher form — gate them by hand.** `SendKeys` (its keys-only shape is reserved for the focused element) and the `*Each` verbs (`ClickEach`, `SetPropertyForEach`) act immediately with no matcher to fold readiness into, so they carry the same race. Put an explicit readiness gate on the line above:
+**`SendKeys` is the one interaction with no matcher form — gate it by hand.** Its keys-only shape is reserved for the focused element, so it acts immediately with no matcher to fold readiness into, and carries the same race the old immediate forms did. Put an explicit readiness gate on the line above:
 
 ```go
 Eventually("input.search").Should(b.BeEnabled())   // gate…
 b.SendKeys("input.search", biloba.Keys.Enter)      // …then send once
 ```
+
+## Smell 2b — a passing assert is not a promise the node survives (remounts)
+
+A `Have*`/`Be*` assert tells you the node matched *at that instant* — it does **not** guarantee the same node is still in the DOM a moment later. Frameworks remount or replace nodes (re-render, list reorder, key change), so reading from a node you "know" is there because an assert just passed races the swap:
+
+```go
+Eventually(sel).Should(b.HaveClass("ready"))      // node A matched…
+var href string
+b.Run(`document.querySelector("a").href`, &href)  // …but A may have been replaced by now
+```
+
+The capture matchers are built for exactly this: a `Get*` matcher re-runs its find-and-read every poll, and if the element is absent it returns a *retry* (not a hard failure), so it **retries through a remount** and captures from whatever node is live when the read finally lands:
+
+```go
+var href string
+Eventually(sel).Should(b.GetAttribute("href", &href))   // retries through remounts, then captures
+```
+
+Prefer a capture matcher over a one-shot read whenever the value lives on a node that can be replaced. (A wrong/uncoercible capture type also keeps the matcher from matching, so `Eventually` retries and then times out with a clear message — never a silent wrong read.)
 
 ## Smell 3 — optimistic UI + server reconciliation (the DOM lies)
 
@@ -112,7 +126,7 @@ Eventually(b.Run).WithArguments(`document.querySelector("#card").offsetHeight`).
 
 ## Fast interactions act in place — they don't scroll or move focus
 
-A useful non-flake fact, since the opposite is easy to assume: **fast-track `b.Click`/`b.Tap` do *not* `scrollIntoView` and do *not* move focus** — a plain fast click is `element.click()` after a visibility check, nothing more. So a fast click never moves the page out from under a scroll/layout assertion; if a scroll position changes around a click, the cause is app-side (a click handler) — don't blame Biloba. Scroll-into-view comes only from **`b.Realistic()`** (which scrolls deliberately) and from **focus-bearing ops** — `b.Focus`, `b.SetValue`, `b.Type`, `b.SendKeys` — because the browser's `.focus()` scrolls its target into view by default. If a spec asserts on scroll position, keep focus-bearing ops away from the element under test (or read scroll + act in one atomic `b.Run`).
+A useful non-flake fact, since the opposite is easy to assume: **fast-track `b.Click()`/`b.Tap()` do *not* `scrollIntoView` and do *not* move focus** — a plain fast click is `element.click()` after a visibility check, nothing more. So a fast click never moves the page out from under a scroll/layout assertion; if a scroll position changes around a click, the cause is app-side (a click handler) — don't blame Biloba. Scroll-into-view comes only from **`b.Realistic()`** (which scrolls deliberately) and from **focus-bearing ops** — `b.Focus`, `b.SetValue`, `b.Type`, `b.SendKeys` — because the browser's `.focus()` scrolls its target into view by default. If a spec asserts on scroll position, keep focus-bearing ops away from the element under test (or read scroll + act in one atomic `b.Run`).
 
 ## The throughline, restated
 

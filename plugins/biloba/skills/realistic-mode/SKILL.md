@@ -12,8 +12,8 @@ Biloba has **two interaction tracks** on the same tab:
 
 ```go
 rb := b.Realistic()
-rb.Click("#submit")              // scrolls into view, waits for stability, refuses to click through an overlay, real mouse click
-Eventually(".menu").Should(rb.Hover())  // moves the real pointer → CSS :hover activates
+Eventually("#submit").Should(rb.Click())  // scrolls into view, waits for stability, refuses to click through an overlay, real mouse click
+Eventually(".menu").Should(rb.Hover())    // moves the real pointer → CSS :hover activates
 ```
 
 `b.Realistic()` shares the tab's connection and state — it's the *same tab*, just routed through CDP. The default `b` is untouched. Full story: <https://onsi.github.io/biloba/#realistic-interactions>.
@@ -56,11 +56,11 @@ The whole vocabulary (`DblClick`, `RightClick`, `MiddleClick`, pointer options `
 
 ## The three composition patterns
 
-There is deliberately **no per-call decorator** (Biloba's dual API keys on argument count; a realism flag would muddy that). The `b.Realistic()` handle is the one seam, and because it's just a `*Biloba` view it flows through helpers and `Eventually` exactly like `b`:
+There is deliberately **no per-call decorator** — a realism flag on every action would muddy the matcher API (everything is a matcher you wrap in `Eventually`). The `b.Realistic()` handle is the one seam, and because it's just a `*Biloba` view it flows through helpers and `Eventually` exactly like `b`:
 
 ```go
 // 1. Inline — the handle is cheap to make
-b.Realistic().DragTo("#card", "#done-column")
+Eventually("#card").Should(b.Realistic().DragTo("#done-column"))
 
 // 2. Per-spec — grab one handle, use it throughout
 It("opens the hover menu", func() {

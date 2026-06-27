@@ -20,19 +20,20 @@ var _ = Describe("Piercing shadow DOM and same-origin iframes with >>>", func() 
 			Eventually("my-widget >>> .shadow-btn").Should(b.Exist())
 			Expect("my-widget >>> .label").To(b.HaveInnerText("Shadow Label"))
 
-			b.Click("my-widget >>> .shadow-btn")
+			Eventually("my-widget >>> .shadow-btn").Should(b.Click())
 			Eventually("my-widget >>> .shadow-btn").Should(b.HaveInnerText("Clicked"))
 		})
 
 		It("supports the *Each / count forms across the boundary", func() {
 			Expect("my-widget >>> .item").To(b.HaveCount(2))
-			Expect(b.InnerTextForEach("my-widget >>> .item")).To(Equal([]string{"A", "B"}))
+			Expect("my-widget >>> .item").To(b.EachHaveInnerText("A", "B"))
 		})
 
 		It("reports the full selector when a boundary can't be crossed", func() {
 			// #hello is a plain element with no shadow root, so the boundary can't be crossed
-			b.Click("#hello >>> .nope")
-			ExpectFailures(ContainSubstring("could not find DOM element matching selector: #hello >>> .nope"))
+			match, err := b.Click().Match("#hello >>> .nope")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring("could not find DOM element matching selector: #hello >>> .nope")))
 		})
 
 		It("clicks an element inside an open shadow root in realistic mode", func() {
@@ -51,7 +52,7 @@ var _ = Describe("Piercing shadow DOM and same-origin iframes with >>>", func() 
 		It("finds and acts on elements inside the iframe document", func() {
 			Eventually("#inner >>> #iframe-btn").Should(b.Exist())
 
-			b.Click("#inner >>> #iframe-btn")
+			Eventually("#inner >>> #iframe-btn").Should(b.Click())
 			Eventually("#inner >>> #iframe-btn").Should(b.HaveInnerText("Iframe Clicked"))
 		})
 

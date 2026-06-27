@@ -14,21 +14,21 @@ var _ = Describe("Keyboard input", func() {
 
 	Describe("Type", func() {
 		It("sends real keystrokes that fire keydown events (unlike SetValue)", func() {
-			b.Type("#typewriter", "abc")
+			Eventually("#typewriter").Should(b.Type("abc"))
 			Ω("#typewriter").Should(b.HaveValue("abc"))
 			// the keydown listener recorded each key - proving real key events fired
 			Ω(".key-event").Should(b.EachHaveInnerText(HaveExactElements("a", "b", "c")))
 		})
 
 		It("does NOT fire key events when using SetValue (contrast)", func() {
-			b.SetValue("#typewriter", "abc")
+			Eventually("#typewriter").Should(b.SetValue("abc"))
 			Ω("#typewriter").Should(b.HaveValue("abc"))
 			Ω(".key-event").Should(b.HaveCount(0))
 		})
 
 		It("appends to existing input rather than replacing it", func() {
-			b.SetValue("#typewriter", "foo")
-			b.Type("#typewriter", "bar")
+			Eventually("#typewriter").Should(b.SetValue("foo"))
+			Eventually("#typewriter").Should(b.Type("bar"))
 			Ω("#typewriter").Should(b.HaveValue("foobar"))
 		})
 
@@ -37,14 +37,16 @@ var _ = Describe("Keyboard input", func() {
 			Ω("#typewriter").Should(b.HaveValue("hi"))
 		})
 
-		It("fails the spec when the element does not exist", func() {
-			b.Type("#non-existing", "abc")
-			ExpectFailures(ContainSubstring("Failed to type"))
+		It("does not match when the element does not exist", func() {
+			match, err := b.Type("abc").Match("#non-existing")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring("could not find DOM element")))
 		})
 
-		It("fails the spec when the element is disabled", func() {
-			b.Type("#disabled-input", "abc")
-			ExpectFailures(ContainSubstring("Failed to type"))
+		It("does not match when the element is disabled", func() {
+			match, err := b.Type("abc").Match("#disabled-input")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring("not enabled")))
 		})
 
 		It("does not match when the element is hidden", func() {
@@ -61,14 +63,14 @@ var _ = Describe("Keyboard input", func() {
 		})
 
 		It("submits a form when Enter is sent into an input", func() {
-			b.Type("#search-input", "gophers")
+			Eventually("#search-input").Should(b.Type("gophers"))
 			b.SendKeys("#search-input", biloba.Keys.Enter)
 			Eventually("#submitted").Should(b.HaveInnerText("submitted: gophers"))
 		})
 
 		It("sends keys to the currently focused element when no selector is provided", func() {
 			// Type focuses #typewriter; the subsequent selector-less SendKeys must land there too
-			b.Type("#typewriter", "hi")
+			Eventually("#typewriter").Should(b.Type("hi"))
 			b.SendKeys(biloba.Keys.Backspace)
 			Ω("#typewriter").Should(b.HaveValue("h"))
 		})
@@ -117,13 +119,13 @@ var _ = Describe("Keyboard input", func() {
 		})
 
 		It("holds modifiers down for the focused element when no selector is given", func() {
-			b.Type("#editor", "x") // focuses the editor
+			Eventually("#editor").Should(b.Type("x")) // focuses the editor
 			b.SendKeys(biloba.Keys.Enter, b.Meta())
 			Ω("#last-combo").Should(b.HaveInnerText("Meta+Enter"))
 		})
 
 		It("holds modifiers down while Typing (e.g. select-all)", func() {
-			b.Type("#editor", "a", b.Meta())
+			Eventually("#editor").Should(b.Type("a", b.Meta()))
 			Ω("#last-combo").Should(b.HaveInnerText("Meta+a"))
 		})
 

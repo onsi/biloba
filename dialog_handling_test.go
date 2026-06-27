@@ -15,21 +15,21 @@ var _ = Describe("DialogHandling", func() {
 
 	Context("when no handler is registered and a dialog appears", func() {
 		It("handles the dialog and tells the user", func() {
-			b.Click(b.XPath("button").WithText("Red Alert"))
+			Eventually(b.XPath("button").WithText("Red Alert")).Should(b.Click())
 			Eventually(gt.buffer).Should(gbytes.Say("Biloba automatically handled an {{red}}unhandled dialog{{/}} - you should add an explicit dialog handler: alert - Red Alert!"))
 			Ω("#status").Should(b.HaveInnerText("Red Alert!"))
 		})
 
 		It("autohandles most dialogs with 'false'", func() {
-			b.Click(b.XPath("button").WithText("Enter Warp?"))
+			Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
 			Eventually(gt.buffer).Should(gbytes.Say("Biloba automatically handled an {{red}}unhandled dialog{{/}} - you should add an explicit dialog handler: confirm - Enter Warp?"))
 			Ω("#status").Should(b.HaveInnerText("Green Alert!"))
 		})
 
 		It("authoandles beforeunload with 'true'", func() {
-			b.Click(b.XPath("a").WithText("Evacuate"))
+			Eventually(b.XPath("a").WithText("Evacuate")).Should(b.Click())
 			Eventually(gt.buffer).Should(gbytes.Say("Biloba automatically handled an {{red}}unhandled dialog{{/}} - you should add an explicit dialog handler: beforeunload"))
-			Eventually(b.Location).Should(HaveSuffix("/dom.html"))
+			Eventually(b).Should(b.HaveURL(HaveSuffix("/dom.html")))
 		})
 	})
 
@@ -40,21 +40,21 @@ var _ = Describe("DialogHandling", func() {
 		Context("handling alerts", func() {
 			It("can handle alerts", func() {
 				b.HandleAlertDialogs().MatchingMessage(ContainSubstring("Red"))
-				b.Click(b.XPath("button").WithText("Red Alert"))
+				Eventually(b.XPath("button").WithText("Red Alert")).Should(b.Click())
 				Eventually("#status").Should(b.HaveInnerText("Red Alert!"))
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
 
-				b.Click(b.XPath("button").WithText("Yellow Alert"))
+				Eventually(b.XPath("button").WithText("Yellow Alert")).Should(b.Click())
 				Eventually("#status").Should(b.HaveInnerText("Yellow Alert!"))
 				Ω(gt.buffer).Should(gbytes.Say("Biloba automatically handled an {{red}}unhandled dialog{{/}} - you should add an explicit dialog handler: alert - Yellow Alert!"))
 			})
 
 			It("can handle all allerts silently", func() {
 				b.HandleAlertDialogs()
-				b.Click(b.XPath("button").WithText("Red Alert"))
+				Eventually(b.XPath("button").WithText("Red Alert")).Should(b.Click())
 				Eventually("#status").Should(b.HaveInnerText("Red Alert!"))
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
-				b.Click(b.XPath("button").WithText("Yellow Alert"))
+				Eventually(b.XPath("button").WithText("Yellow Alert")).Should(b.Click())
 				Eventually("#status").Should(b.HaveInnerText("Yellow Alert!"))
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
 			})
@@ -63,31 +63,31 @@ var _ = Describe("DialogHandling", func() {
 		Context("handling confirms", func() {
 			It("autohandles as false", func() {
 				b.HandleConfirmDialogs().MatchingMessage("nope").WithResponse(true)
-				b.Click(b.XPath("button").WithText("Enter Warp?"))
+				Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
 				Eventually(gt.buffer).Should(gbytes.Say("Biloba automatically handled an {{red}}unhandled dialog{{/}} - you should add an explicit dialog handler: confirm - Enter Warp?"))
 				Ω("#status").Should(b.HaveInnerText("Green Alert!"))
 			})
 
 			It("can be configured to handle true", func() {
 				b.HandleConfirmDialogs().MatchingMessage("Enter Warp?").WithResponse(true)
-				b.Click(b.XPath("button").WithText("Enter Warp?"))
+				Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 0"))
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
 			})
 
 			It("can be reconfigured", func() {
 				b.HandleConfirmDialogs().MatchingMessage("Enter Warp?").WithResponse(true)
-				b.Click(b.XPath("button").WithText("Enter Warp?"))
+				Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 0"))
 
 				//later handler wins
 				handler := b.HandleConfirmDialogs().MatchingMessage("Enter Warp?").WithResponse(false)
-				b.Click(b.XPath("button").WithText("Enter Warp?"))
+				Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert!"))
 
 				//we can remove the later handler and the earlier handler wins
 				b.RemoveDialogHandler(handler)
-				b.Click(b.XPath("button").WithText("Enter Warp?"))
+				Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 0"))
 
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
@@ -97,19 +97,19 @@ var _ = Describe("DialogHandling", func() {
 		Context("handling prompts", func() {
 			BeforeEach(func() {
 				b.HandleConfirmDialogs().WithResponse(true)
-				b.Click(b.XPath("button").WithText("Enter Warp?"))
+				Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 0"))
 			})
 
 			It("autohandles as false", func() {
-				b.Click(b.XPath("button").WithText("Set Speed"))
+				Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
 				Eventually(gt.buffer).Should(gbytes.Say("Biloba automatically handled an {{red}}unhandled dialog{{/}} - you should add an explicit dialog handler: prompt - Set Speed"))
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 0"))
 			})
 
 			It("can return accept the default value", func() {
 				b.HandlePromptDialogs().MatchingMessage("Set Speed").WithResponse(true)
-				b.Click(b.XPath("button").WithText("Set Speed"))
+				Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 3"))
 
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
@@ -117,7 +117,7 @@ var _ = Describe("DialogHandling", func() {
 
 			It("can return a value", func() {
 				b.HandlePromptDialogs().MatchingMessage("Set Speed").WithText("7")
-				b.Click(b.XPath("button").WithText("Set Speed"))
+				Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 7"))
 
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
@@ -125,7 +125,7 @@ var _ = Describe("DialogHandling", func() {
 
 			It("can return empty string as a value", func() {
 				b.HandlePromptDialogs().MatchingMessage("Set Speed").WithText("")
-				b.Click(b.XPath("button").WithText("Set Speed"))
+				Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed:"))
 
 				Ω(gt.buffer.Contents()).Should(BeEmpty())
@@ -133,17 +133,17 @@ var _ = Describe("DialogHandling", func() {
 
 			It("can be reconfigured", func() {
 				b.HandlePromptDialogs().MatchingMessage("Set Speed").WithText("7")
-				b.Click(b.XPath("button").WithText("Set Speed"))
+				Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 7"))
 
 				//later handler wins
 				handler := b.HandlePromptDialogs().MatchingMessage("Set Speed").WithText("10")
-				b.Click(b.XPath("button").WithText("Set Speed"))
+				Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 10"))
 
 				//we can remove the later handler and the earlier handler wins
 				b.RemoveDialogHandler(handler)
-				b.Click(b.XPath("button").WithText("Set Speed"))
+				Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
 				Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 7"))
 
 			})
@@ -152,8 +152,8 @@ var _ = Describe("DialogHandling", func() {
 		Context("handling onbeforeunload", func() {
 			It("can be configured to handle false", func() {
 				handler := b.HandleBeforeunloadDialogs().WithResponse(false)
-				b.Click(b.XPath("a").WithText("Evacuate"))
-				Consistently(b.Location).Should(HaveSuffix("/dialogs.html"))
+				Eventually(b.XPath("a").WithText("Evacuate")).Should(b.Click())
+				Consistently(b).Should(b.HaveURL(HaveSuffix("/dialogs.html")))
 
 				//so we can run navigate away after this test ends!
 				b.RemoveDialogHandler(handler)
@@ -168,14 +168,14 @@ var _ = Describe("DialogHandling", func() {
 			b.HandleConfirmDialogs().WithResponse(true)
 			tab.HandleConfirmDialogs().WithResponse(true)
 
-			b.Click(b.XPath("button").WithText("Enter Warp?"))
-			tab.Click(b.XPath("button").WithText("Enter Warp?"))
+			Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())
+			Eventually(b.XPath("button").WithText("Enter Warp?")).Should(tab.Click())
 
 			b.HandlePromptDialogs().WithText("10")
 			tab.HandlePromptDialogs().WithText("11")
 
-			b.Click(b.XPath("button").WithText("Set Speed"))
-			tab.Click(b.XPath("button").WithText("Set Speed"))
+			Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click())
+			Eventually(b.XPath("button").WithText("Set Speed")).Should(tab.Click())
 
 			Ω("#status").Should(b.HaveInnerText("Green Alert! - Warp Speed: 10"))
 			Ω("#status").Should(tab.HaveInnerText("Green Alert! - Warp Speed: 11"))
@@ -184,21 +184,21 @@ var _ = Describe("DialogHandling", func() {
 
 	Describe("looking for and making assertions on dialogs", func() {
 		BeforeEach(func() {
-			b.Click(b.XPath("button").WithText("Red Alert")) //unhandled
+			Eventually(b.XPath("button").WithText("Red Alert")).Should(b.Click()) //unhandled
 			b.HandleAlertDialogs()
-			b.Click(b.XPath("button").WithText("Yellow Alert")) //handled
-			b.Click(b.XPath("button").WithText("Enter Warp?"))  //unhandled
+			Eventually(b.XPath("button").WithText("Yellow Alert")).Should(b.Click()) //handled
+			Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click())   //unhandled
 			b.HandleConfirmDialogs().WithResponse(true)
-			b.Click(b.XPath("button").WithText("Enter Warp?")) //handled
+			Eventually(b.XPath("button").WithText("Enter Warp?")).Should(b.Click()) //handled
 			b.HandlePromptDialogs().WithText("10")
-			b.Click(b.XPath("button").WithText("Set Speed")) //handled
+			Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click()) //handled
 			b.HandlePromptDialogs().WithResponse(true)
-			b.Click(b.XPath("button").WithText("Set Speed")) //handled with default prompt
+			Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click()) //handled with default prompt
 			b.HandlePromptDialogs().WithResponse(false)
-			b.Click(b.XPath("button").WithText("Set Speed")) //handled with false response
+			Eventually(b.XPath("button").WithText("Set Speed")).Should(b.Click()) //handled with false response
 
 			handler := b.HandleBeforeunloadDialogs().WithResponse(false)
-			b.Click(b.XPath("a").WithText("Evacuate")) //handled
+			Eventually(b.XPath("a").WithText("Evacuate")).Should(b.Click()) //handled
 			b.RemoveDialogHandler(handler)
 		})
 

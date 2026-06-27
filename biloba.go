@@ -768,7 +768,8 @@ func (b *Biloba) GomegaString() string {
 	if b.isRootTab() {
 		s.WriteString("Root ")
 	}
-	fmt.Fprintf(s, "Biloba Tab %p: %s (TargetID=%s, BrowserContextID=%s)", b, b.Title(), b.targetID, b.browserContextID)
+	title, _ := b.title()
+	fmt.Fprintf(s, "Biloba Tab %p: %s (TargetID=%s, BrowserContextID=%s)", b, title, b.targetID, b.browserContextID)
 	return s.String()
 }
 

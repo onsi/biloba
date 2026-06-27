@@ -15,17 +15,17 @@ var _ = Describe("Downloading Files", func() {
 	})
 
 	It("can download files and make them available", func() {
-		b.Click("#download")
+		Eventually("#download").Should(b.Click())
 		Eventually(b.AllCompleteDownloads).Should(HaveLen(1))
 		dl := b.AllCompleteDownloads().Find(b.DownloadMatching("filename.txt"))
 		Ω(string(dl.Content())).Should(Equal("My Content"))
 	})
 
 	It("can handle multiple files", func() {
-		b.Click("#download")
-		b.SetValue("#content", "Some new content")
-		b.SetValue("#filename", "new-file.txt")
-		b.Click("#download")
+		Eventually("#download").Should(b.Click())
+		Eventually("#content").Should(b.SetValue("Some new content"))
+		Eventually("#filename").Should(b.SetValue("new-file.txt"))
+		Eventually("#download").Should(b.Click())
 		Eventually(b.AllCompleteDownloads).Should(HaveLen(2))
 
 		dl := b.AllCompleteDownloads().Find(b.DownloadMatching("filename.txt"))
@@ -38,7 +38,7 @@ var _ = Describe("Downloading Files", func() {
 	It("can handle many downloads", func(ctx SpecContext) {
 		t := time.Now()
 		for i := 1; i < 15; i++ {
-			b.Click("#download")
+			Eventually("#download").Should(b.Click())
 			Eventually(ctx, b.AllCompleteDownloads).Should(HaveLen(i))
 		}
 		Ω(time.Since(t)).Should(BeNumerically(">", time.Second), "we should have waited around a bit for chrome's 10-download/second limit to complete")
@@ -50,21 +50,21 @@ var _ = Describe("Downloading Files", func() {
 
 		t := time.Now()
 		for i := 1; i <= 14; i++ {
-			tab.Click("#download")
+			Eventually("#download").Should(tab.Click())
 			Eventually(ctx, tab.AllCompleteDownloads).Should(HaveLen(i))
 		}
 		Ω(time.Since(t)).Should(BeNumerically(">", time.Second), "rate limiting should have slowed down 14 downloads across 2 tabs")
 	}, SpecTimeout(30*time.Second))
 
 	It("can handle many downloads (when the downloads come from a tab spawned from the root tab)", func(ctx SpecContext) {
-		b.Click(b.XPath("a").WithTextContains("Open in New Tab"))
+		Eventually(b.XPath("a").WithTextContains("Open in New Tab")).Should(b.Click())
 		Eventually(b).Should(b.HaveSpawnedTab().WithTitle("Downloads Testpage"))
 		newTab := b.AllSpawnedTabs().Find(b.TabMatching().WithTitle("Downloads Testpage"))
 		Ω(newTab).ShouldNot(BeNil())
 
 		t := time.Now()
 		for i := 1; i <= 14; i++ {
-			newTab.Click("#download")
+			Eventually("#download").Should(newTab.Click())
 			Eventually(ctx, newTab.AllCompleteDownloads).Should(HaveLen(i))
 		}
 		Ω(time.Since(t)).Should(BeNumerically(">", time.Second), "rate limiting should have slowed down 14 downloads from a spawned tab")
@@ -76,7 +76,7 @@ var _ = Describe("Downloading Files", func() {
 
 		t := time.Now()
 		for i := 1; i <= 14; i++ {
-			gOtherProcess.Click("#download")
+			Eventually("#download").Should(gOtherProcess.Click())
 			Eventually(ctx, gOtherProcess.AllCompleteDownloads).Should(HaveLen(i))
 		}
 		Ω(time.Since(t)).Should(BeNumerically(">", time.Second), "rate limiting should have slowed down 14 downloads from a simulated separate process")
@@ -84,13 +84,13 @@ var _ = Describe("Downloading Files", func() {
 
 	Describe("finding files and matching files", func() {
 		BeforeEach(func() {
-			b.Click("#download")
-			b.SetValue("#content", "Some new content")
-			b.SetValue("#filename", "new-file.txt")
-			b.Click("#download")
-			b.SetValue("#content", "Yet more content")
-			b.SetValue("#filename", "yet-file.txt")
-			b.Click("#download")
+			Eventually("#download").Should(b.Click())
+			Eventually("#content").Should(b.SetValue("Some new content"))
+			Eventually("#filename").Should(b.SetValue("new-file.txt"))
+			Eventually("#download").Should(b.Click())
+			Eventually("#content").Should(b.SetValue("Yet more content"))
+			Eventually("#filename").Should(b.SetValue("yet-file.txt"))
+			Eventually("#download").Should(b.Click())
 		})
 
 		It("can find files by filename", func() {
@@ -104,7 +104,7 @@ var _ = Describe("Downloading Files", func() {
 
 	It("works when multiple tabs are in play", func() {
 		By("ensuring we can download from the root tab")
-		b.Click("#download")
+		Eventually("#download").Should(b.Click())
 		Eventually(b.AllCompleteDownloads).Should(HaveLen(1))
 		dl := b.AllCompleteDownloads().Find(b.DownloadMatching("filename.txt"))
 		Ω(string(dl.Content())).Should(Equal("My Content"))
@@ -113,7 +113,7 @@ var _ = Describe("Downloading Files", func() {
 		tab := b.NewTab().Navigate(fixtureServer + "/downloads.html")
 		Eventually("#download").Should(tab.Exist())
 		Ω(tab.AllDownloads()).Should(HaveLen(0))
-		tab.Click("#download")
+		Eventually("#download").Should(tab.Click())
 		Eventually(tab.AllCompleteDownloads).Should(HaveLen(1))
 
 		By("opening and closing another new tab")
@@ -121,17 +121,17 @@ var _ = Describe("Downloading Files", func() {
 		Ω(otherTab.Close()).Should(Succeed())
 
 		By("ensuring we can still download things on the root and new tab")
-		b.SetValue("#content", "Some new content")
-		b.SetValue("#filename", "new-file.txt")
-		b.Click("#download")
+		Eventually("#content").Should(b.SetValue("Some new content"))
+		Eventually("#filename").Should(b.SetValue("new-file.txt"))
+		Eventually("#download").Should(b.Click())
 		Eventually(b.AllCompleteDownloads).Should(HaveLen(2))
 		dl = b.AllCompleteDownloads().Find(b.DownloadMatching("new-file.txt"))
 		Ω(string(dl.Content())).Should(Equal("Some new content"))
-		tab.Click("#download")
+		Eventually("#download").Should(tab.Click())
 		Eventually(tab.AllCompleteDownloads).Should(HaveLen(2))
 
 		By("spawning then closing a new tab (this will have the same BrowserContextID as our root tab)")
-		b.Click(b.XPath("a").WithTextContains("Open in New Tab"))
+		Eventually(b.XPath("a").WithTextContains("Open in New Tab")).Should(b.Click())
 		Eventually(b).Should(b.HaveSpawnedTab().WithTitle("Downloads Testpage"))
 		spawnedTab1 := b.AllSpawnedTabs().Find(b.TabMatching().WithTitle("Downloads Testpage"))
 		Ω(spawnedTab1).ShouldNot(BeNil())
@@ -139,13 +139,13 @@ var _ = Describe("Downloading Files", func() {
 		Eventually(b.AllSpawnedTabs).Should(HaveLen(0))
 
 		By("ensuring that the closed spawned tab does not mess up the download config for the root tab")
-		b.Click("#download")
-		tab.Click("#download")
+		Eventually("#download").Should(b.Click())
+		Eventually("#download").Should(tab.Click())
 		Eventually(b.AllCompleteDownloads).Should(HaveLen(3))
 		Eventually(tab.AllCompleteDownloads).Should(HaveLen(3))
 
 		By("spawning then closing a new tab (this time from a different tab)")
-		tab.Click(tab.XPath("a").WithTextContains("Open in New Tab"))
+		Eventually(tab.XPath("a").WithTextContains("Open in New Tab")).Should(tab.Click())
 		Eventually(tab).Should(tab.HaveSpawnedTab().WithTitle("Downloads Testpage"))
 		spawnedTab2 := tab.AllSpawnedTabs().Find(tab.TabMatching().WithTitle("Downloads Testpage"))
 		Ω(spawnedTab2).ShouldNot(BeNil())
@@ -153,8 +153,8 @@ var _ = Describe("Downloading Files", func() {
 		Eventually(tab.AllSpawnedTabs).Should(HaveLen(0))
 
 		By("ensuring that the closed spawned tab does not mess up the download config for the root tab")
-		b.Click("#download")
-		tab.Click("#download")
+		Eventually("#download").Should(b.Click())
+		Eventually("#download").Should(tab.Click())
 		Eventually(b.AllCompleteDownloads).Should(HaveLen(4))
 		Eventually(tab.AllCompleteDownloads).Should(HaveLen(4))
 	})

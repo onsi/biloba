@@ -83,8 +83,8 @@ var _ = Describe("The Ginkgo GitHub page", func() {
 	})
 
 	It("should have a link to the docs", func() {
-		b.Click(b.XPath("a").WithText("Ginkgo Docs"))
-		Eventually(b.Location).Should(Equal("https://onsi.github.io/ginkgo/"))
+		Eventually(b.XPath("a").WithText("Ginkgo Docs")).Should(b.Click())
+		Eventually(b).Should(b.HaveURL("https://onsi.github.io/ginkgo/"))
 		Eventually(b.XPath("h2").WithTextContains("Getting Started")).Should(b.BeVisible())
 	})
 })
@@ -151,12 +151,12 @@ Eventually("#readme").Should(b.Exist())
 
 ```go
 It("should have a link to the docs", func() {
-    b.Click(b.XPath("a").WithText("Ginkgo Docs"))
-    Eventually(b.Location).Should(Equal("https://onsi.github.io/ginkgo/"))
+    Eventually(b.XPath("a").WithText("Ginkgo Docs")).Should(b.Click())
+    Eventually(b).Should(b.HaveURL("https://onsi.github.io/ginkgo/"))
     Eventually(b.XPath("h2").WithTextContains("Getting Started")).Should(b.BeVisible())
 })
 ```
-here we find and click on the anchor tag containing the text `Ginkgo Docs`.  This will eventually take us to `https://onsi.github.io/ginkgo/` where we should eventually see an `h2` tag with text containing `Getting Started`.
+here we keep trying to find and click on the anchor tag containing the text `Ginkgo Docs` (every Biloba interaction is a matcher you poll with `Eventually` - more on that shortly).  This will eventually take us to `https://onsi.github.io/ginkgo/` where we should eventually see an `h2` tag with text containing `Getting Started`.
 
 > "`b.XPath(...)`?"
 
@@ -432,13 +432,13 @@ Here are some of the ways Biloba integrates with Ginkgo and Gomega so you can fo
 
 	This allows you to seamlessly decide whether some assertions are better handled in Javascript vs in Go.
 
-5. Biloba never polls.  Instead, it can return Gomega matchers that _you_ poll with Eventually.
+5. **Biloba returns matchers; _you_ poll them with `Eventually`.  Biloba never polls itself.**
 
-	This allows you to be explicit about when an interaction should succeed immediately vs when an interaction needs to poll while the browser gets into the right state.
+	This is the single most important thing to internalize about Biloba's DOM API.  Every DOM read, action, and assertion is a **Gomega matcher** whose *actual* is the selector.  Biloba does not act immediately and it does not poll on your behalf - you wrap a matcher in `Eventually` (or `Consistently`, or a one-shot `Expect`) and Gomega does the polling.
 
-	We'll dive into this more in the [Working with the DOM](#working-with-the-dom) chapter below, but as a quick example: `b.Click("#submit")` will immediately click the element with `id` `submit`.  This will only pass if the element exists, is visible, and interactible when `b.Click` is called.  But, perhaps the page is still loading.  Rather than have a separate polling readiness check you can simply write: `Eventually("#submit").Should(b.Click())`.
+	We'll dive into this in the [Working with the DOM](#working-with-the-dom) chapter below, but as a quick example: `Eventually("#submit").Should(b.Click())` polls the browser until `#submit` exists, is visible, and is enabled - then clicks it exactly once.  You don't need a separate readiness check before the click; the matcher folds the waiting into the action.
 
-	When called with an argument, `b.Click` is invoked immediately and will fail the test if it fails.  When invoked without an argument, `b.Click` returns a Gomega matcher that can be polled.
+	Because matchers retry rather than abort, this is also the *stable* path: if the page is still loading, or a framework re-renders the node out from under you, `Eventually` simply keeps trying until things settle.  (Earlier versions of Biloba had a second "immediate" mode where `b.Click("#submit")` clicked right away and hard-failed the spec on any problem - a chronic flake footgun.  That mode is gone: there is now exactly one way to drive the DOM, and it polls.)
 
 ### Claude Code Skills
 
@@ -457,7 +457,7 @@ This installs a family of `biloba:*` skills that activate automatically while yo
 |---|---|
 | `biloba:overview` | The mental model — the three principles and how they shape your specs. |
 | `biloba:setup` | Wiring Biloba into your suite: bootstrap, `chrome-headless-shell`, the bootstrap variations. |
-| `biloba:write-tests` | Authoring specs: the dual immediate/matcher API, selecting elements, hermetic tests, multiple tabs. |
+| `biloba:write-tests` | Authoring specs: the matcher-and-`Eventually` model, selecting elements, hermetic tests, multiple tabs. |
 | `biloba:realistic-mode` | The realistic interaction track (`b.Realistic()`) for occlusion/hover/drag/scroll/touch-sensitive flows. |
 | `biloba:xpath` | Building selectors with the `b.XPath()` DSL. |
 | `biloba:api` | A one-line reference for every method and matcher. |
@@ -546,12 +546,12 @@ Eventually("#content").Should(b.Exist())
 
 This will, typically, indicate that the page has loaded and is ready for testing.
 
-Related to navigation, Biloba also lets you query the current URL for the tab (via `url := b.Location()`) and the title (via `title = b.Title()`).  You can use both of these with `Eventually`.  For example:
+Related to navigation, Biloba lets you assert on the current URL and title for the tab with the `HaveURL()` and `HaveTitle()` matchers.  These are page-level matchers, so you apply them to the *tab itself* and poll it - which also parallels the [tab matchers](#finding-and-managing-spawned-tabs):
 
 ```go
 b.Navigate("http://example.com/table-of-contents")
-Eventually(b.XPath().WithTextStartsWith("Introduction").Should(b.Click()))
-Eventually(b.Title).Should(HaveSuffix("Introduction"))
+Eventually(b.XPath().WithTextStartsWith("Introduction")).Should(b.Click())
+Eventually(b).Should(b.HaveTitle(HaveSuffix("Introduction")))
 ```
 
 this test will:
@@ -559,14 +559,20 @@ this test will:
 - keep trying until it successfully clicks on an element that has text that begins with "Introduction"
 - assert that the tab eventually ends up on a page whose title ends with "Introduction"
 
-In addition to polling the `b.Location`/`b.Title` functions directly, you can apply the `HaveURL()` and `HaveTitle()` matchers to the tab itself.  This reads more naturally and parallels the [tab matchers](#finding-and-managing-spawned-tabs):
+Both `HaveURL` and `HaveTitle` accept either a string (for an exact match) or a Gomega matcher:
 
 ```go
 Eventually(b).Should(b.HaveURL("http://example.com/table-of-contents"))
 Eventually(b).Should(b.HaveTitle(HaveSuffix("Introduction")))
 ```
 
-Both accept either a string (for an exact match) or a Gomega matcher.
+When you need the URL or title in a Go variable - for control flow, or to feed another assertion - use the `GetLocation`/`GetTitle` **capture matchers** ([more on capture matchers below](#reading-values-the-get-capture-matchers)).  They're page-level too, so `b` is just the carrier `Eventually` polls:
+
+```go
+var url, title string
+Eventually(b).Should(b.GetLocation(&url))
+Eventually(b).Should(b.GetTitle(&title))
+```
 
 ## Managing Tabs
 
@@ -590,9 +596,9 @@ You create Tabs using `tab := b.NewTab()`.  Here's a pseudocode example that sho
 func login(tab *Biloba, user string, password string) {
 	GinkgoHelper()
 	tab.Navigate("/login")
-	Eventually("#user").Should(tab.SetValue("sally"))
-	tab.SetValue("#password", "yllas")
-	tab.Click("#log-in")
+	Eventually("#user").Should(tab.SetValue(user))
+	Eventually("#password").Should(tab.SetValue(password))
+	Eventually("#log-in").Should(tab.Click())
 	Eventually(".chat-page").Should(tab.Exist())
 }
 
@@ -616,13 +622,13 @@ Describe("a simple chat app", func() {
 
 	It("shows Jane when Sally is typing", func() {
 		lastEntryXPath := tab.XPath("#conversation").Descendant().WithClass("entry").Last()
-		b.SetValue("#input", "Hey Jane, how are you?")
+		Eventually("#input").Should(b.SetValue("Hey Jane, how are you?"))
 		Eventually(lastEntryXPath).Should(SatisfyAll(
 			tab.HaveInnerText("Jane is typing..."),
 			tab.HaveClass("typing"),
 		))
 
-		b.SetValue("#input", "")
+		Eventually("#input").Should(b.SetValue(""))
 		Eventually(lastEntryXPath).ShouldNot(SatisfyAny(
 			tab.HaveInnerText("Jane is typing..."),
 			tab.HaveClass("typing"),
@@ -631,12 +637,12 @@ Describe("a simple chat app", func() {
 
 	It("shows Jane new messages from Sally, and sally new messages from Jane", func() {
 		lastEntryXPath := tab.XPath("#conversation").Descendant().WithClass("entry").Last()
-		b.SetValue("#input", "Hey Jane, how are you?")
-		b.Click("#send")
+		Eventually("#input").Should(b.SetValue("Hey Jane, how are you?"))
+		Eventually("#send").Should(b.Click())
 		Eventually(lastEntryXPath).Should(tab.HaveInnerText("Hey Jane, how are you?"))
 
-		tab.SetValue("#input", "I'm splendid, Sally!")
-		tab.Click("#send")
+		Eventually("#input").Should(tab.SetValue("I'm splendid, Sally!"))
+		Eventually("#send").Should(tab.Click())
 		Eventually(lastEntryXPath).Should(b.HaveInnerText("I'm splendid, Sally!"))
 	})
 
@@ -672,14 +678,14 @@ Here's an example that builds off our chat application example from above:
 ```go
 Context("when Sally sends Jane a link", func() {
 	BeforeEach(func() {
-		b.SetValue("#input", "Hey Jane, check this out: https://www.youtube.com/watch?v=dQw4w9WgXcQ")
-		b.Click("#send")
+		Eventually("#input").Should(b.SetValue("Hey Jane, check this out: https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+		Eventually("#send").Should(b.Click())
 	})
 	
 	It("allows Jane to open the link in a new tab", func() {
 		lastEntryXPath := tab.XPath("#conversation").Descendant().WithClass("entry").Last()
 		Eventually(lastEntryXPath).Should(tab.HaveInnerText("Hey Jane, check this out: YouTube"))
-		tab.Click(lastEntryXPath.Child("a"))
+		Eventually(lastEntryXPath.Child("a")).Should(tab.Click())
 		Eventually(tab).Should(tab.HaveSpawnedTab().WithURL("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
 		youtubeTab := tab.AllSpawnedTabs().Find(tab.TabMatching().WithURL("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
 		Eventually("body").Should(youtubeTab.HaveInnerText(ContainSubstring("Never Gonna Give You Up")))
@@ -730,13 +736,13 @@ All three flow through every Biloba action and matcher (and through [realistic m
 A `string` selector is interpreted as a CSS query - exactly what you'd pass to `document.querySelector()`:
 
 ```go
-b.Click("button.submit")          // the first <button class="submit">
-b.Click("#go")                    // by id - a stable, intentional hook
-b.Click("[data-testid=save]")     // by a test-id you added on purpose
+Eventually("button.submit").Should(b.Click())       // the first <button class="submit">
+Eventually("#go").Should(b.Click())                 // by id - a stable, intentional hook
+Eventually("[data-testid=save]").Should(b.Click())  // by a test-id you added on purpose
 Eventually("tr:has(td.overdue)").Should(b.Exist())  // modern :has()
 ```
 
-`b.Click("button.submit")` selects the **first** `<button>` with class `submit` and clicks it.  Because Biloba only ever drives Chrome you have the whole modern CSS grammar available, including [`:has()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:has) for "the element that *contains* X" - a structural query that historically required XPath.  If you'd like to learn more about CSS query selectors the [MDN docs](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_Selectors) are fantastic.
+`Eventually("button.submit").Should(b.Click())` selects the **first** `<button>` with class `submit` and clicks it.  Because Biloba only ever drives Chrome you have the whole modern CSS grammar available, including [`:has()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:has) for "the element that *contains* X" - a structural query that historically required XPath.  If you'd like to learn more about CSS query selectors the [MDN docs](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_Selectors) are fantastic.
 
 Remember the recommendation above: lean on `#id` and `[data-testid]` hooks you place intentionally, not on styling classes that exist for looks and get renamed.
 
@@ -746,16 +752,16 @@ A plain `querySelector` can't see inside a web component's shadow DOM or inside 
 
 ```go
 // reach a button inside <my-widget>'s shadow root
-b.Click("my-widget >>> button.submit")
+Eventually("my-widget >>> button.submit").Should(b.Click())
 
 // reach an element inside a same-origin iframe
 Eventually("#editor-frame >>> .toolbar .save").Should(b.Click())
 
 // chain it to descend through several boundaries
-b.HaveInnerText("app-shell >>> settings-panel >>> .title")
+Eventually("app-shell >>> settings-panel >>> .title").Should(b.HaveInnerText("Settings"))
 ```
 
-Each `>>>` steps across exactly one boundary: the element to its left is the host (a shadow host or an iframe) and the selector to its right is resolved inside that host's shadow root or document.  `>>>` works with every selector-based method (actions, matchers, and the `*Each`/count forms).
+Each `>>>` steps across exactly one boundary: the element to its left is the host (a shadow host or an iframe) and the selector to its right is resolved inside that host's shadow root or document.  `>>>` works with every selector-based matcher (actions, assertions, and the `Each*` forms).
 
 This pierces **open shadow roots** and **same-origin iframes**.  It cannot reach into **closed** shadow roots or **cross-origin** iframes - the browser does not expose their contents to JavaScript, so a selector targeting them simply won't match (drop down to chromedp's frame handling for cross-origin frames).  `>>>` is a CSS-only feature; XPath selectors do not cross boundaries.  (Locators pierce open shadow roots automatically - see below.)
 
@@ -764,11 +770,11 @@ This pierces **open shadow roots** and **same-origin iframes**.  It cannot reach
 The most robust, readable selectors for user-facing elements describe them the way a *user* perceives them - by accessible role and name, visible text, form label, placeholder, alt text, title, or test id - rather than by brittle structure.  Build a `Locator` with one of the `b.By*` constructors; like any selector it flows through every Biloba action and matcher (and through [realistic mode](#realistic-interactions)):
 
 ```go
-b.Click(b.ByRole("button").WithName("Save"))                  // accessible role + accessible name
+Eventually(b.ByRole("button").WithName("Save")).Should(b.Click())            // accessible role + accessible name
 Eventually(b.ByRole("heading").WithNameContains("Getting")).Should(b.BeVisible())
-b.SetValue(b.ByLabel("Email"), "jane@example.com")            // the <input> labelled "Email"
-Eventually(b.ByText("Welcome back, Jane")).Should(b.Exist())  // the smallest element with that exact text
-b.Click(b.ByTextContains("Sign"))
+Eventually(b.ByLabel("Email")).Should(b.SetValue("jane@example.com"))        // the <input> labelled "Email"
+Eventually(b.ByText("Welcome back, Jane")).Should(b.Exist())                 // the smallest element with that exact text
+Eventually(b.ByTextContains("Sign")).Should(b.Click())
 ```
 
 ##### The constructors
@@ -786,7 +792,7 @@ b.Click(b.ByTextContains("Sign"))
 
 ```go
 biloba.TestIDAttribute = "data-qa"
-b.Click(b.ByTestID("submit-button"))
+Eventually(b.ByTestID("submit-button")).Should(b.Click())
 ```
 
 ##### Composition
@@ -795,7 +801,7 @@ Locators are immutable - every method returns a new `Locator` - and they **compo
 
 ```go
 // visible-text filter: pick a container by some text inside it (Playwright's filter({hasText}))
-b.Click(b.ByRole("listitem").ContainingText("Product 2"))
+Eventually(b.ByRole("listitem").ContainingText("Product 2")).Should(b.Click())
 b.ByRole("listitem").Within("#products").NotContainingText("Remove")
 
 // descendant filter: "...that has a matching descendant" (Playwright's filter({has}))
@@ -804,11 +810,11 @@ b.ByRole("listitem").Containing(b.ByRole("button").WithName("Remove"))   // a Lo
 b.ByRole("listitem").Within("#products").NotContaining(".del")
 
 // set combination: intersection / union, in document order
-b.Click(b.ByRole("button").And(".primary"))                             // matches BOTH (a CSS string!)
+Eventually(b.ByRole("button").And(".primary")).Should(b.Click())        // matches BOTH (a CSS string!)
 b.ByRole("button").WithName("Save").Or(b.ByRole("button").WithName("Submit"))
 
 // scope: restrict to descendants of a matching container (any selector)
-b.Click(b.ByRole("button").WithName("Delete").Within("#dialog"))
+Eventually(b.ByRole("button").WithName("Delete").Within("#dialog")).Should(b.Click())
 
 // ordinal: a single element by index among the matches
 b.ByRole("listitem").Within("#fruits").First()   // == .Nth(0)
@@ -856,42 +862,92 @@ el := b.FindElement(selector)
 el.Click()
 ```
 
-you're always passing in a selector to the action:
+the selector is the *actual* of a matcher, supplied by `Eventually`/`Expect`:
 
 ```go
-b.Click(selector)
+Eventually(selector).Should(b.Click())
 ```
 
-This design decision helps reduce flakiness in your test suite.  It's possible that the concrete DOM element returned by a hypothetical `FindElement` function is gone (perhaps it was asynchronously re-rendered by your front-end view layer) by the time you attempt to `Click()` it.  Instead, Biloba runs a single synchronous snippet of JavaScript in the browser that fetches the element and then performs the action on it.
+This design decision helps reduce flakiness in your test suite.  It's possible that the concrete DOM element returned by a hypothetical `FindElement` function is gone (perhaps it was asynchronously re-rendered by your front-end view layer) by the time you attempt to `Click()` it.  Instead, Biloba runs a single synchronous snippet of JavaScript in the browser that fetches the element and then performs the action on it - and because the action is a matcher you poll, `Eventually` simply re-runs that atomic find-and-act until it succeeds.
 
-Finally - some Biloba methods use the **first** element returned by the `selector` while others use **every** element returned by the selector.  The difference is usually clear based on the name of the method.
+Finally - some Biloba methods use the **first** element returned by the `selector` while others use **every** element returned by the selector.  The difference is usually clear based on the name of the method (the **all** variants are the `Each*` matchers).
 
 Now that we know how to `select` DOM elements - let's dig into what we can do with them.
 
+### Everything Is a Matcher
+
+Before the catalog, internalize the one rule that shapes every DOM API in Biloba: **Biloba returns matchers; you poll them with `Eventually`; Biloba never polls itself.**  There is no "immediate" form that acts the moment you call it - a Biloba DOM method *constructs a Gomega matcher* and hands it back; nothing touches the browser until Gomega evaluates that matcher against the selector you give it.
+
+Concretely, the selector is the matcher's *actual*:
+
+```go
+Eventually("#submit").Should(b.Click())                 // poll until clickable, then click once
+Eventually("#email").Should(b.SetValue("jane@example")) // poll until present+visible+enabled, then set
+Eventually(".row").Should(b.HaveCount(3))               // poll until exactly three rows exist
+Expect("#title").To(b.HaveInnerText("Welcome"))         // a one-shot check, no polling
+```
+
+There are three flavors of matcher:
+
+- **Assertion matchers** - `Have*`, `Each*`, `Be*` (e.g. `HaveInnerText`, `EachHaveClass`, `BeVisible`).  These pass or fail an assertion about the element.
+- **Action matchers** - `Click`, `SetValue`, `Type`, `DragTo`, `Hover`, … .  These *do* something to the element when the matcher succeeds.  Because they only act on success, wrapping them in `Eventually` folds "wait until ready" and "then act" into one expression - and because a failed attempt *retries* instead of aborting, they don't introduce the race a fire-once-and-hard-fail call would.
+- **Capture matchers** - the `Get*` family (next section).  These read a value out of the page into a Go variable.
+
+Prefer `Eventually` over `Expect` as your default.  `Expect(selector).To(...)` is a single attempt - perfectly fine once an element is *already* proven present (e.g. right after an `Eventually` that established it) - but `Eventually` is what makes Biloba stable in the face of asynchronous rendering, so reach for it first.
+
+### Reading Values: the `Get*` Capture Matchers
+
+When you need a value *out* of the page and into a Go variable - to drive control flow, or to feed it to another assertion - use a **capture matcher**.  Each `Get*` method takes a trailing **pointer** and, when the matcher succeeds, writes the captured value into it:
+
+```go
+var href string
+Eventually("a.docs").Should(b.GetAttribute("href", &href))
+
+var count int
+Eventually("ul.cart").Should(b.InvokeWith("el => el.children.length", &count))
+```
+
+The capture family mirrors the read methods you'd expect:
+
+| Capture matcher | Reads |
+|---|---|
+| `b.GetProperty(property, dest)` | a javascript property of the first match (dot-paths like `"dataset.side"` work) |
+| `b.GetAttribute(name, dest)` | the raw HTML attribute of the first match |
+| `b.GetValue(dest)` | the form/input value of the first match (string/bool/`[]string`, rationalized across input types) |
+| `b.GetInnerText(dest)` | the `innerText` of the first match |
+| `b.GetTextContent(dest)` | the `textContent` of the first match |
+| `b.GetLocation(dest)` | the tab's current URL (page-level - see below) |
+| `b.GetTitle(dest)` | the tab's window title (page-level - see below) |
+
+**Type coercion.**  The captured value is a JSON-decoded JS value (a `string`, `bool`, `float64`, `[]any`, `map[string]any`, or `nil`) and Biloba coerces it into whatever pointer you provide:
+
+- `*any` takes the value as-is.
+- `*string`, `*bool` require a matching JS type.
+- the numeric pointer kinds (`*int`, `*int64`, `*float64`, `*uint`, …) require a numeric value and convert to the target kind (recall JS numbers always arrive as `float64`, so capturing into `*int` is the clean way to get an `int`).
+- `*[]string` / `*[]any` require a JS array.
+- anything else falls back to reflection (assigned if the value is assignable/convertible to the pointee type).
+
+**A wrong-typed destination times out - it does not abort.**  If the captured value can't be coerced into your pointer (say you capture a string property into an `*int`), the matcher reports a *failed attempt*, so `Eventually` keeps polling and eventually **times out with a clear message** rather than panicking.  The same is true while the element is simply absent, or the property/attribute isn't present yet: the capture retries until a real value shows up.  (The one exception is `GetValue`, which succeeds as soon as the element exists - `false`, `""`, and an empty slice are all legitimate form values.)
+
+**`GetLocation`/`GetTitle` are page-level.**  They don't read an element, so they ignore the matcher's actual entirely - you apply them to the tab itself as a *carrier*:
+
+```go
+var url string
+Eventually(b).Should(b.GetLocation(&url)) // `b` is just the carrier Eventually polls
+```
+
+This `Eventually(b).Should(...)` shape - the tab as the subject - is the same one you use for the page-level assertion matchers (`HaveURL`, `HaveTitle`, `HaveCookie`, `BeNetworkIdle`, …).
+
 ### Existence, Counting, Visibility, and Interactibility
 
-You can check if a tab has an element matching `selector` with:
+You can check whether a tab has an element matching `selector` with the `b.Exist()` matcher.  It's common to want to wait until an element exists before taking some action, and `Exist()` reads cleanly under `Eventually`:
 
 ```go
-hasEl := b.HasElement(selector) //returns bool
+Eventually(selector).Should(b.Exist()) // wait until the element exists
+Expect(selector).To(b.Exist())         // assert that it's there right now
 ```
 
-this runs immediately on the reusable root tab.  To check a different tab, call `tab.HasElement(selector)`.  **The DOM method always operates on the tab it is invoked on.**
-
-As discussed [above](#ginkgo-and-gomega-integration) - Biloba never polls unless you ask it to.  It's common to want to wait until an element exists before taking some action on the page.  To do that you'd need to poll `b.HaElement`... which, with Gomega, could look like this:
-
-```go
-Eventually(b.HasElement).WithArguments(selector).Should(BeTrue())
-```
-
-...but that's wordy and hideous and will have the deeply unsatisfying failure message of `"Expected false to be true"`.  Instead you should use `b.Exist()` which returns a matcher:
-
-```go
-Expect(selector).To(b.Exist()) // assert that the element is there right now
-Eventually(selector).Should(b.Exist()) // assert that the element exists, eventually
-```
-
-if you want to assert the existing of `selector` on a different tab you would:
+`Exist()` succeeds simply if the `selector` query returns an element, and **the matcher always operates on the tab it was built from**.  So to assert existence on a different tab use that tab's matcher:
 
 ```go
 Eventually(selector).Should(tab.Exist())
@@ -899,24 +955,16 @@ Eventually(selector).Should(tab.Exist())
 
 note that we use `tab`'s `Exist()` matcher here instead of the reusable root tab `b`.
 
-Both `HasElement()` and `Exist()` succeed simply if the `selector` query returns an element.
-
 ---
 
-You can count the number of elements that match a selector with:
-
-```go
-b.Count(selector)
-```
-
-or - as a matcher:
+To assert on the number of elements that match a selector use the `b.HaveCount()` matcher.  Pass an exact count or a Gomega matcher:
 
 ```go
 Expect("a").To(b.HaveCount(7))
 Eventually("img.thumbnail").Should(b.HaveCount(BeNumerically(">", 10)))
 ```
 
-if no elements match the `selector`, `Count/HaveMatch` return `0`.  Obviously.
+if no elements match the `selector`, `HaveCount` sees `0`.  Obviously.  (Reaching for `HaveCount` is also the right move whenever you're tempted to count elements yourself with `b.Run("...querySelectorAll(sel).length", &n)`.)
 
 ---
 
@@ -997,16 +1045,17 @@ Because `elementFromPoint` is synchronous this stays a single atomic check with 
 
 ### Contents and Classes
 
-You can get the `innerText` of an element with `InnerText()`:
-
-```go
-text := b.InnerText(selector) //returns string
-```
-
-If the element does not exist, `InnerText` will fail the test for you.  If you want to make an assertion on the text and, especially, if you want to pull until the text matches an assertion use `HaveInnerText()`:
+When you want to make an assertion on an element's `innerText` - especially when you want to poll until the text matches - use the `HaveInnerText()` matcher:
 
 ```go
 Eventually(selector).Should(b.HaveInnerText("Expected text goes here"))
+```
+
+When you instead need the text *value* in a Go variable, use the `GetInnerText()` [capture matcher](#reading-values-the-get-capture-matchers):
+
+```go
+var text string
+Eventually(selector).Should(b.GetInnerText(&text))
 ```
 
 you can pass `b.HaveInnerText` a string to require an exact match, or an appropriate Gomega Matcher:
@@ -1018,7 +1067,7 @@ Eventually(selector).Should(b.HaveInnerText(HavePrefix("Expected")))
 //etc...
 ```
 
-Both `HaveInnerText` and `InnerText` always operate on the **first** element matching `selector.
+Both `HaveInnerText` and `GetInnerText` always operate on the **first** element matching `selector`.
 
 `HaveInnerText` requires an _exact_ match (modulo any Gomega matcher you provide).  This can be annoying when templating introduces incidental whitespace - leading/trailing spaces, newlines, or runs of spaces that you don't care about.  For those cases reach for `HaveText()`, which trims and collapses all internal whitespace runs down to single spaces _before_ matching:
 
@@ -1030,36 +1079,24 @@ Eventually(selector).Should(b.HaveText(ContainSubstring("there Biloba"))) //pass
 
 Like `HaveInnerText`, `HaveText` accepts either a string (for an exact, post-normalization match) or a Gomega matcher, and operates on the **first** element matching `selector`.
 
-`innerText` reflects the _rendered_ text - it depends on layout and CSS - which is exactly what you want when you're asserting on what the user actually sees.  But it has a sharp edge in headless Chrome: because it's computed from layout, freshly-added or just-changed dynamic content can come back stale or partial before a paint settles - and an `Eventually(...).Should(b.HaveInnerText(...))` can then spin until it times out even though the content is plainly in the DOM.  For those cases reach for `TextContent()`/`HaveTextContent()` (and `TextContentForEach()`/`EachHaveTextContent()`), which read the element's `textContent` instead - computed straight from the DOM tree, so it's layout-independent and robust against that timing:
+`innerText` reflects the _rendered_ text - it depends on layout and CSS - which is exactly what you want when you're asserting on what the user actually sees.  But it has a sharp edge in headless Chrome: because it's computed from layout, freshly-added or just-changed dynamic content can come back stale or partial before a paint settles - and an `Eventually(...).Should(b.HaveInnerText(...))` can then spin until it times out even though the content is plainly in the DOM.  For those cases reach for `HaveTextContent()` (or `GetTextContent()` to capture the value), which read the element's `textContent` instead - computed straight from the DOM tree, so it's layout-independent and robust against that timing:
 
 ```go
-text := b.TextContent(selector) //returns string
 Eventually(selector).Should(b.HaveTextContent("Expected text goes here"))
 Eventually(selector).Should(b.HaveTextContent(ContainSubstring("text")))
+
+var text string
+Eventually(selector).Should(b.GetTextContent(&text)) // capture the value
 ```
 
-The tradeoff: `textContent` is _not_ the rendered text.  It includes the text of hidden elements and of `<script>`/`<style>` tags, does not collapse whitespace, and does not reflect CSS `text-transform`.  So reach for `InnerText`/`HaveInnerText` (or `HaveText`) when you specifically want the visible, normalized text, and reach for `TextContent`/`HaveTextContent` (or a plain existence assertion) when you want a robust check on dynamic content.  The whole `TextContent` family mirrors the `InnerText` family exactly, including the `ForEach`/`Each` variants below.
+The tradeoff: `textContent` is _not_ the rendered text.  It includes the text of hidden elements and of `<script>`/`<style>` tags, does not collapse whitespace, and does not reflect CSS `text-transform`.  So reach for `HaveInnerText` (or `HaveText`, or `GetInnerText`) when you specifically want the visible, normalized text, and reach for `HaveTextContent` (or `GetTextContent`, or a plain existence assertion) when you want a robust check on dynamic content.  The whole `TextContent` family mirrors the `InnerText` family exactly, including the `Each` variant below.
 
-You can fetch the content for a bunch of elements simultaneously with `InnerTextForEach()/EachHaveInnerText()`:
-
-```go
-texts := b.InnerTextForEach(selector) // returns []string
-```
-
-returns a slice of strings for all elements matching selector.  For example:
-
-```go
-list := b.InnerTextForEach("ol.movies li")
-```
-
-will return the individual inner texts for each list element under all `<ol>`s with class `movies`.  If no elements are found `list` will be an empty slice.
-
-You can assert on InnerTextForEach with `b.EachHaveInnerText()` like so:
+You can assert on the text of **every** element matching `selector` with `b.EachHaveInnerText()` (and the layout-independent `b.EachHaveTextContent()`):
 
 ```go
 Expect(selector).To(b.EachHaveInnerText("A", "B", "C")) //uses Gomega's HaveExactElements matcher to assert the texts match, in order
-Expect(selector).To(b.EachHaveInnerText(ContainElement("B")) //passes the entire slice to the matcher
-Expect("#non-existing").To(b.EachHaveInnerText()) // this will succeed - an empty slice is returned when there is no selector match and `b.EachHaveInnerText() will assert that the slice is empty
+Expect(selector).To(b.EachHaveInnerText(ContainElement("B"))) //passes the entire slice to the matcher
+Expect("#non-existing").To(b.EachHaveInnerText()) // this will succeed - with no selector match the slice is empty and b.EachHaveInnerText() asserts that it is empty
 ```
 
 **Two text-assertion recipes worth knowing** (both replace common `b.Run` text-scanning crutches):
@@ -1112,20 +1149,21 @@ Eventually(selector).Should(b.HaveAttribute("href", "/about")) //exact value
 Eventually(selector).Should(b.HaveAttribute("href", HaveSuffix("about"))) //matcher
 ```
 
-When you want an attribute value in a Go variable for *control-flow* (rather than to assert on) use the immediate getter `b.GetAttribute(selector, name)` - the attribute sibling of [`b.GetProperty`](#properties).  It returns the raw markup attribute as type `any`, or `nil` when the attribute is absent:
+To assert on the attribute of **every** matching element use `EachHaveAttribute()`, which mirrors [`EachHaveProperty`](#properties) for HTML attributes.  Pass just the name to assert each match has the attribute, an exact slice of values, or a single Gomega matcher applied to the whole `[]any` of values:
 
 ```go
-href := b.GetAttribute("#link", "href") // "/about" - the raw attribute, not the resolved property
-theme := b.GetAttribute("html", "data-theme")
+Eventually("a").Should(b.EachHaveAttribute("href"))                       // every <a> has an href
+Expect(".notice").To(b.EachHaveAttribute("data-name", "henry", "bob"))    // exact, in order
+Expect(".notice").To(b.EachHaveAttribute("data-name", ContainElement("bob")))
 ```
 
-`b.GetAttributeForEach(selector, name)` returns a `[]any` with the attribute for every matching element (`nil` entries where the attribute is absent, an empty slice when nothing matches) - mirroring `b.GetPropertyForEach`:
+When you want an attribute *value* in a Go variable for control flow (rather than to assert on it) use the `GetAttribute()` [capture matcher](#reading-values-the-get-capture-matchers) - the attribute sibling of [`b.GetProperty`](#properties).  It captures the raw markup attribute (e.g. the literal `href="/about"`, not the resolved property):
 
 ```go
-Expect(b.GetAttributeForEach(".notice", "data-name")).To(HaveExactElements("henry", "bob", BeNil()))
+var href, theme string
+Eventually("#link").Should(b.GetAttribute("href", &href)) // "/about" - the raw attribute, not the resolved property
+Eventually("html").Should(b.GetAttribute("data-theme", &theme))
 ```
-
-Both fail the spec if `selector`'s engine errors; like the rest of the immediate getters they read the DOM exactly once, so wrap them in `Eventually` (or use `b.HaveAttribute`) when you need to poll.
 
 `BeChecked()` asserts that a checkbox or radio button is checked (it's sugar for `b.HaveProperty("checked", true)`):
 
@@ -1150,35 +1188,31 @@ Eventually(selector).Should(b.HaveComputedStyle("color", ContainSubstring("255")
 
 ### Properties
 
-Biloba provides a bunch of methods for getting, setting, and asserting on properties:
+Biloba provides matchers for getting, setting, and asserting on properties:
 
-You use `GetProperty/SetProperty/HaveProperty` to work with a **single** property on a **single** element (the first returned by `selector`).  You use `GetPropertyForEach/SetPropertyForEach/EachHaveProperty` to work with a **single** property for **all** elements matching `selector`.  You use `GetProperties` to fetch **multiple** properties for a **single** element and `GetPropertiesForEach` to fetch **multiple** properties for **all** elements matching `selector`.
+You use `GetProperty/SetProperty/HaveProperty` to work with a **single** property on a **single** element (the first returned by `selector`).  You use `EachHaveProperty` to assert on a **single** property across **all** elements matching `selector`.
 
-All of these methods follow the following rules:
+All of these follow the following rules:
 
-- If the method operates on a **single** element, it always fails if the element is not found
-- If the method is an `Each` method that operates on **all** elements it returns an empty slice if no element is found.  Otherwise it returns a slice matching the length of the number of elements found.
-- The `Get*` methods return `nil` if no property is found.  The `Each` variants will include `nil` in their returned slice for elements that don't have the property.
-- All methods support `.` property delimiters.  For example you can access `data` attributes using `dataset.key`.  `Set*` methods will fail if the delimiter chain cannot be traversed (e.g. setting `foo.bar.baz` fails if either `foo` or `bar` re not defined on the element.  But `dataset.newKey` will succeed as `dataset` _is_ defined).  `Get*` do not fail, but simply return `nil` if the delimiter chain cannot be traversed.
-- All properties are returned from JavaScript without type conversions: numbers will be `float64`, booleans will be `bool`, and strings will be `string`.  Arrays will be `[]any` and maps `[any]any`.  Anything `null`/`undefined` will be `nil`.  There are, however, two exceptions:
-	- JavaScript properties that are [iterable](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols) will be turned into `[]any` when returned (this allows `GetProperty(selector, "classList")` to return a slice).  
-	- JavaScript properties of type `DOMStringMap` will be turned into `map[any]any` - this allows you get all `data` attributes via `GetProperty(selector, "dataset")`.
+- All support `.` property delimiters.  For example you can access `data` attributes using `dataset.key`.  `SetProperty` fails its attempt if the delimiter chain cannot be traversed (e.g. setting `foo.bar.baz` fails if either `foo` or `bar` are not defined on the element.  But `dataset.newKey` will succeed as `dataset` _is_ defined).
+- Property values come back from JavaScript without type conversions: numbers are `float64`, booleans are `bool`, strings are `string`.  Arrays are `[]any` and maps `map[string]any`.  Anything `null`/`undefined` is `nil`.  There are two exceptions:
+	- JavaScript properties that are [iterable](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols) are turned into `[]any` (this lets `classList` come back as a slice).
+	- JavaScript properties of type `DOMStringMap` are turned into a map - this lets you read all `data` attributes via the `dataset` property.
 
-Let's show these in use to cover some additional nuances.  You can get any JavaScript property defined on an element via `GetProperty()` for example:
+To capture a single property into a Go variable use the `GetProperty()` [capture matcher](#reading-values-the-get-capture-matchers).  The captured value is coerced into whatever pointer you pass, and dot-notation subproperties work:
 
 ```go
-property := b.GetProperty(selector, "href") //returns type any
+var href string
+Eventually(selector).Should(b.GetProperty("href", &href))
+
+var side string
+Eventually(selector).Should(b.GetProperty("dataset.name", &side)) // the data-name attribute
+
+var anything any
+Eventually(selector).Should(b.GetProperty("classList", &anything)) // capture into *any when the type varies
 ```
 
-this will query the DOM immediately and return the property value of the **first** element matching `selector`.  The value will have type `any` and the actual type will depend on what was stored in the property in JavaScript.  If no element matching `selector` is found the test will fail.  If an element is found, but doesn't have the requested property then - in keeping with JavaScript - `nil` is returned.
-
-You can fetch subproperties using `.` notation:
-
-```go
-property := b.GetProperty(selector, "dataset.name") //returns any
-```
-
-will return the `data-name` attribute defined on the element.
+Recall the capture-matcher semantics: the matcher retries until an element matches and the property is present, and a value that can't be coerced into your pointer makes `Eventually` time out with a clear message rather than aborting.  (Capturing a JS array into a `*string`, say, will time out - capture into `*[]string`, `*[]any`, or `*any`.)
 
 To make assertions on properties, and to poll, use the `HaveProperty` matcher.  There are two ways to use `HaveProperty` - to check that the property is defined at all simply provide the property:
 
@@ -1197,185 +1231,76 @@ Eventually(selector).Should(b.HaveProperty("dataset.name", "henry")) // an asser
 Eventually(selector).Should(b.HaveProperty("dataset.missing", BeNil())) // an assertion on an undefined property
 ```
 
-You can also set properties with `b.SetProperty()`.  When passed three arguments `b.SetProperty` operates immediately:
+You set a property with the `b.SetProperty()` matcher.  The selector is the matcher's actual, so it polls until an element matches and the property is set:
 
 ```go
-b.SetProperty(selector, "href", "http://www.example.com/")
-b.SetProperty(selector, "dataset.name", "Bob")
-```
-
-when passed two arguments, it returns a matcher that can be polled:
-
-```go
+Eventually(selector).Should(b.SetProperty("href", "http://www.example.com/"))
 Eventually(selector).Should(b.SetProperty("dataset.name", "George"))
 ```
 
-`SetProperty` fails if selector doesn't match an element.  It will also fail if a delimited property (e.g. `foo.bar.baz`) can't be accessed.
+`SetProperty` fails its attempt if the selector doesn't match an element, or if a delimited property (e.g. `foo.bar.baz`) can't be accessed.
 
-To operate on every element returned by the `selector` use `GetPropertyForEach/EachHaveProperty/SetPropertyForEach`.  Here's how they work:
-
-```go
-b.GetPropertyForEach(".notice", "id")
-```
-
-will return a **slice** of type `[]any` that contains the `id` property of all elements matching the `.notice` selector.  If no elements are found, an empty slice is returned.  If any elements don't have the requested property, the value in the slice for that element will be `nil`.  You can make assertions on the returned value like so:
-
-```go
-Expect(b.GetPropertyForEach(".notice", "id")).To(HaveExactElements("A", BeNil(), "C"))
-Expect(b.GetPropertyForEach(".notice", "dataset.name")).To(ContainElement("Bob"))
-Expect(b.GetPropertyForEach(".does-not-exist", "foo")).To(BeEmpty())
-```
-
-(note that you must use `BeNil` instead of `nil` in Gomega's collection matchers)
-
-Alternatively, you can use `EachHaveProperty` to make an assertion directly and/or to poll:
+To assert on a property across **every** element returned by the `selector` use `EachHaveProperty`:
 
 ```go
 //assert that every .notice has a dataset.name defined on it
-Eventually(".notice").Should(EachHaveProperty("dataset.name"))
+Eventually(".notice").Should(b.EachHaveProperty("dataset.name"))
 
 //require an exact match - note that you can specify nil to assert that an element does not have this property
-Eventually(".notice").Should(EachHaveProperty("dataset.name", "Bob", "George", nil, "John"))
+Eventually(".notice").Should(b.EachHaveProperty("dataset.name", "Bob", "George", nil, "John"))
 
-//use a matcher - this ensures that there are is at least a .notice with name Bob and one with name George
-Eventually(".notice").Should(EachHaveProperty("dataset.name", ContainElements("Bob", "George")))
+//use a matcher - this ensures that there is at least a .notice with name Bob and one with name George
+Eventually(".notice").Should(b.EachHaveProperty("dataset.name", ContainElements("Bob", "George")))
 
 //if you don't care about order, use ConsistOf 
-Eventually(".notice").Should(EachHaveProperty("dataset.name", ConsistOf(BeNil(), "John", "Bob", "George")))
+Eventually(".notice").Should(b.EachHaveProperty("dataset.name", ConsistOf(BeNil(), "John", "Bob", "George")))
 
-// if you want all attribute values to be the same, use Gomega's `HaveEach`:
-Eventually(".notice").Should(EachHaveProperty("disabled", HaveEach(BeFalse())))
+// if you want all property values to be the same, use Gomega's `HaveEach`:
+Eventually(".notice").Should(b.EachHaveProperty("disabled", HaveEach(BeFalse())))
 ```
 
-You can use `SetPropertyForEach` to set the specified property to the specified value for **all** matched elements.  Since we're pointing at the set of _all_ elements matched by a selector it makes less sense to poll, so `SetPropertyForEach` does not provide a matcher variant.  You can use it like this:
-
-```go
-b.SetPropertyForEach(b.XPath("li").WithText("Seventeen"), "count", 17)
-b.SetPropertyForEach(".notice", "dataset.name", "John")
-```
-
-Now all elements matching `<li>Seventeen</li>` will have a `count` property set to `17`; and all elements with class `notice` will have a `name` data attribute with value `John`.  If no elements match... nothing happens.  The only way `SetPropertyForEach` fails is if you provide a delimited property that it cannot traverse (e.g. `foo.bar.baz` - if either `foo` or `bar` do not already exist).
-
-Often it can be more convenient, and efficient, to work with multiple properties at once.  You can do this with `GetProperties` and `GetPropertiesForEach`.  Unlike the other property-related methods in this section these return type `biloba.Properties` and `biloba.SliceOfProperties` to help with managing types (which can quickly get unwieldy when you're working with `[]map[string]any`).
-
-You use `GetProperties` to get multiple properties for a `selector` at once:
-
-```go
-props := b.GetProperties(".notice", "classList", "tagName", "disabled", "offsetWidth", "dataset.name")
-```
-
-this will fail if no element matches `selector`.  The object returned, `props`, will have `type Properties map[string]any` - you can access defined properties with map notation: e.g. `props["classList"]`.  However this will always return type `any`.  You can, instead, use `Properties`' various getters to force a type conversion:
-
-```go
-props.GetString("tagName") //returns a string
-props.GetInt("offsetWidth") //returns an integer
-props.GetFloat64("offsetWidth") //returns a float64
-props.GetBool("disabled") //returns a bool
-props.GetStringSlice("classList") //returns []string - any `nil` entries in the original []any slice are converted to the empty string ""
-```
-
-all of these always return the zero or empty value if the requested property does not exist or came back as `nil` from JavaScript.  e.g. `props.GetFloat64("offsetHeight")` will return `0.0` in our example since we did not request `offsetHeight` in our call to `GetProperties`.  If you choose the wrong type, Biloba will panic - which Ginkgo will catch and fail the test.
-
-Lastly, to fetch multiple properties from multiple elements use:
-
-```go
-propsForEach := b.GetPropertiesForEach(".notice", "classList", "tagName", "disabled", "offsetWidth", "dataset.name")
-```
-
-here `propsForEach` is `type SliceOfProperties []Properties` and will have zero length if no elements are found.  You can, of course, use index notation to access a particular property and then fetch a particular key: `propsForEach[0].GetString("tagName")` **or** you can generate a typed slice of a particular key for all elements:
-
-```go
-propsForEach.GetString("tagName") //returns a []string
-propsForEach.GetInt("offsetWidth") //returns a []integer
-propsForEach.GetFloat64("offsetWidth") //returns a []float64
-propsForEach.GetBool("disabled") //returns a []bool
-propsForEach.GetStringSlice("classList") //returns [][]string
-```
-
-if you ask for a key that isn't defined you'll get the empty slice of the relevant type:
-
-```go
-propsForEach.GetBool("missing") //returns []bool{}
-```
-
-also - while constructing the slice - `SliceOfProperties` calls the relevant type-getter on `Properties`.  that means `nil` values are turned into their zero/empty value in the slice.  For example, say our DOM looks like this:
-
-```html
-<div class="notice" id="new-user-1">Hi Newcomer</div>
-<div class="notice extrovert" id="jane-127", data-name="jane">Hey Jane!</div>
-<a class="notice introvert" id="molly-4" data-name="molly" href="nod.html">Sup</a>
-```
-
-then the following will succeed:
-
-```go
-p := b.GetPropertiesForEach(".notice", "id", "classList", "tagName", "data.name", "href")
-Expect(p.GetString("tagName")).To(Equal([]string{"DIV", "DIV", "A"}))
-Expect(p.GetString("data.name")).To(Equal([]string{"", "jane", "molly"})
-Expect(p.GetString("id")).To(Equal([]string{"new-user-1", "jane-127", "molly-4"})
-Expect(p.GetString("href")).To(Equal([]string{"", "", "nod.html"})
-Expect(p.GetStringSlice("classlist")).To(Equal([][]string{{"notice"}, {"notice", "extrovert"}, {"notice", "introvert"}})
-```
-of course you can also use Gomega's collection matchers which obviate the need for all this type extraction.  if you use `p.Get` you'll get `[]any`:
-
-```go
-Expect(p.Get("classList")).To(ContainElement(ConsistOf("notice", "extrovert")))
-```
-
-You can look up the first element whose key matches a value or matcher, or filter the :
-
-```go
-p.Find("id", "jane-127") //returns the matching `Properties`
-p.Find("id", ContainSubstring("new-user")) //returns the matching `Properties`
-p.Filter("tagName", "DIV") //returns `SliceOfProperties` containing only elements that match
-p.Filter("id", Not(ContainSubstring("new-user"))) //returns `SliceOfProperties` containing only elements that match
-```
-
-`Find` returns the matching `Properties` object or `nil` if none is found; `Filter` returns `SliceOfProperties` with matching elements (possibly empty if none matched).  This lets you fetch all the properties you might need to assert on and then efficiently dig through the `SliceOfProperties` in your test to make assertions.
+`EachHaveAttribute` ([above](#contents-and-classes)) is the HTML-attribute analog of `EachHaveProperty` and works identically.
 
 ### Form Elements
 
-Biloba provides three methods to help you get and set the values of input elements. `b.GetValue` gets values, `b.SetValue` sets values, and `b.HaveValue` matches against values.  All three operate on the **first** element that matches their `selector`.
+Biloba provides three matchers to help you get and set the values of input elements. `b.GetValue` captures values, `b.SetValue` sets values, and `b.HaveValue` matches against values.  All three operate on the **first** element that matches their `selector`.
 
 For most input elements you use them like this:
 
 ```go
-val := b.GetValue("#my-text-input")
-b.SetValue("#my-text-input", "your new value")
+Eventually("#my-text-input").Should(b.SetValue("your new value"))
 Eventually("#my-text-input").Should(b.HaveValue("some other value"))
 Eventually("#my-text-input").Should(b.HaveValue(ContainSubstring("other")))
+
+var val string
+Eventually("#my-text-input").Should(b.GetValue(&val)) // capture the value into val
 ```
 
-`GetValue` will fail the test if it can't find a DOM element matching the selector.  If it does, it will return that DOM element's value even if the DOM element is hidden or disabled.  Similarly, `HaveValue` will fail to match if it can't find an element - but will proceed if the element is hidden or disabled.
+`GetValue` is a [capture matcher](#reading-values-the-get-capture-matchers): it succeeds as soon as the element exists (even if it's hidden or disabled, and even when the value is `false`/`""`/an empty slice - all valid form values) and coerces the value into your pointer.  `HaveValue` similarly matches as long as it finds an element, even a hidden or disabled one.
 
-`SetValue`, on the other hand, requires that the element exist, be visible, and be enabled:
-
-```go
-b.SetValue("#my-hidden-numeric-input", 3)
-```
-
-will fail the test (assuming `#my-hidden-numeric-input` is not visible).  You can, however, use `b.SetValue` _as a matcher_:
+`SetValue`, on the other hand, polls until the element exists, is visible, and is enabled before setting:
 
 ```go
 Eventually("#my-temporarily-hidden-numeric-input").Should(b.SetValue(3))
 ```
 
-If `SetValue` has two arguments - it operates immediately and fails the test if it runs into issues.  If it only has one argument it returns a matcher that you can poll.
+so a hidden input simply keeps the matcher retrying until it becomes visible (and `Eventually` times out if it never does).
 
 > What about types?  I see you sending both strings and integers to SetValue.
 
 Good question.  `SetValue` will take most things and translate them to valid javascript to send to the input element.  You can stick with strings if you'd like, but you don't need to.
 
-Similarly, `GetValue` returns `any`.  That means you'll need to do a type-check or type-assertion if you want to use the return value directly:
+Similarly, `GetValue` captures into whatever pointer you give it.  Most of the time you won't need the raw value at all - just use `b.HaveValue` and let Gomega manage the types for you:
 
 ```go
-val := b.GetValue("#my-text-input").(string)
+Expect("#my-text-input").To(b.HaveValue(HavePrefix("hello")))
 ```
 
-but you probably won't need to as you can just use `b.HaveValue` and let Gomega manage the types for you:
+When you _do_ want it in a variable, capture into a typed pointer and Biloba handles the coercion:
 
 ```go
-Expect("#my-text-input").To(b.HaveValue(WithPrefix("hello")))
+var val string
+Eventually("#my-text-input").Should(b.GetValue(&val))
 ```
 
 > Why doesn't `GetValue` just always return `string`.  After all, these are input elements.  Their values are always strings.
@@ -1384,10 +1309,10 @@ Not quite.  And this is where `GetValue`, `SetValue`, and `HaveValue` do some ex
 
 In general, most input types take and return strings (e.g. `text`, `numeric`, `color`, `date`, `email`, etc... inputs).  `textarea`s do as well.  As do `select` elements that don't have `multiple` set.  For all these you can `GetValue`, `SetValue`, and `HaveValue` with strings.  (Recall that the value of a `select` element is `value` attribute on the selected `option`).
 
-Because the value of a `<select>` is the `value` attribute of the selected `<option>` - and **not** its visible label - `b.SetValue("#model", "claude-sonnet-4-6")` matches on the option value.  When it's more natural to pick by the label the user sees, wrap the argument in `b.ValueLabel`:
+Because the value of a `<select>` is the `value` attribute of the selected `<option>` - and **not** its visible label - `b.SetValue("claude-sonnet-4-6")` matches on the option value.  When it's more natural to pick by the label the user sees, wrap the argument in `b.ValueLabel`:
 
 ```go
-b.SetValue("#model", b.ValueLabel("Sonnet")) // selects the <option> whose visible text is "Sonnet"
+Eventually("#model").Should(b.SetValue(b.ValueLabel("Sonnet"))) // selects the <option> whose visible text is "Sonnet"
 ```
 
 `ValueLabel` works for single- and multi-select elements (for a `<select multiple>` pass a slice whose entries are `ValueLabel`s; you may mix labels and raw values).  To read a label back, assert on the option's `textContent`; to read the selection, assert on the `<select>`'s `value` property.
@@ -1402,7 +1327,7 @@ When Biloba sets a value it does the following:
 
 `SetValue` updates `value` through the element's _native_ prototype setter rather than a plain `el.value = v`.  That matters for **controlled** React/Vue/Solid inputs, whose `value` is bound to component state: a raw assignment gets reconciled away by the framework's value tracker (the change looks fake), whereas the native setter makes it look genuine so `onChange` fires and state updates.  You don't need to make an input uncontrolled for Biloba's sake.
 
-For text inputs `SetValue` focuses the element and dispatches `input`/`change`, but it does **not** blur the element afterwards.  So an `onBlur` handler - commit-on-blur, an inline editor that unmounts on blur - will **not** fire as a side effect of `SetValue`.  When you _do_ want that, pair it with [`b.Blur`](#hovering-focusing-and-scrolling): `b.SetValue("#name", "New"); b.Blur("#name")` (the text input is left focused, so the blur fires).  (The `<select>` path still blurs - that's load-bearing for its `change` semantics.)
+For text inputs `SetValue` focuses the element and dispatches `input`/`change`, but it does **not** blur the element afterwards.  So an `onBlur` handler - commit-on-blur, an inline editor that unmounts on blur - will **not** fire as a side effect of `SetValue`.  When you _do_ want that, pair it with [`b.Blur`](#hovering-focusing-and-scrolling): `Eventually("#name").Should(b.SetValue("New")); Eventually("#name").Should(b.Blur())` (the text input is left focused, so the blur fires).  (The `<select>` path still blurs - that's load-bearing for its `change` semantics.)
 
 That should get _most_ web applications to realize that a form input has been set.  Some applications, though, are wired up to real keyboard events (search-as-you-type fields, rich-text editors, hotkeys).  `SetValue` does **not** fire `keydown`/`keypress`/`keyup` - it sets the value directly.  For those cases reach for [Keyboard Input](#keyboard-input) (`b.Type` and `b.SendKeys`), which dispatch genuine key events.
 
@@ -1410,8 +1335,8 @@ That should get _most_ web applications to realize that a form input has been se
 
 When `selector` refers to a checkbox:
 
-- `b.GetValue(selector)` returns a boolean denoting whether or not the checkbox is selected
-- `b.SetValue(selector, true/false)` and `Expect(select).To(b.SetValue(true/false))` will check the box if passed `true` and uncheck the box if passed `false`.  If you want to toggle the box use `b.Click(selector)` instead.
+- `b.GetValue(&checked)` captures a `bool` denoting whether or not the checkbox is selected (capture into a `*bool`).
+- `Eventually(selector).Should(b.SetValue(true/false))` checks the box if passed `true` and unchecks it if passed `false`.  If you want to toggle the box use `Eventually(selector).Should(b.Click())` instead.
 - `b.HaveValue()` will receive a boolean.  So you can use `b.HaveValue(true)` or `b.HaveValue(BeTrue())` to assert the box is checked (and `false`/`BeFalse()` to assert it is not checked).
 
 If you want to set/get the Checkboxes' `intermediate` property - or if you prefer to work with the `checked` property directly, use `b.GetProperty/b.SetProperty/b.HaveProperty`.
@@ -1423,8 +1348,8 @@ Radio buttons are a bit trickier.  Recall that the browser groups radio buttons 
 
 When `selector` refers to a radio button (any radio button in a given radio button group) then:
 
-- `b.GetValue(selector)` returns the `value` attribute of the `checked` radio button in the named group associated with `selector`
-- `b.SetValue(selector, "value")` and `Expect(select).To(b.SetValue("value"))` will check the radio button in the associated named group that has value "value".
+- `b.GetValue(&value)` captures the `value` attribute (a string) of the `checked` radio button in the named group associated with `selector`.
+- `Eventually(selector).Should(b.SetValue("value"))` checks the radio button in the associated named group that has value "value".
 - `b.HaveValue()` will receive the `value` attribute of the `checked` radio button.
 
 Let's look at a concrete example.  Let's say you've got:
@@ -1438,17 +1363,18 @@ Let's look at a concrete example.  Let's say you've got:
 Then you can interact with this group of radio buttons like so:
 
 ```go
-val := b.GetValue("[name='jedi']") //val will be "luke"
-Expect("[name='jedi']").To(b.HaveValue("luke"))
-Expect("#yoda").To(b.HaveValue("luke")) // #yoda refers to a radio button in the 'jedi' group, Biloba will find the value of the checked checkbox in the group and return it
+var val string
+Eventually("[name='jedi']").Should(b.GetValue(&val)) //val will be "yoda" (the checked button)
+Expect("[name='jedi']").To(b.HaveValue("yoda"))
+Expect("#luke").To(b.HaveValue("yoda")) // #luke refers to a radio button in the 'jedi' group, Biloba finds the value of the checked button in the group
 
-//we can use have property to validate that luke is checked and obi-wan is not
-Expect("#luke").To(b.HaveProperty("checked", true))
+//we can use have property to validate that yoda is checked and obi-wan is not
+Expect("#yoda").To(b.HaveProperty("checked", true))
 Expect("#obi-wan").To(b.HaveProperty("checked", false))
-Expect("[name='jedi']").To(b.SetValue("obi-wan")) //We set the value to obi-wan...
+Eventually("[name='jedi']").Should(b.SetValue("obi-wan")) //We set the value to obi-wan...
 Expect("[name='jedi']").To(b.HaveValue("obi-wan")) //..so the value of the group is now obi-wan
-//...and the undelrying checked properties have changed
-Expect("#luke").To(b.HaveProperty("checked", false))
+//...and the underlying checked properties have changed
+Expect("#yoda").To(b.HaveProperty("checked", false))
 Expect("#obi-wan").To(b.HaveProperty("checked", true))
 ```
 
@@ -1460,9 +1386,9 @@ Lastly, `SetValue` will fail if the value does not exist (i.e. no matching radio
 
 `<select multiple>` inputs can have more than one associated `<option>` `selected`.  Recall that each `<option>` has a `value` attribute that denotes its value.  Biloba handles multi-select inputs by returning and setting `[]string{}` values.  When `selector` refers to a `<select mulitple>` element:
 
-- `b.GetValue(selector)` returns a `[]string` that contains the `value` attributes of all of the `selected` options.  If none are selected then `[]string{}` is returned
-- `b.SetValue(selector, []string{"value1", "value2"})` and `Expect(select).To(b.SetValue([]string{"value1", "value2"}))` will ensure that exactly the options with values of `"value1"` or `"value2"` are selected.
-- `b.HaveValue()` will receive the same `[]string` slice returned by `selector` and match against it.
+- `b.GetValue(&values)` captures a `[]string` (capture into a `*[]string`) that contains the `value` attributes of all of the `selected` options.  If none are selected the captured slice is empty.
+- `Eventually(selector).Should(b.SetValue([]string{"value1", "value2"}))` ensures that exactly the options with values of `"value1"` or `"value2"` are selected.
+- `b.HaveValue()` will receive the same `[]string` slice and match against it.
 
 
 Let's look at a concrete example.  Let's say you've got:
@@ -1476,15 +1402,15 @@ Let's look at a concrete example.  Let's say you've got:
 </select>
 ```
 
-Then you can interact with this group of radio buttons like so:
+Then you can interact with this multi-select like so:
 
 ```go
-Expect("#away-team").To(b.HaveValue(ConsistOf("riker", "geordi"))) // we use gomega's ConsistOf to make assertions on the return slice of values
+Expect("#away-team").To(b.HaveValue(ConsistOf("riker", "geordi"))) // we use gomega's ConsistOf to make assertions on the slice of values
 
-b.SetValue("#away-team", []string{"picard", "riker"}) // we set a different selection
+Eventually("#away-team").Should(b.SetValue([]string{"picard", "riker"})) // we set a different selection
 Expect("#away-team").To(b.HaveValue(ConsistOf("picard", "riker"))) // note that we didn't have to deselect Geordi - Biloba does that for us
 
-b.SetValue("#away-team", []string{}) // we clear the selection
+Eventually("#away-team").Should(b.SetValue([]string{})) // we clear the selection
 Expect("#away-team").To(b.HaveValue(BeEmpty())) // nothing is selected
 ```
 
@@ -1492,139 +1418,107 @@ One last note, `SetValue` will fail if it can't find an option with the specifie
 
 ### Clicking on Things
 
-You can click on elements with `b.Click()`.  If you run
-
-```go
-b.Click(selector)
-```
-
-Biloba will find the **first** element matching `selector`, confirm that it exists, is visible, and is enabled - and then it will call `element.Click()`.  If any of these checks fail, `b.Click` will fail the test.
-
-You can, alternatively, use `b.Click()` as a matcher:
+You click on elements with the `b.Click()` matcher:
 
 ```go
 Eventually(selector).Should(b.Click())
 ```
 
-this will poll the browser until `selector` points to an element that exists, is visible, and is enabled.  At which point the element will be clicked (just once) and the assertion will succeed.
+This polls the browser until `selector` points to the **first** element that exists, is visible, and is enabled.  At which point the element is clicked (just once, via `element.click()`) and the assertion succeeds.
 
-The ability to use `Eventually` in this way is convenient as it allow you to write code like this:
+Folding the readiness wait into the action this way lets you write code like:
 
 ```go
 b.Navigate("http://example.com/homepage")
 Eventually("#login").Should(b.Click())
 ```
 
-you don't need a separate `Eventually` poll to wait for the page to load or the element to appear.
+you don't need a separate `Eventually` poll to wait for the page to load or the element to appear - the `Click` matcher does it for you.  (If you've already proven the element is present you can use a one-shot `Expect(selector).To(b.Click())`, but `Eventually` is the safer default.)
 
-> **Driving a *cycling* control to a target state? Don't click inside an `Eventually` body.**  It's tempting to write `Eventually(func(g Gomega) { if state != want { b.Click("#toggle") }; g.Expect(state).To(Equal(want)) })` to push a multi-state toggle (a 3-way theme switch, a sort-direction cycler) into a particular state.  This is a footgun: `Eventually` re-runs its body every polling interval, so it **rapid-fires a click each poll** before the state has settled - bursting extra clicks that sail past your target and can land on unrelated UI mid-rerender.  The body of an `Eventually`/`Consistently` must be **idempotent**; a side effect that fires every poll is a bug.  The correct shape is *click once, then wait for the change before reconsidering*:
+> **Driving a *cycling* control to a target state? Don't click inside an `Eventually` body.**  It's tempting to write `Eventually(func(g Gomega) { if state != want { g.Expect("#toggle").To(b.Click()) }; g.Expect(state).To(Equal(want)) })` to push a multi-state toggle (a 3-way theme switch, a sort-direction cycler) into a particular state.  This is a footgun: `Eventually` re-runs its body every polling interval, so it **rapid-fires a click each poll** before the state has settled - bursting extra clicks that sail past your target and can land on unrelated UI mid-rerender.  The body of an `Eventually`/`Consistently` must be **idempotent**; a side effect that fires every poll is a bug.  The correct shape is *click once, then wait for the change before reconsidering*:
 >
 > ```go
 > // click-until-condition: one effect, one wait, repeat
-> for b.GetAttribute("html", "data-theme") != "dark" {
->     before := b.GetAttribute("html", "data-theme")
->     b.Click("#theme-toggle")
->     Eventually(func() any { return b.GetAttribute("html", "data-theme") }).ShouldNot(Equal(before))
+> var theme string
+> Eventually("html").Should(b.GetAttribute("data-theme", &theme))
+> for theme != "dark" {
+>     before := theme
+>     Expect("#theme-toggle").To(b.Click())
+>     Eventually(func(g Gomega) string {
+>         g.Expect("html").To(b.GetAttribute("data-theme", &theme))
+>         return theme
+>     }).ShouldNot(Equal(before))
 > }
 > ```
 >
-> Each iteration clicks exactly once and then blocks until the control actually advances, so you never burst clicks past your target.
-
-You can also click on every element matching `selector` using:
-
-```go
-b.ClickEach(selector)
-```
-
-unlike `Click`, `ClickEach` does not have a matcher variant.  It simply clicks on all the elements that match the selector that are also visible and enabled.  Elements that are not visible or enabled are silently skipped.
+> Each iteration clicks exactly once and then blocks (capturing the attribute until it changes) before reconsidering, so you never burst clicks past your target.
 
 #### Pointer Options: Offsets and Modifiers
 
-`Click`, `DblClick`, `RightClick`, `MiddleClick`, and `Tap` all accept **pointer options** after the selector.  Two kinds are available, and they compose:
+`Click`, `DblClick`, `RightClick`, `MiddleClick`, and `Tap` all accept **pointer options**.  Two kinds are available, and they compose:
 
 ```go
-b.Click("#canvas", b.At(30, 40))            // click at a point offset from the top-left corner
-b.Click("#row", b.Shift())                  // shift-click
-b.Click("#row", b.Ctrl(), b.Meta())         // ctrl+meta-click
-b.Click("#canvas", b.At(30, 40), b.Shift()) // both at once
+Eventually("#canvas").Should(b.Click(b.At(30, 40)))            // click at a point offset from the top-left corner
+Eventually("#row").Should(b.Click(b.Shift()))                  // shift-click
+Eventually("#row").Should(b.Click(b.Ctrl(), b.Meta()))         // ctrl+meta-click
+Eventually("#canvas").Should(b.Click(b.At(30, 40), b.Shift())) // both at once
 ```
 
-`b.At(offsetX, offsetY)` targets a point measured in CSS pixels from the element's **top-left corner** (matching Playwright's `position` option), instead of the center.  `b.Shift()`, `b.Ctrl()`, `b.Alt()`, and `b.Meta()` hold a keyboard modifier down during the click (`Meta` is Command on macOS and the Windows key elsewhere) - these are the same modifier options you can hold during [keyboard input](#holding-modifiers-shift-enter-cmd-a).
+`b.At(offsetX, offsetY)` targets a point measured in CSS pixels from the element's **top-left corner** (matching Playwright's `position` option), instead of the center.  `b.Shift()`, `b.Ctrl()`, `b.Alt()`, and `b.Meta()` hold a keyboard modifier down during the click (`Meta` is Command on macOS and the Windows key elsewhere) - these are the same modifier options you can hold during [keyboard input](#holding-modifiers-shift-enter-cmd-a).  The options are passed to the matcher; `Eventually`/`Expect` supplies the selector.
 
-Because options are a distinct type from selectors, they work in the **matcher form** too - just drop the selector, and `Eventually`/`Expect` supplies it:
-
-```go
-Eventually("#canvas").Should(b.Click(b.At(30, 40), b.Shift()))
-```
-
-**Clicking away (dismissing popovers/menus).**  To dismiss an open popover, dropdown, or menu the way a user does - by clicking empty space - `b.Click(sel, b.At(x, y))` *is* the blessed idiom: target a large background region (a layout gutter, the `<body>`, a backdrop) and click an offset that lands on the backdrop rather than on any interactive child.  This replaces the `b.Run("...dispatchEvent(new MouseEvent('click'))...")` reach-arounds:
+**Clicking away (dismissing popovers/menus).**  To dismiss an open popover, dropdown, or menu the way a user does - by clicking empty space - `b.Click(b.At(x, y))` *is* the blessed idiom: target a large background region (a layout gutter, the `<body>`, a backdrop) and click an offset that lands on the backdrop rather than on any interactive child.  This replaces the `b.Run("...dispatchEvent(new MouseEvent('click'))...")` reach-arounds:
 
 ```go
-b.Click("body", b.At(5, 5))      // click the top-left gutter to close an open menu
+Eventually("body").Should(b.Click(b.At(5, 5)))  // click the top-left gutter to close an open menu
 Eventually("#menu").ShouldNot(b.BeVisible())
 ```
 
-**A fidelity note.**  A plain `b.Click(sel)` calls `element.click()` - the most faithful path, because it fires the browser's native default actions (form submit, `<label>` association, and the like).  But `element.click()` carries no coordinates and no modifier state, so the moment you add *any* option the fast path switches to dispatching a synthetic `mousedown`/`mouseup`/`click` sequence carrying the real `clientX`/`clientY` and the modifier flags - so an app reading `e.clientX`/`e.shiftKey` (a `<canvas>` painter, a map, a custom slider) sees exactly what you targeted.  That's a deliberate fidelity-for-control trade: if you need a maximally-faithful click, pass no options (or use [realistic mode](#realistic-interactions), which always uses real CDP input and honors the options natively).  `Tap` ignores keyboard modifiers - they don't apply to touch - but honors `b.At`.
+**A fidelity note.**  A plain `b.Click()` with no options calls `element.click()` - the most faithful path, because it fires the browser's native default actions (form submit, `<label>` association, and the like).  But `element.click()` carries no coordinates and no modifier state, so the moment you add *any* option the fast path switches to dispatching a synthetic `mousedown`/`mouseup`/`click` sequence carrying the real `clientX`/`clientY` and the modifier flags - so an app reading `e.clientX`/`e.shiftKey` (a `<canvas>` painter, a map, a custom slider) sees exactly what you targeted.  That's a deliberate fidelity-for-control trade: if you need a maximally-faithful click, pass no options (or use [realistic mode](#realistic-interactions), which always uses real CDP input and honors the options natively).  `Tap` ignores keyboard modifiers - they don't apply to touch - but honors `b.At`.
 
 #### Double-Clicking and Right-Clicking
 
-Alongside `Click`, Biloba provides `b.DblClick` and `b.RightClick`, following the same dual immediate/matcher convention, the same visible+enabled checks, and the same [pointer options](#pointer-options-offsets-and-modifiers):
+Alongside `Click`, Biloba provides `b.DblClick` and `b.RightClick`, matchers with the same visible+enabled checks and the same [pointer options](#pointer-options-offsets-and-modifiers):
 
 ```go
-b.DblClick("#row")                       // fires two click events plus a dblclick
-b.RightClick("#row")                     // fires mousedown/mouseup/contextmenu
-
-Eventually("#row").Should(b.DblClick())  // matcher forms poll until clickable
-Eventually("#row").Should(b.RightClick())
+Eventually("#row").Should(b.DblClick())  // poll until clickable, then fire two click events plus a dblclick
+Eventually("#row").Should(b.RightClick()) // ...then fire mousedown/mouseup/contextmenu
 ```
 
 Like `Click` and `Hover`, the default (fast) versions are pragmatic simulations: `DblClick` calls `element.click()` twice and dispatches a `dblclick` event; `RightClick` dispatches `mousedown`/`mouseup`/`contextmenu` with the secondary button.  In [realistic mode](#realistic-interactions) both scroll into view, wait for the element to stop moving, refuse to click through an overlay, and dispatch real CDP mouse input (a genuine double-click and a genuine right-button click that fires the browser's native context menu event).
 
 #### Dragging and Dropping
 
-`b.DragTo` drags one element onto another:
+`b.DragTo` drags one element onto another.  Its subject (the matcher's actual) is the drag *source*; you pass the *target* selector to the matcher:
 
 ```go
-b.DragTo("#card", "#column")             // drags #card's center onto #column's center
+Eventually("#card").Should(b.DragTo("#column"))  // drags #card's center onto #column's center
 ```
 
 `DragTo` is **pointer-based**: it drives a drag with `pointerdown`/`pointermove`/`pointerup` (plus the matching `mouse` events) from the source's center to the target's center.  This is what modern drag-and-drop libraries - [@dnd-kit](https://dndkit.com), Sortable, and friends - listen for, so `DragTo` exercises them.  In [realistic mode](#realistic-interactions) it scrolls both elements into view, checks their actionability, and drives the same drag with real CDP mouse input.
 
-`DragTo` also has a **matcher form** whose subject is the *source*: pass only the target, and poll the source with `Eventually`.  This waits until both elements are present and the drag can be performed - folding the readiness wait into the action, instead of asserting both endpoints exist first:
-
-```go
-Eventually("#card").Should(b.DragTo("#column"))
-```
+The matcher polls the source until both elements are present and the drag can be performed - folding the readiness wait into the action, instead of asserting both endpoints exist first.
 
 `DragTo` does **not** drive native HTML5 drag-and-drop (the `draggable` attribute and the `dragstart`/`dragover`/`drop` event family).  Synthesizing the native protocol convincingly requires the real OS-level drag machinery, which is outside Biloba's atomic model.  If you need to test a native HTML5 `draggable` interaction, drop down to chromedp via `b.Context`.
 
 #### Scrolling the Mouse Wheel
 
-`b.ScrollWheel` scrolls the mouse wheel over an element:
+`b.ScrollWheel` scrolls the mouse wheel over an element.  Pass the deltas to the matcher; `Eventually`/`Expect` supplies the selector:
 
 ```go
-b.ScrollWheel("#scroll-box", 0, 200)     // scrolls down 200px
-b.ScrollWheel("#scroll-box", 50, 0)      // scrolls right 50px
+Eventually("#scroll-box").Should(b.ScrollWheel(0, 200))  // scrolls down 200px
+Eventually("#scroll-box").Should(b.ScrollWheel(50, 0))   // scrolls right 50px
 ```
 
 Positive `deltaY` scrolls down and positive `deltaX` scrolls right (the standard wheel convention).  The fast version dispatches a synthetic `wheel` event at the element's center (so the app's `wheel` handlers fire) and then - because synthetic wheel events don't actually move the page - manually scrolls the nearest scrollable ancestor, *unless* a handler called `preventDefault()` (mirroring how a real browser suppresses scrolling).  In [realistic mode](#realistic-interactions) it scrolls the element into view and dispatches a real CDP wheel event, which is genuine trusted input and so scrolls the page itself.
 
-`ScrollWheel` is a dual method: when you drop the selector it returns a matcher you can poll, so you can fold readiness-waiting into the scroll:
-
-```go
-Eventually("#scroll-box").Should(b.ScrollWheel(0, 200))
-```
-
-It fails the spec if the element can't be found (or, in realistic mode, isn't actionable).
+The matcher polls until the element can be found (or, in realistic mode, is actionable), folding readiness-waiting into the scroll.
 
 #### Middle-Clicking
 
-`b.MiddleClick` middle-clicks (auxiliary-clicks) an element, following the same dual immediate/matcher convention, visible+enabled checks, and [pointer options](#pointer-options-offsets-and-modifiers) as `Click`:
+`b.MiddleClick` middle-clicks (auxiliary-clicks) an element, a matcher with the same visible+enabled checks and [pointer options](#pointer-options-offsets-and-modifiers) as `Click`:
 
 ```go
-b.MiddleClick("#row")                       // fires mousedown/mouseup/auxclick
-
-Eventually("#row").Should(b.MiddleClick())  // matcher form polls until clickable
+Eventually("#row").Should(b.MiddleClick())  // poll until clickable, then fire mousedown/mouseup/auxclick
 ```
 
 The fast version dispatches `mousedown`/`mouseup`/`auxclick` events with the middle button (a middle click fires `auxclick`, not `click`).  In [realistic mode](#realistic-interactions) it scrolls into view, waits for stability, checks for occlusion, and dispatches a real middle-button click.
@@ -1633,37 +1527,26 @@ To shift-click, ctrl-click, and so on, hold modifiers with `b.Shift()`/`b.Ctrl()
 
 #### Tapping (Touch)
 
-`b.Tap` taps (touches) an element, following the same dual immediate/matcher convention and visible+enabled checks as `Click`:
+`b.Tap` taps (touches) an element, a matcher with the same visible+enabled checks as `Click`:
 
 ```go
-b.Tap("#row")                       // dispatches a synthetic touch tap
-
-Eventually("#row").Should(b.Tap())  // matcher form polls until tappable
+Eventually("#row").Should(b.Tap())  // poll until tappable, then dispatch a synthetic touch tap
 ```
 
 The fast version simulates a touch tap at the element's center: it dispatches `pointerdown`/`pointerup` (with `pointerType: 'touch'`) and `touchstart`/`touchend` `TouchEvent`s, then a culminating `click` (a tap normally ends in a click).  In [realistic mode](#realistic-interactions) it scrolls into view, waits for stability, checks for occlusion, and dispatches a real CDP touch (`touchStart`/`touchEnd`) - genuine trusted touch input.
 
 ### Hovering, Focusing, and Scrolling
 
-Alongside `Click`, Biloba provides a few more first-class interactions, all following the same dual immediate/matcher convention:
+Alongside `Click`, Biloba provides a few more first-class interactions, all matchers you poll:
 
 ```go
-b.Focus("input.search")          // focuses the first matching element (must be visible and enabled)
-b.Blur("input.search")           // blurs the first matching element (fires its blur/onBlur handler)
-b.Hover(".menu")                 // fires hover events at the first matching element (must be visible)
-b.ScrollIntoView("#footer")      // scrolls the first matching element into view
+Eventually("input.search").Should(b.Focus())  // focuses the first matching element (must be visible and enabled)
+Eventually("input.search").Should(b.Blur())   // blurs the first matching element (fires its blur/onBlur handler)
+Eventually(".menu").Should(b.Hover())         // fires hover events at the first matching element (must be visible)
+Eventually("#footer").Should(b.ScrollIntoView()) // scrolls the first matching element into view
 ```
 
-Each also returns a matcher when called with no arguments, so you can poll:
-
-```go
-Eventually("input.search").Should(b.Focus())
-Eventually("input.search").Should(b.Blur())
-Eventually(".menu").Should(b.Hover())
-Eventually("#footer").Should(b.ScrollIntoView())
-```
-
-`b.Blur` is handy for firing commit-on-blur handlers after a `SetValue` - `b.SetValue("#name", "New"); b.Blur("#name")` - since `SetValue` no longer blurs text inputs for you.  A blur event only fires if the element is actually focused; `SetValue` leaves the text input focused, so that pairing works.
+`b.Blur` is handy for firing commit-on-blur handlers after a `SetValue` - `Eventually("#name").Should(b.SetValue("New")); Eventually("#name").Should(b.Blur())` - since `SetValue` does not blur text inputs for you.  A blur event only fires if the element is actually focused; `SetValue` leaves the text input focused, so that pairing works.
 
 `Hover` is, like `Click`, a pragmatic simulation: it synchronously dispatches the pointer/mouse events associated with hovering (`pointerover`, `mouseover`, `pointerenter`, `mouseenter`, `mousemove`).  This triggers JavaScript hover handlers - for example a menu that opens on `mouseenter` - but it does **not** activate CSS `:hover` styling, which only responds to a real pointer.  If you need to exercise CSS `:hover`, use [realistic interactions](#realistic-interactions) (or drop down to chromedp's input domain yourself).
 
@@ -1672,37 +1555,26 @@ Eventually("#footer").Should(b.ScrollIntoView())
 A whole class of UIs - annotation tools, rich-text editors, "highlight a phrase → floating menu → Define" affordances - key off the user *selecting text*.  Biloba gives you first-class primitives for this so you don't have to hand-roll `document.createRange()` + `window.getSelection()`:
 
 ```go
-b.SelectText("#passage")         // selects all of the element's text
-b.SelectRange("#passage", 4, 9)  // selects characters [4, 9) - across the element's text nodes
-b.ClearSelection()               // clears the active selection
+Eventually("#passage").Should(b.SelectText())        // selects all of the element's text
+Eventually("#passage").Should(b.SelectRange(4, 9))   // selects characters [4, 9) - across the element's text nodes
+b.ClearSelection()                                   // clears the active selection (no selector - acts immediately)
 ```
 
-Both `SelectText` and `SelectRange` produce a genuine `window.getSelection()` range - the same object the browser builds when a user drags across text - and then dispatch a `mouseup` on the element, since selection-driven toolbars typically open on `mouseup`.  `SelectRange`'s offsets count characters into the element's text content (start inclusive, end exclusive) and are mapped across nested text nodes, so selecting across a `<strong>` in the middle of a paragraph works as you'd expect.  It fails the spec if the range is out of bounds.
+Both `SelectText` and `SelectRange` produce a genuine `window.getSelection()` range - the same object the browser builds when a user drags across text - and then dispatch a `mouseup` on the element, since selection-driven toolbars typically open on `mouseup`.  `SelectRange`'s offsets count characters into the element's text content (start inclusive, end exclusive) and are mapped across nested text nodes, so selecting across a `<strong>` in the middle of a paragraph works as you'd expect.  The matcher fails its attempt if the range is out of bounds.  (`ClearSelection` is one of the few page-level methods that has no selector and so acts immediately rather than returning a matcher.)
 
 `SelectRange` covers offset-based selection; when you'd rather select a _word_ - say, to drive a "highlight a phrase → floating menu → Define" affordance - hand `SelectText` the substring instead.  It selects the first occurrence by default, and a `b.Occurrence(n)` option (1-based) disambiguates a word that repeats:
 
 ```go
-b.SelectText("#passage", "fox")                    // selects the first "fox"
-b.SelectText("#passage", "fox", b.Occurrence(2))   // selects the second "fox"
+Eventually("#passage").Should(b.SelectText("fox"))                  // selects the first "fox"
+Eventually("#passage").Should(b.SelectText("fox", b.Occurrence(2))) // selects the second "fox"
 ```
 
-This saves you the hand-rolled `TreeWalker`/`Range` dance for "select the Nth occurrence of a word and fire the selection menu".  The matcher form **requires** an explicit `b.Occurrence(n)` so it can't be confused with the existing select-all immediate form (`b.SelectText("#passage")`):
+This saves you the hand-rolled `TreeWalker`/`Range` dance for "select the Nth occurrence of a word and fire the selection menu".
+
+To assert on *what* ended up selected, read the selection back with `EvaluateTo`:
 
 ```go
-Eventually("#passage").Should(b.SelectText("fox", b.Occurrence(2)))
-```
-
-Like the other interactions they follow the dual immediate/matcher convention (`SelectRange`'s matcher form drops the selector):
-
-```go
-Eventually("#passage").Should(b.SelectText())
 Eventually("#passage").Should(b.SelectRange(4, 9))
-```
-
-To assert on *what* ended up selected, read the selection back as a plain expression:
-
-```go
-b.SelectRange("#passage", 4, 9)
 Eventually("window.getSelection().toString()").Should(b.EvaluateTo("quick"))
 ```
 
@@ -1714,16 +1586,15 @@ Biloba's interactions are fast, atomic [pragmatic simulations](#pragmatism-how-b
 
 ```go
 rb := b.Realistic()
-rb.Click("#submit")                    // scrolls into view, refuses to click through an overlay, dispatches a real mouse click
-Eventually(".menu").Should(rb.Hover()) // moves the real mouse, activating CSS :hover
+Eventually("#submit").Should(rb.Click()) // scrolls into view, refuses to click through an overlay, dispatches a real mouse click
+Eventually(".menu").Should(rb.Hover())   // moves the real mouse, activating CSS :hover
 ```
 
 `b.Realistic()` returns a `*Biloba` that shares this tab's Chrome connection and state - it's the *same tab*, just with `Click` and `Hover` routed through CDP.  The default `b` is untouched, so the rest of your suite keeps Biloba's fast behavior.  This is meant to be used per-spec, for the handful of "smoke tests" where realism matters; realistic interactions cost real CDP roundtrips and can reintroduce the timing sensitivity Biloba's atomic model avoids - that's the deliberate cost, which is why it's opt-in.
 
 In realistic mode:
 
-- **`Click`** scrolls the element to the center of the viewport, **waits for its box to stop moving**, verifies it is enabled and is the topmost element at its center point (so an occluding overlay or an off-screen element does **not** click through - the matcher form keeps polling, the immediate form fails the spec), moves the real pointer to it (so hover-gated clicks register), then dispatches a real `mousePressed`/`mouseReleased`.  This is the inverse of plain `Click`, which clicks the element directly regardless of what's on top of it.  Clicks through `>>>` same-origin iframe boundaries are translated to top-level viewport coordinates so the real mouse lands in the right place.  [Pointer options](#pointer-options-offsets-and-modifiers) are honored natively: `b.At(x,y)` retargets to the offset point (translated to the viewport and bounds-checked), and `b.Shift()`/etc. hold a real CDP modifier bitmask down.
-- **`ClickEach`** clicks every matching element with real input, scrolling and re-measuring each in turn, and skipping any that are hidden, disabled, off-screen, or obscured.
+- **`Click`** scrolls the element to the center of the viewport, **waits for its box to stop moving**, verifies it is enabled and is the topmost element at its center point (so an occluding overlay or an off-screen element does **not** click through - the matcher keeps polling until it can), moves the real pointer to it (so hover-gated clicks register), then dispatches a real `mousePressed`/`mouseReleased`.  This is the inverse of plain `Click`, which clicks the element directly regardless of what's on top of it.  Clicks through `>>>` same-origin iframe boundaries are translated to top-level viewport coordinates so the real mouse lands in the right place.  [Pointer options](#pointer-options-offsets-and-modifiers) are honored natively: `b.At(x,y)` retargets to the offset point (translated to the viewport and bounds-checked), and `b.Shift()`/etc. hold a real CDP modifier bitmask down.
 - **`DblClick`** / **`RightClick`** / **`MiddleClick`** apply the same scroll/stability/occlusion machinery as `Click`, then dispatch a real double-click (two click sequences with an incrementing click-count, so Chrome fires a genuine `dblclick`), right-button click (firing the browser's native `contextmenu`), or middle-button click (firing `auxclick`) - all honoring pointer options.
 - **`DragTo`** scrolls and measures stable, actionable points for *both* the source and target, then drives a real CDP pointer drag - press at the source, several interpolated moves toward the target, release at the target - so pointer-based drag-and-drop libraries see genuine pointer input (it still does not drive native HTML5 `draggable`).
 - **`ScrollWheel`** scrolls the element into view, measures a stable, actionable point, then dispatches a real CDP wheel event there - genuine trusted input that actually scrolls the page (unlike the synthetic fast `ScrollWheel`, which dispatches a `wheel` event and then manually scrolls the nearest scrollable ancestor).
@@ -1732,13 +1603,13 @@ In realistic mode:
 - **`SetValue`** drives form controls with real input: a text input is focused with a real click, cleared, and typed with real key events (then blurred to fire `change`); a checkbox is toggled with a real click (and left alone if it's already in the desired state).  Native pickers - radio groups, `<select>`, and multi-selects - fall back to the fast JS path, because they can't be driven by a real pointer (Playwright's `selectOption` sets them programmatically too).
 - **`Type`** / **`SendKeys`** already use real CDP key events; in realistic mode they additionally scroll the element into view before typing.
 
-All keep Biloba's dual immediate/matcher API (`rb.Click("#go")` vs `Eventually("#go").Should(rb.Click())`).  For anything else you can still [drop down to chromedp](#chromedp-breaking-the-fourth-wall) via `b.Context`.
+All are matchers, just like their fast-track counterparts (`Eventually("#go").Should(rb.Click())`).  For anything else you can still [drop down to chromedp](#chromedp-breaking-the-fourth-wall) via `b.Context`.
 
 #### Using realistic mode across a spec or a suite
 
 `b.Realistic()` is the single mechanism for opting into realism; it composes at whatever scope you need:
 
-- **One interaction** - call it inline; the handle is cheap to make: `b.Realistic().Click("#submit")`.
+- **One interaction** - call it inline; the handle is cheap to make: `Eventually("#submit").Should(b.Realistic().Click())`.
 - **A whole spec** - grab a handle once and use it throughout: `rb := b.Realistic()`.
 - **A group of specs** - swap the shared tab in a `BeforeEach`, gated on a Ginkgo [label](https://onsi.github.io/ginkgo/#spec-labels) so you can run or skip the realistic smoke tests as a set:
 
@@ -1748,7 +1619,7 @@ var _ = Describe("checkout (realistic smoke)", Label("realistic"), func() {
     BeforeEach(func() { rb = b.Realistic() })
 
     It("rejects a click through the cookie banner", func() {
-        rb.Click("#purchase")
+        Eventually("#purchase").Should(rb.Click())
         // ...
     })
 })
@@ -1765,7 +1636,6 @@ Biloba's interactions run on two tracks: the fast default (`b`) is an atomic Jav
 | `Click` | visible + enabled, then `el.click()` - **clicks through overlays and off-screen elements** | scroll into view → stability wait → topmost-at-point (occlusion) check → real pointer move + `mousePressed`/`mouseReleased` |
 | `Click(…, b.At(x,y))` | synthetic `click` at the offset's `clientX/clientY` (any option switches off `el.click()`) | real CDP click at the offset point (iframe-translated), occlusion/viewport-checked |
 | `Click(…, b.Shift()…)` | synthetic click carrying the modifier flags | real click with the modifier bitmask held in CDP |
-| `ClickEach` | `el.click()` on every visible+enabled match | real click on each, re-measured; skips hidden/disabled/off-screen/obscured |
 | `DblClick` | two `el.click()`s + a `dblclick` event | real double-click (incrementing click-count) with full actionability |
 | `RightClick` / `MiddleClick` | synthetic `mousedown`/`mouseup` + `contextmenu` / `auxclick` | real right/middle-button click (native `contextmenu` / `auxclick`) |
 | `DragTo(src,tgt)` | synthetic pointer drag sequence | real CDP pointer drag (press → interpolated moves → release). Neither drives native HTML5 `draggable` |
@@ -1785,28 +1655,22 @@ A couple of deliberate gaps are worth calling out, both reachable via [chromedp]
 
 ### Uploading Files
 
-To attach files to a file input (`<input type="file">`) use `b.SetUpload`:
+To attach files to a file input (`<input type="file">`) use the `b.SetUpload` matcher.  A single file is just a path; pass multiple files as bare variadic paths or as a single `[]string`:
 
 ```go
-b.SetUpload("input[type=file]", "/absolute/path/to/avatar.png")
-b.SetUpload("#attachments", "./a.txt", "./b.txt") // the input needs the `multiple` attribute for more than one file
+Eventually("input[type=file]").Should(b.SetUpload("/absolute/path/to/avatar.png"))
+Eventually("#attachments").Should(b.SetUpload("./a.txt", "./b.txt"))         // the input needs the `multiple` attribute for more than one file
+Eventually("#attachments").Should(b.SetUpload([]string{"./a.txt", "./b.txt"})) // or pass a single []string
 ```
 
 Setting a file input's files is one of the very few things that genuinely **cannot** be simulated in JavaScript - the browser forbids it for security reasons.  So, unlike most Biloba interactions, `SetUpload` reaches through the Chrome DevTools Protocol (`DOM.setFileInputFiles`) instead of running a snippet in the page.  It fires the input's `change` event just as a real selection would, so your `onchange` handlers run:
 
 ```go
-b.SetUpload("#avatar", avatarPath)
+Eventually("#avatar").Should(b.SetUpload(avatarPath))
 Eventually("#preview").Should(b.HaveAttribute("src", ContainSubstring("blob:")))
 ```
 
-`SetUpload` fails the spec if no element matches the selector.  The paths are resolved by the Chrome process, so they must exist on the machine running Chrome.
-
-`SetUpload` is a dual method: drop the selector and it returns a matcher you can poll, so you can wait for the file input to mount before attaching files.  In the matcher form a single file is just a path; multiple files are passed as a `[]string` (bare variadic paths would be indistinguishable from the immediate selector+paths form):
-
-```go
-Eventually("#avatar").Should(b.SetUpload(avatarPath))
-Eventually("#attachments").Should(b.SetUpload([]string{aPath, bPath}))
-```
+The matcher polls until the file input is present, so you can wait for it to mount before attaching files.  The paths are resolved by the Chrome process, so they must exist on the machine running Chrome.
 
 ### Keyboard Input
 
@@ -1814,30 +1678,24 @@ Eventually("#attachments").Should(b.SetUpload([]string{aPath, bPath}))
 
 #### Typing Text
 
-`b.Type` focuses an element and then sends genuine keystrokes - one `keydown`/`keypress`/`keyup` sequence per character:
-
-```go
-b.Type("input.search", "gophers")
-```
-
-Biloba finds the **first** element matching `selector`, confirms that it exists, is visible, and is enabled, focuses it, and then types the text.  If any of those checks fail, `b.Type` fails the test.  Unlike `SetValue`, `Type` **appends** to whatever is already in the field (it types as a user would) and triggers any key-event listeners.
-
-Like `Click` and `SetValue`, `Type` also works as a matcher so you can poll until the element is ready:
+`b.Type` is a matcher that focuses an element and then sends genuine keystrokes - one `keydown`/`keypress`/`keyup` sequence per character:
 
 ```go
 Eventually("input.search").Should(b.Type("gophers"))
 ```
+
+The matcher polls until the **first** element matching `selector` exists, is visible, and is enabled, then focuses it and types the text.  Unlike `SetValue`, `Type` **appends** to whatever is already in the field (it types as a user would) and triggers any key-event listeners.
 
 #### Sending Named Keys
 
 To send named keys - `Enter`, `Tab`, `Escape`, the arrow keys, `Backspace`, etc. - use `b.SendKeys` together with the `biloba.Keys` namespace:
 
 ```go
-b.Type("input.search", "gophers")
+Eventually("input.search").Should(b.Type("gophers"))
 b.SendKeys("input.search", biloba.Keys.Enter) // submit the form
 ```
 
-When the first argument is a selector, `SendKeys` focuses that element first (failing the test if it is missing, hidden, or disabled).  You can mix text and named keys in a single call:
+`SendKeys` is one of the few DOM methods that is **not** a matcher - it acts immediately (the keys-only form is reserved for sending to the focused element, so there's no free argument shape for it to return a matcher).  When the first argument is a selector, `SendKeys` focuses that element first (failing the spec if it is missing, hidden, or disabled).  Because it acts immediately rather than polling, gate it on a readiness anchor when the target appears asynchronously - e.g. `Eventually("input.search").Should(b.BeEnabled())` before the `SendKeys`.  You can mix text and named keys in a single call:
 
 ```go
 b.SendKeys("textarea", "Hello", biloba.Keys.Enter, "World")
@@ -1859,8 +1717,7 @@ To hold a keyboard modifier down while typing or sending keys, pass `b.Shift()`,
 ```go
 b.SendKeys("textarea", biloba.Keys.Enter, b.Shift()) // Shift-Enter (e.g. soft newline)
 b.SendKeys(biloba.Keys.Enter, b.Meta())              // Cmd-Enter to the focused element (e.g. submit)
-b.Type("input", "a", b.Meta())                       // Cmd-A (select all)
-Eventually("textarea").Should(b.Type("a", b.Meta())) // the matcher form takes modifiers too
+Eventually("input").Should(b.Type("a", b.Meta()))    // Cmd-A (select all) - Type takes modifiers too
 ```
 
 The modifier flags ride on every dispatched key event, so an app reading `e.shiftKey`/`e.metaKey`/`e.ctrlKey`/`e.altKey` in a `keydown` handler sees exactly the combo you sent.  This is the path to reach for when your app is wired to hotkeys; before this you had to drop down to `chromedp` via `b.Context` to send a modifier combo.
@@ -1869,42 +1726,34 @@ The modifier flags ride on every dispatched key event, so an app reading `e.shif
 
 At the end of the day, Biloba can give you a pile of DOM methods and matchers but you'll still come across a usecase that isn't implemented.  For that, you can head straight to JavaScript and get the job done yourself.  The [Running Arbitrary Javascript](#running-arbitrary-javascript) chapter below discusses how to run JavaScript with Biloba in _general_.  But in this section we focus on how to use Biloba to run JavaScript against selected DOM elements (which - of course, you can do with arbitrary JavaScript, but the API outlined here does the work of selecting elements for you using the same `selector` infrastructure we've discussed throughout this chapter).
 
-You can invoke a method defined on a DOM element (e.g. `focus()` or `scrollIntoView()`) with:
+`b.InvokeOn` and `b.InvokeWith` are matchers that invoke javascript against the **first** matching element.  They follow one firm convention: **the last argument is the capture pointer (a destination for the return value), or `nil` to discard it.**  Everything before it is passed to the method/script as invocation arguments.  Because they capture, the trailing pointer is coerced via the same [capture-matcher rules](#reading-values-the-get-capture-matchers) as the `Get*` family.
+
+You invoke a method defined on a DOM element (e.g. `getBoundingClientRect()` or `setAttribute(...)`) with `b.InvokeOn`:
 
 ```go
-b.InvokeOn(selector, methodName, <optional args>)
+var rect map[string]any
+Eventually("input.login").Should(b.InvokeOn("getBoundingClientRect", &rect)) // capture the return value
+
+var names []string
+Eventually(".notice").Should(b.InvokeOn("getAttributeNames", &names))
+
+Eventually(".notice").Should(b.InvokeOn("setAttribute", "data-age", "17", nil)) // 2 method args, discard the return value
 ```
 
-`InvokeOn` operates on the **first** matching element (failing if none are found) and returns whatever the called method returns.  You can also pass arguments in - some examples:
+Each polls until an element matches and the method is defined on it, then calls `el[methodName](...args)`.  The trailing `nil` in the last example is the "discard the return value" opt-out; omit it and the matcher will complain that it needs a trailing capture pointer or `nil`.
+
+If you want to do something more complex with the element - or call several methods atomically - use `b.InvokeWith`.  It takes a callable snippet of javascript and invokes it, passing in the element followed by any invocation args.  The same trailing-pointer convention applies:
 
 ```go
-b.InvokeOn("#submit", "click") //though you should really just use b.Click("#submit")
-b.InvokeOn("input[type='text']", "focus") //finds the first matching element then calles el.focus()
-b.InvokeOn("input[type='text']", "scrollIntoView") //finds the first matching element then calles el.scrollIntoView()
-b.InvokeOn("h1.title", "append", " - Hello") //calls el.append(" - Hello")
-r := b.InvokeOn(".notice", "getAttributeNames") // r has type any but is a slice of strings containing all attribute names
-b.InvokeOn(".notice", "setAttribute", "data-age", "17") // calls el.setAttribute("data-age", "17")
-Expect(b.InvokeOn(".notice", "getAttribute", "data-age")).To(Equal("17")) // will now pass
-```
-
-Similarly, you can use `InvokeOnEach` to invoke a method and arguments on **all** matching elements.  Nothing happens if no elements match and there is no way, currently, to specify different arguments for different matching elements.
-
-The upshot is that `InvokeOn/InvokeOnEach` find elements then call `el[methodName](...args)`.  This works well if the element has a relevant method defined on it.
-
-If you want to do something more complex with the element - or you want to call several methods atomically - you can use `InvokeWith/InvokeWithEach`.  These take a callable snippet of JavaScript and invoke it - passing in the element along with any optional arguments you've provided, and returning the result.  Here's an example:
-
-```go
-countCharacters := `(el) => len(el.innerText)`
-Expect(b.InvokeWith(".notice", countCharacters)).To(Equal(12.0))
-Expect(b.InvokeWithEach(".notice", countCharacters)).To(HaveExactElements(12.0, 4.0, 73.0))
+var n int
+Eventually("ul").Should(b.InvokeWith("el => el.children.length", &n)) // capture the count
 
 appendLi := `(el, text) => {
 	let li = document.createElement('li')
 	li.innerText = text
-	el.appendChild(li);
+	el.appendChild(li)
 }`
-b.InvokeWith("ul", appendLi, "Another Item") //runs on the first <ul>
-b.InvokeWithEach("ul", appendLi, "Another Item For All") //runs on all <ul>s
+Eventually("ul").Should(b.InvokeWith(appendLi, "Another Item", nil)) // 1 script arg, discard the return value
 ```
 
 ### The XPath DSL
@@ -2189,7 +2038,7 @@ That, unfortunately, means that this sort of imperative pattern is not possible:
 
 ```go
 /* === INVALID === */
-b.Click("button")
+Eventually("button").Should(b.Click())
 Eventually(b).Should(b.HaveAlertDialog("Hello there!"))
 b.AcceptAlertDialog()
 ```
@@ -2257,7 +2106,7 @@ Remember that, in practice, you need to set up your handler _before_ you invoke 
 
 ```go
 /* === INVALID === */
-b.Click("#specify-beverage")
+Eventually("#specify-beverage").Should(b.Click())
 b.HandlePromptDialogs().MatchingMessage("What beverage would you prefer?").WithResponse(true).WithText("Coffee")
 Ω("#beverage").Should(b.HaveInnerText("Coffeee")))
 ```
@@ -2266,7 +2115,7 @@ do this instead:
 
 ```go
 b.HandlePromptDialogs().MatchingMessage("What beverage would you prefer?").WithResponse(true).WithText("Coffee")
-b.Click("#specify-beverage")
+Eventually("#specify-beverage").Should(b.Click())
 Ω("#beverage").Should(b.HaveInnerText("Coffeee")))
 ```
 
@@ -2333,7 +2182,7 @@ downloads := b.AllCompleteDownloads()
 You can combine this eventually to assert that a download has occurred:
 
 ```go
-b.Click("#download")
+Eventually("#download").Should(b.Click())
 Eventually(b.AllCompleteDownloads).Should(HaveLen(1))
 ```
 
@@ -2647,7 +2496,7 @@ A few things to keep in mind:
 
 ```go
 b.AbortRequest(ContainSubstring("/api/users"))
-b.Click("#load-users")
+Eventually("#load-users").Should(b.Click())
 Eventually("#error").Should(b.HaveText("Couldn't reach the server"))
 ```
 
@@ -2695,7 +2544,7 @@ Biloba records every request each tab makes.  Use `b.HaveMadeRequest(url)` to as
 
 ```go
 b.Navigate("/app")
-b.Click("#load-users")
+Eventually("#load-users").Should(b.Click())
 Eventually(b).Should(b.HaveMadeRequest(ContainSubstring("/api/users")))
 ```
 
@@ -2721,7 +2570,7 @@ The recorded requests are scoped to a single tab and are reset by `Prepare()`, s
 `BeNetworkIdle` passes when a tab has no in-flight requests.  Pair it with `Eventually` to wait for a burst of activity to finish:
 
 ```go
-b.Click("#refresh")
+Eventually("#refresh").Should(b.Click())
 Eventually(b).Should(b.BeNetworkIdle())
 ```
 
@@ -2894,7 +2743,7 @@ You can also call `b.Outline()` directly in a spec to capture a snapshot at any 
 
 ```go
 AddReportEntry("DOM before click", b.Outline(), ReportEntryVisibilityFailureOrVerbose)
-b.Click("#submit")
+Eventually("#submit").Should(b.Click())
 ```
 
 ### Accessibility Outline

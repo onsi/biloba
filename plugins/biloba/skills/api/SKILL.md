@@ -1,11 +1,18 @@
 ---
 name: api
-description: One-line reference for every Biloba method and matcher, grouped by area — selectors/locators, lifecycle, navigation, cookies/storage, tabs, DOM existence/visibility/contents/properties/forms, clicking and interactions (incl. drag/scroll/tap/modifiers/text-selection), realistic mode, keyboard, uploads, element JS, dialogs, downloads, arbitrary JS, network stubbing/aborting/modifying/observing, and screenshots/outline/window. Use to look up the exact method or matcher name and shape. Methods marked (dual) act immediately when fully applied and return a pollable matcher when under-applied.
+description: One-line reference for every Biloba method and matcher, grouped by area — selectors/locators, lifecycle, navigation, cookies/storage, tabs, DOM existence/visibility/contents/properties/forms, clicking and interactions (incl. drag/scroll/tap/modifiers/text-selection), realistic mode, keyboard, uploads, element JS, dialogs, downloads, arbitrary JS, network stubbing/aborting/modifying/observing, and screenshots/outline/window. Use to look up the exact method or matcher name and shape. Every DOM read/action is a matcher you poll with Eventually — Get* capture into a pointer, Have*/Each*/Be* assert.
 ---
 
 # Biloba API reference
 
-Terse lookup. **(dual)** = acts immediately when fully applied, returns a Gomega matcher when under-applied (poll with `Eventually`). **(matcher)** = always returns a matcher. **first** = acts on the first match; **each** = acts on all matches (empty slice when none). Selectors are CSS strings, `XPath` (see `biloba:xpath`), or semantic **`Locator`**s. Full docs: <https://onsi.github.io/biloba/>.
+Terse lookup. **Everything DOM is a matcher — there is no immediate mode.** You always wrap it in `Eventually` (preferred) or `Expect`; Biloba itself never polls. Selector goes to `Eventually`/`Expect` as the actual, the matcher is what you `.Should(...)`.
+
+- **(matcher)** = returns a matcher; the selector is the `Eventually` actual.
+- **(capture)** = a `Get*` matcher: the selector is the actual, a **trailing pointer** receives the value (type-coerced). Wrong/uncoercible type or absent element ⇒ never matches ⇒ `Eventually` times out (it retries through transient absence). Idiom: `Eventually(sel).Should(b.GetProperty("href", &s))`.
+- **(assert)** = a `Have*`/`Each*`/`Be*` matcher that asserts a condition.
+- **first** = acts on / asserts the first match; **each** (`Each*`) = asserts over all matches (vacuously true / empty when none).
+
+Selectors are CSS strings, `XPath` (see `biloba:xpath`), or semantic **`Locator`**s. Full docs: <https://onsi.github.io/biloba/>.
 
 ## Selectors / locators
 Three pathways, all flow through every method/matcher. **CSS is the default** (target stable `#id`/`[data-testid]` hooks, not styling classes); **locators** second (a11y assertions + readable text/label identifiers); **XPath** the rare power tool (axis/ordinal). CSS fastest, XPath fast, locators slowest (full-document ARIA scan).
@@ -24,9 +31,9 @@ Three pathways, all flow through every method/matcher. **CSS is the default** (t
 ## Navigation
 - `b.Navigate(url)` — navigate, assert `200`.
 - `b.NavigateWithStatus(url, code)` — navigate, assert a specific status.
-- `b.Location()` / `b.Title()` — current URL / title (pollable).
-- `b.HaveURL(string|matcher)` (matcher) — assert tab URL.
-- `b.HaveTitle(string|matcher)` (matcher) — assert tab title.
+- `b.GetLocation(&dest)` (capture) / `b.GetTitle(&dest)` (capture) — page-level capture of current URL / title. These ignore the actual and read the live page each poll, so `b` is just a carrier: `Eventually(b).Should(b.GetTitle(&t))`.
+- `b.HaveURL(string|matcher)` (assert) — assert tab URL.
+- `b.HaveTitle(string|matcher)` (assert) — assert tab title.
 
 ## Cookies & storage  (navigate to a real origin first)
 - `b.SetCookie(...Cookie)` — set one or more cookies (default domain = current URL).
@@ -47,66 +54,65 @@ Three pathways, all flow through every method/matcher. **CSS is the default** (t
 - `b.TabMatching()` — same query as a predicate for `Tabs.Find/Filter`.
 
 ## Existence, count, visibility, enabled
-- `b.HasElement(selector)` → bool (first).
-- `b.Exist()` (matcher) — element matches.
-- `b.Count(selector)` → int / `b.HaveCount(int|matcher)` (matcher).
-- `b.BeVisible()` (matcher) — non-zero `offsetWidth`/`offsetHeight`. / `b.EachBeVisible()` (matcher) — every match visible (vacuously true if none).
-- `b.BeEnabled()` (matcher) — `!el.disabled`. / `b.EachBeEnabled()` (matcher) — every match enabled (vacuously true if none).
-- `b.BeClickable()` (matcher) — visible + enabled + topmost at its center (deterministic occlusion guard; opt-in, `Click` does **not** run it).
+- `b.Exist()` (assert) — element matches. (No `HasElement` — use `Eventually(sel).Should(b.Exist())`.)
+- `b.HaveCount(int|matcher)` (assert) — number of matches. (No `Count` — use `HaveCount`.)
+- `b.BeVisible()` (assert) — non-zero `offsetWidth`/`offsetHeight`. / `b.EachBeVisible()` (assert) — every match visible (vacuously true if none).
+- `b.BeEnabled()` (assert) — `!el.disabled`. / `b.EachBeEnabled()` (assert) — every match enabled (vacuously true if none).
+- `b.BeClickable()` (assert) — visible + enabled + topmost at its center (deterministic occlusion guard; opt-in, `Click` does **not** run it).
 
 ## Contents, classes, attributes, state
-- `b.InnerText(selector)` → string (first) / `b.HaveInnerText(string|matcher)` (matcher, exact).
-- `b.HaveText(string|matcher)` (matcher) — trims & collapses whitespace before matching.
-- `b.InnerTextForEach(selector)` → []string (each) / `b.EachHaveInnerText(...)` (matcher).
-- `b.HaveClass(string|matcher)` (matcher) — string ⇒ "list contains"; matcher receives `[]string`. / `b.EachHaveClass(string)` (matcher) — every match has the class (vacuously true if none).
-- `b.HaveAttribute(name[, string|matcher])` (matcher) — HTML attribute via `getAttribute`.
-- `b.HaveComputedStyle(prop, string|matcher)` (matcher) — via `getComputedStyle`.
-- `b.BeChecked()` (matcher) — checkbox/radio checked.
-- `b.BeFocused()` (matcher) — is `document.activeElement`.
+- `b.GetInnerText(&dest)` (capture) — `innerText` of the first match. / `b.HaveInnerText(string|matcher)` (assert, exact) / `b.EachHaveInnerText(...)` (assert, over all matches).
+- `b.GetTextContent(&dest)` (capture) — `textContent` of the first match. / `b.HaveTextContent(string|matcher)` (assert) / `b.EachHaveTextContent(...)` (assert).
+- `b.HaveText(string|matcher)` (assert) — trims & collapses whitespace before matching.
+- `b.HaveClass(string|matcher)` (assert) — string ⇒ "list contains"; matcher receives `[]string`. / `b.EachHaveClass(string)` (assert) — every match has the class (vacuously true if none).
+- `b.HaveAttribute(name[, string|matcher])` (assert) — HTML attribute via `getAttribute`. / `b.EachHaveAttribute(name[, ...])` (assert) — every match has the attribute (0 args), or a matcher / `HaveExactElements` over the `[]any` of values (1+ args) — mirrors `EachHaveProperty`.
+- `b.HaveComputedStyle(prop, string|matcher)` (assert) — via `getComputedStyle`.
+- `b.BeChecked()` (assert) — checkbox/radio checked.
+- `b.BeFocused()` (assert) — is `document.activeElement`.
 
 ## Properties  (`.` paths like `dataset.name`; JS types preserved — numbers are `float64`)
-- `b.GetProperty(selector, name)` → any (first) / `b.SetProperty(selector, name, value)` (dual) / `b.HaveProperty(name[, value|matcher])` (matcher).
-- `b.GetPropertyForEach(selector, name)` → []any / `b.SetPropertyForEach(selector, name, value)` (no matcher; gate on the matches being present first) / `b.EachHaveProperty(name[, ...])` (matcher).
-- `b.GetProperties(selector, ...names)` → `Properties` (first); getters `GetString/GetInt/GetFloat64/GetBool/GetStringSlice`.
-- `b.GetPropertiesForEach(selector, ...names)` → `SliceOfProperties` (each); same getters return slices; `.Get(key)`, `.Find(key, val|matcher)`, `.Filter(key, val|matcher)`.
+- `b.GetProperty(name, &dest)` (capture) — capture a property of the first match, coerced into `dest`: `Eventually(sel).Should(b.GetProperty("dataset.side", &s))`.
+- `b.SetProperty(name, value)` (matcher) — set a property on the first match: `Eventually(sel).Should(b.SetProperty("foo", 3))`.
+- `b.HaveProperty(name[, value|matcher])` (assert) — assert a property of the first match.
+- `b.EachHaveProperty(name[, ...])` (assert) — over all matches: 0 args = each has the property; 1+ args = matcher / `HaveExactElements` over the `[]any` of values.
+- (Removed: `GetPropertyForEach`/`SetPropertyForEach`/`GetProperties`/`GetPropertiesForEach` and the `Properties`/`SliceOfProperties` types — assert with `EachHaveProperty`, or capture per-element with `GetProperty` after selecting via `.Nth(i)`.)
 
 ## Form values  (rationalizes text/checkbox/radio/multi-select)
-- `b.GetValue(selector)` → any (first; bool for checkbox, checked radio's `value`, `[]string` for multi-select).
-- `b.SetValue(selector, value)` (dual) — requires visible+enabled; focuses, sets, blurs, fires `input`+`change`. Does **not** type real keys. For a `<select>` the value is matched against the **option `value`**, not its visible label (assert labels via `option.textContent`).
-- `b.ValueLabel(label)` — wrap a `SetValue` arg to target a `<select>` option by its **visible label** instead of its value: `b.SetValue(sel, b.ValueLabel("Sonnet"))`. Multi-select: pass a slice whose entries are `ValueLabel`s (labels and raw values may be mixed). `<select>` only.
-- `b.HaveValue(value|matcher)` (matcher).
+- `b.GetValue(&dest)` (capture) — capture the first match's value into `dest` (bool for checkbox, checked radio's `value`, `[]string` for multi-select). Succeeds as soon as the element exists; `false`/`""`/empty slice are valid values.
+- `b.SetValue(value)` (matcher) — `Eventually(sel).Should(b.SetValue(3))`. Requires visible+enabled; focuses, sets, blurs, fires `input`+`change`. Does **not** type real keys. For a `<select>` the value is matched against the **option `value`**, not its visible label (assert labels via `option.textContent`).
+- `b.ValueLabel(label)` — wrap a `SetValue` arg to target a `<select>` option by its **visible label** instead of its value: `Eventually(sel).Should(b.SetValue(b.ValueLabel("Sonnet")))`. Multi-select: pass a slice whose entries are `ValueLabel`s (labels and raw values may be mixed). `<select>` only.
+- `b.HaveValue(value|matcher)` (assert).
 
-## Clicking & interactions  (pragmatic simulations)
-- `b.Click(selector)` (dual) — visible+enabled, then `el.click()`.
-- `b.DblClick(selector)` (dual) — two clicks + `dblclick`. `b.RightClick(selector)` (dual) — `mousedown`/`mouseup`/`contextmenu`. `b.MiddleClick(selector)` (dual) — `mousedown`/`mouseup`/`auxclick`.
-- `b.Tap(selector)` (dual) — synthetic touch/pointer events + `click` (realistic: real CDP `touchStart`/`touchEnd`); accepts `b.At(...)`, ignores modifiers.
-- **Pointer options** — `b.At(x,y)` (offset from top-left, à la canvas/map/slider), `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` (⌘/Win) — accepted by `Click`/`DblClick`/`RightClick`/`MiddleClick`/`Tap`, after the selector or in place of it (matcher form). They compose: `b.Click(sel, b.At(30,40), b.Shift())`. In fast mode any option switches a click off native `el.click()` to a synthetic event carrying coords+flags; realistic uses real CDP input natively.
-- `b.DragTo(source, target)` (dual) — pointer-based drag (`pointerdown`/`move`/`up`); drives @dnd-kit-style DnD, not native HTML5 `draggable`. Matcher subject is the source: `Eventually(src).Should(b.DragTo(tgt))`.
-- `b.ScrollWheel(selector, deltaX, deltaY)` (dual; matcher form `b.ScrollWheel(deltaX, deltaY)`) — `wheel` event then scrolls nearest scrollable ancestor (realistic: real CDP wheel); +deltaY=down, +deltaX=right.
-- `b.ClickEach(selector)` — click all visible+enabled matches (no matcher; gate on the matches being present first).
-- `b.Focus(selector)` (dual) / `b.Blur(selector)` (dual) / `b.Hover(selector)` (dual; fires pointer/mouse events, not CSS `:hover`) / `b.ScrollIntoView(selector)` (dual).
-- `b.SelectText(selector)` (dual) — select all of the element's text as a real `window.getSelection()` range, dispatching `mouseup` (drives highlight→menu/annotation UIs).
-- `b.SelectRange(selector, start, end)` (dual; matcher form `b.SelectRange(start, end)`) — select chars `[start, end)` across the element's text nodes; same range+mouseup. Read back with `Eventually("window.getSelection().toString()").Should(b.EvaluateTo(…))`.
-- `b.ClearSelection()` — clear any active selection (no matcher).
+## Clicking & interactions  (pragmatic simulations; all matcher-only — `Eventually(sel).Should(b.Verb(opts...))`)
+- `b.Click(opts...)` (matcher) — visible+enabled, then `el.click()`: `Eventually("#go").Should(b.Click())`.
+- `b.DblClick(opts...)` (matcher) — two clicks + `dblclick`. `b.RightClick(opts...)` (matcher) — `mousedown`/`mouseup`/`contextmenu`. `b.MiddleClick(opts...)` (matcher) — `mousedown`/`mouseup`/`auxclick`.
+- `b.Tap(opts...)` (matcher) — synthetic touch/pointer events + `click` (realistic: real CDP `touchStart`/`touchEnd`); accepts `b.At(...)`, ignores modifiers.
+- **Pointer options** — `b.At(x,y)` (offset from top-left, à la canvas/map/slider), `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` (⌘/Win) — passed to `Click`/`DblClick`/`RightClick`/`MiddleClick`/`Tap`. They compose: `Eventually(sel).Should(b.Click(b.At(30,40), b.Shift()))`. In fast mode any option switches a click off native `el.click()` to a synthetic event carrying coords+flags; realistic uses real CDP input natively.
+- `b.DragTo(target)` (matcher) — pointer-based drag (`pointerdown`/`move`/`up`); drives @dnd-kit-style DnD, not native HTML5 `draggable`. Matcher subject is the source: `Eventually(src).Should(b.DragTo(tgt))`.
+- `b.ScrollWheel(deltaX, deltaY)` (matcher) — `wheel` event then scrolls nearest scrollable ancestor (realistic: real CDP wheel); +deltaY=down, +deltaX=right: `Eventually(sel).Should(b.ScrollWheel(0, 200))`.
+- `b.Focus(opts...)` / `b.Blur(opts...)` / `b.Hover(opts...)` (fires pointer/mouse events, not CSS `:hover`) / `b.ScrollIntoView(opts...)` — all (matcher).
+- `b.SelectText(opts...)` (matcher) — select all of the element's text as a real `window.getSelection()` range, dispatching `mouseup` (drives highlight→menu/annotation UIs).
+- `b.SelectRange(start, end)` (matcher) — select chars `[start, end)` across the element's text nodes; same range+mouseup. Read back with `Eventually("window.getSelection().toString()").Should(b.EvaluateTo(…))`.
+- `b.ClearSelection()` — clear any active selection (no selector, no matcher).
+- (Removed: `ClickEach` — assert presence then drive each match, or click via a `.Nth(i)` locator.)
 
 ## Realistic mode  (opt-in; real CDP input instead of fast JS simulation)
 - `b.Realistic()` → `*Biloba` — a view of the **same tab** whose interactions run through real Chrome DevTools Protocol input: scrolls into view, waits for stability, refuses to click through an occluding overlay, moves the real pointer (CSS `:hover` activates), dispatches genuine mouse/touch/key input. Per-spec opt-in (real round-trips, can reintroduce flake); the whole interaction vocabulary above works on it. No per-call decorator.
 - Compose inline (`b.Realistic().Click(sel)`), per-spec (`rb := b.Realistic()`), or per-suite (`Label("realistic")` + `BeforeEach{ rb = b.Realistic() }`, then `ginkgo --label-filter='realistic'`/`'!realistic'`). Fast-vs-realistic capability matrix: <https://onsi.github.io/biloba/#realistic-interactions>.
 
 ## Keyboard  (real key events, via chromedp)
-- `b.Type(selector, text)` (dual) — focus, then genuine keystrokes; **appends**. Focusing scrolls the element into view.
-- `b.SendKeys([selector,] ...parts)` — send text + named keys; selector optional (else focused element). No matcher form (the keys-only shape is reserved for the focused element); gate on readiness first (`Eventually(sel).Should(b.BeEnabled())`) when the target appears asynchronously.
+- `b.Type(text, opts...)` (matcher) — focus, then genuine keystrokes; **appends**. Focusing scrolls the element into view: `Eventually(sel).Should(b.Type("hello"))`.
+- `b.SendKeys([selector,] ...parts)` — IMMEDIATE (kept; focused-element, not an element-action footgun): send text + named keys; selector optional (else focused element). No matcher form; gate on readiness first (`Eventually(sel).Should(b.BeEnabled())`) when the target appears asynchronously.
 - `biloba.Keys.{Enter,Tab,Escape,Backspace,Delete,Arrow{Up,Down,Left,Right},Home,End,PageUp,PageDown}`.
-- **Modifiers** `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` work here too (same values as the pointer modifiers): pass them in any position to `Type`/`SendKeys` for Shift-Enter, ⌘-A, etc. — `b.SendKeys("textarea", biloba.Keys.Enter, b.Shift())`.
+- **Modifiers** `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` work here too (same values as the pointer modifiers): pass them to `Type` (as `opts`) or `SendKeys` for Shift-Enter, ⌘-A, etc. — `b.SendKeys("textarea", biloba.Keys.Enter, b.Shift())`.
 
 ## Uploads
-- `b.SetUpload(selector, ...paths)` (dual; matcher form `b.SetUpload(path)` or, for multiple files, `b.SetUpload([]string{...})`) — set `<input type=file>` files via CDP (paths must exist on Chrome's machine); fires `change`. In the matcher form multiple files must be a single `[]string` (bare variadic paths would be ambiguous with the immediate selector+paths form).
+- `b.SetUpload(path)` or `b.SetUpload([]string{...})` (matcher) — set `<input type=file>` files via CDP (paths must exist on Chrome's machine); fires `change`: `Eventually(sel).Should(b.SetUpload("/abs/path"))`. Multiple files must be a single `[]string`.
 
-## Run JS on selected elements
-- `b.InvokeOn(selector, method, ...args)` → any (first) — `el[method](...args)`.
-- `b.InvokeOnEach(selector, method, ...args)` (each).
-- `b.InvokeWith(selector, jsFn, ...args)` → any (first) — `jsFn(el, ...args)`.
-- `b.InvokeWithEach(selector, jsFn, ...args)` (each).
+## Run JS on selected elements  (matcher-only; **last arg is the capture pointer, or `nil` to discard**)
+- `b.InvokeOn(method, ...args, dest)` (matcher) — `el[method](...invokeArgs)` on the first match. Trailing `dest` is a pointer the return value is coerced into, or `nil`: `Eventually(sel).Should(b.InvokeOn("getBoundingClientRect", &rect))`; `Eventually(sel).Should(b.InvokeOn("setAttribute", "data-age", "17", nil))`.
+- `b.InvokeWith(jsFn, ...args, dest)` (matcher) — `jsFn(el, ...invokeArgs)` on the first match; same trailing-pointer convention: `Eventually(sel).Should(b.InvokeWith("el=>el.children.length", &n))`; `Eventually(sel).Should(b.InvokeWith("(el,t)=>el.append(t)", "hi", nil))`.
+- The trailing `dest` is **required** (a pointer or `nil`) — there is no zero-arg form. (Removed: `InvokeOnEach`/`InvokeWithEach`.)
 
 ## Dialogs  (register handlers BEFORE the triggering action; per-tab; reset by Prepare)
 - `b.HandleAlertDialogs()` / `HandleConfirmDialogs()` / `HandlePromptDialogs()` / `HandleBeforeUnloadDialogs()` → `DialogHandler`.

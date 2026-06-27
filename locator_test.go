@@ -16,7 +16,7 @@ var _ = Describe("Role / text / label locators", func() {
 	Describe("ByRole", func() {
 		It("matches an element by role and accessible name", func() {
 			Expect(b.ByRole("button").WithName("Save")).To(b.Exist())
-			Expect(b.InnerText(b.ByRole("button").WithName("Save"))).To(Equal("Save"))
+			Eventually(b.ByRole("button").WithName("Save")).Should(b.HaveInnerText("Save"))
 		})
 
 		It("matches a heading by name", func() {
@@ -24,7 +24,7 @@ var _ = Describe("Role / text / label locators", func() {
 		})
 
 		It("matches an implicit link role", func() {
-			Expect(b.GetProperty(b.ByRole("link").WithName("Documentation"), "tagName")).To(Equal("A"))
+			Eventually(b.ByRole("link").WithName("Documentation")).Should(b.HaveProperty("tagName", "A"))
 		})
 
 		It("uses aria-label as the accessible name", func() {
@@ -40,19 +40,19 @@ var _ = Describe("Role / text / label locators", func() {
 		})
 
 		It("flows through actions (Click)", func() {
-			b.Click(b.ByRole("button").WithName("Save"))
-			Expect("#clicked").To(b.HaveInnerText("Save"))
+			Eventually(b.ByRole("button").WithName("Save")).Should(b.Click())
+			Eventually("#clicked").Should(b.HaveInnerText("Save"))
 		})
 
 		It("flows through realistic mode", func() {
-			b.Realistic().Click(b.ByRole("button").WithName("Save"))
+			Eventually(b.ByRole("button").WithName("Save")).Should(b.Realistic().Click())
 			Eventually("#clicked").Should(b.HaveInnerText("Save"))
 		})
 	})
 
 	Describe("ByText", func() {
 		It("matches the smallest element with exact visible text", func() {
-			Expect(b.GetProperty(b.ByText("Save"), "tagName")).To(Equal("BUTTON"))
+			Eventually(b.ByText("Save")).Should(b.HaveProperty("tagName", "BUTTON"))
 		})
 
 		It("matches by substring", func() {
@@ -62,20 +62,20 @@ var _ = Describe("Role / text / label locators", func() {
 
 	Describe("ByLabel", func() {
 		It("matches a form control by its <label for=...>", func() {
-			b.SetValue(b.ByLabel("Email"), "jane@example.com")
+			Eventually(b.ByLabel("Email")).Should(b.SetValue("jane@example.com"))
 			Expect(b.ByLabel("Email")).To(b.HaveValue("jane@example.com"))
 		})
 
 		It("matches a form control by its wrapping <label>", func() {
-			Expect(b.GetProperty(b.ByLabel("Password"), "id")).To(Equal("pw"))
+			Eventually(b.ByLabel("Password")).Should(b.HaveProperty("id", "pw"))
 		})
 
 		It("matches a form control by aria-label", func() {
-			Expect(b.GetProperty(b.ByLabel("Site search"), "id")).To(Equal("search"))
+			Eventually(b.ByLabel("Site search")).Should(b.HaveProperty("id", "search"))
 		})
 
 		It("matches a form control by its placeholder", func() {
-			Expect(b.GetProperty(b.ByLabel("Phone number"), "id")).To(Equal("phone"))
+			Eventually(b.ByLabel("Phone number")).Should(b.HaveProperty("id", "phone"))
 		})
 	})
 
@@ -83,11 +83,11 @@ var _ = Describe("Role / text / label locators", func() {
 		It("restricts matches to descendants of the scope element", func() {
 			Expect(b.ByRole("button").WithName("Delete")).To(b.HaveCount(2))
 			Expect(b.ByRole("button").WithName("Delete").Within("#dialog-a")).To(b.HaveCount(1))
-			b.Click(b.ByRole("button").WithName("Delete").Within("#dialog-b"))
+			Eventually(b.ByRole("button").WithName("Delete").Within("#dialog-b")).Should(b.Click())
 		})
 
 		It("accepts a CSS scope and finds the right element", func() {
-			Expect(b.GetProperty(b.ByText("Delete").Within("#dialog-a"), "tagName")).To(Equal("BUTTON"))
+			Eventually(b.ByText("Delete").Within("#dialog-a")).Should(b.HaveProperty("tagName", "BUTTON"))
 		})
 
 		It("matches nothing when the scope is not found", func() {
@@ -98,15 +98,15 @@ var _ = Describe("Role / text / label locators", func() {
 
 	Describe("Nth / First / Last", func() {
 		It("selects the first match", func() {
-			Expect(b.InnerText(b.ByRole("listitem").Within("#fruits").First())).To(Equal("Apple"))
+			Eventually(b.ByRole("listitem").Within("#fruits").First()).Should(b.HaveInnerText("Apple"))
 		})
 
 		It("selects the nth match", func() {
-			Expect(b.InnerText(b.ByRole("listitem").Within("#fruits").Nth(2))).To(Equal("Cherry"))
+			Eventually(b.ByRole("listitem").Within("#fruits").Nth(2)).Should(b.HaveInnerText("Cherry"))
 		})
 
 		It("selects the last match", func() {
-			Expect(b.InnerText(b.ByRole("listitem").Within("#fruits").Last())).To(Equal("Date"))
+			Eventually(b.ByRole("listitem").Within("#fruits").Last()).Should(b.HaveInnerText("Date"))
 		})
 
 		It("matches nothing for an out-of-range index", func() {
@@ -115,7 +115,7 @@ var _ = Describe("Role / text / label locators", func() {
 		})
 
 		It("composes with Within", func() {
-			Expect(b.InnerText(b.ByRole("listitem").Within("#fruits").Last())).To(Equal("Date"))
+			Eventually(b.ByRole("listitem").Within("#fruits").Last()).Should(b.HaveInnerText("Date"))
 		})
 	})
 
@@ -131,21 +131,21 @@ var _ = Describe("Role / text / label locators", func() {
 
 	Describe("ByPlaceholder / ByAltText / ByTitle / ByTestID", func() {
 		It("matches an input by placeholder", func() {
-			Expect(b.GetProperty(b.ByPlaceholder("Phone number"), "id")).To(Equal("phone"))
-			Expect(b.GetProperty(b.ByPlaceholderContains("Phone"), "id")).To(Equal("phone"))
+			Eventually(b.ByPlaceholder("Phone number")).Should(b.HaveProperty("id", "phone"))
+			Eventually(b.ByPlaceholderContains("Phone")).Should(b.HaveProperty("id", "phone"))
 		})
 
 		It("matches an element by alt text", func() {
-			Expect(b.GetProperty(b.ByAltText("Company logo"), "id")).To(Equal("logo"))
+			Eventually(b.ByAltText("Company logo")).Should(b.HaveProperty("id", "logo"))
 			Expect(b.ByAltTextContains("logo")).To(b.Exist())
 		})
 
 		It("matches an element by title", func() {
-			Expect(b.GetProperty(b.ByTitle("Tooltip help"), "id")).To(Equal("help"))
+			Eventually(b.ByTitle("Tooltip help")).Should(b.HaveProperty("id", "help"))
 		})
 
 		It("matches an element by test id", func() {
-			Expect(b.InnerText(b.ByTestID("submit-btn"))).To(Equal("Go"))
+			Eventually(b.ByTestID("submit-btn")).Should(b.HaveInnerText("Go"))
 		})
 
 		It("honors a custom TestIDAttribute", func() {
@@ -159,7 +159,7 @@ var _ = Describe("Role / text / label locators", func() {
 	Describe("ContainingText / NotContainingText", func() {
 		It("filters a role to elements whose visible text contains a string", func() {
 			Expect(b.ByRole("listitem").ContainingText("Product 2")).To(b.HaveCount(1))
-			Expect(b.InnerText(b.ByRole("listitem").ContainingText("Product 2"))).To(ContainSubstring("Product 2"))
+			Eventually(b.ByRole("listitem").ContainingText("Product 2")).Should(b.HaveInnerText(ContainSubstring("Product 2")))
 		})
 
 		It("filters out elements containing a string", func() {
@@ -178,14 +178,14 @@ var _ = Describe("Role / text / label locators", func() {
 		})
 
 		It("filters out elements that have a matching descendant", func() {
-			Expect(b.InnerText(b.ByRole("listitem").Within("#products").NotContaining(".del"))).To(ContainSubstring("Product 2"))
+			Eventually(b.ByRole("listitem").Within("#products").NotContaining(".del")).Should(b.HaveInnerText(ContainSubstring("Product 2")))
 		})
 	})
 
 	Describe("And / Or", func() {
 		It("intersects with another selector", func() {
 			Expect(b.ByRole("button").And(".primary")).To(b.HaveCount(1))
-			Expect(b.InnerText(b.ByRole("button").And(".primary"))).To(Equal("Primary Action"))
+			Eventually(b.ByRole("button").And(".primary")).Should(b.HaveInnerText("Primary Action"))
 		})
 
 		It("unions with another selector", func() {
@@ -195,15 +195,15 @@ var _ = Describe("Role / text / label locators", func() {
 
 		It("unions in document order regardless of operand order", func() {
 			both := b.ByRole("button").WithName("Secondary Action").Or(b.ByRole("button").WithName("Primary Action"))
-			Expect(b.InnerText(both.First())).To(Equal("Primary Action")) // primary precedes secondary in the DOM
+			Eventually(both.First()).Should(b.HaveInnerText("Primary Action")) // primary precedes secondary in the DOM
 		})
 	})
 
 	Describe("Level (heading level)", func() {
 		It("matches a heading at a given level", func() {
-			Expect(b.InnerText(b.ByRole("heading").Level(1))).To(Equal("Locators"))
-			Expect(b.InnerText(b.ByRole("heading").Level(2))).To(Equal("Getting Started"))
-			Expect(b.InnerText(b.ByRole("heading").Level(3))).To(Equal("Subsection"))
+			Eventually(b.ByRole("heading").Level(1)).Should(b.HaveInnerText("Locators"))
+			Eventually(b.ByRole("heading").Level(2)).Should(b.HaveInnerText("Getting Started"))
+			Eventually(b.ByRole("heading").Level(3)).Should(b.HaveInnerText("Subsection"))
 		})
 
 		It("composes with a name filter", func() {
@@ -215,23 +215,23 @@ var _ = Describe("Role / text / label locators", func() {
 	Describe("ARIA state filters", func() {
 		It("filters by checked", func() {
 			Expect(b.ByRole("checkbox").Checked()).To(b.HaveCount(1))
-			Expect(b.GetProperty(b.ByRole("checkbox").Checked(), "id")).To(Equal("checked-box"))
+			Eventually(b.ByRole("checkbox").Checked()).Should(b.HaveProperty("id", "checked-box"))
 		})
 
 		It("filters by disabled", func() {
-			Expect(b.GetProperty(b.ByRole("button").Disabled(), "id")).To(Equal("disabled-btn"))
+			Eventually(b.ByRole("button").Disabled()).Should(b.HaveProperty("id", "disabled-btn"))
 		})
 
 		It("filters by expanded", func() {
-			Expect(b.GetProperty(b.ByRole("button").Expanded(), "id")).To(Equal("menu-btn"))
+			Eventually(b.ByRole("button").Expanded()).Should(b.HaveProperty("id", "menu-btn"))
 		})
 
 		It("filters by pressed", func() {
-			Expect(b.GetProperty(b.ByRole("button").Pressed(), "id")).To(Equal("toggle-btn"))
+			Eventually(b.ByRole("button").Pressed()).Should(b.HaveProperty("id", "toggle-btn"))
 		})
 
 		It("filters by selected", func() {
-			Expect(b.GetProperty(b.ByRole("option").Selected(), "id")).To(Equal("opt-2"))
+			Eventually(b.ByRole("option").Selected()).Should(b.HaveProperty("id", "opt-2"))
 		})
 	})
 })

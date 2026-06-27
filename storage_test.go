@@ -94,7 +94,9 @@ var _ = Describe("Storage", func() {
 					selector = "#session"
 				}
 				//the page stored it as a JSON-encoded string, so it reads back quoted
-				Ω(b.GetProperty(selector, "innerText")).Should(Equal(`"from-go"`))
+				var text string
+				Eventually(selector).Should(b.GetProperty("innerText", &text))
+				Ω(text).Should(Equal(`"from-go"`))
 			})
 		})
 	}

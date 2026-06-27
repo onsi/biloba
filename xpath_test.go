@@ -24,8 +24,8 @@ var _ = Describe("Text and TextContains selectors", func() {
 		})
 
 		It("composes with actions like Click", func() {
-			// clicking a label is fine; we just assert no test failure occurs
-			b.Click(b.ByText("Hometown:"))
+			// clicking a label is fine; we just assert the click matcher succeeds
+			Eventually(b.ByText("Hometown:")).Should(b.Click())
 		})
 
 		It("returns the first match when multiple elements share the same text", func() {
@@ -34,12 +34,11 @@ var _ = Describe("Text and TextContains selectors", func() {
 		})
 
 		It("does not match on a partial string", func() {
-			Ω(b.HasElement(b.ByText("ometow"))).Should(BeFalse())
+			Eventually(b.ByText("ometow")).ShouldNot(b.Exist())
 		})
 
-		It("fails the spec when no element matches", func() {
-			b.Click(b.ByText("no such text"))
-			ExpectFailures(ContainSubstring("no such text"))
+		It("does not match when no element has the text", func() {
+			Eventually(b.ByText("no such text")).ShouldNot(b.Exist())
 		})
 	})
 
@@ -53,12 +52,11 @@ var _ = Describe("Text and TextContains selectors", func() {
 		})
 
 		It("does not match when the substring is absent", func() {
-			Ω(b.HasElement(b.ByTextContains("zzzzzz"))).Should(BeFalse())
+			Eventually(b.ByTextContains("zzzzzz")).ShouldNot(b.Exist())
 		})
 
-		It("fails the spec when no element matches", func() {
-			b.Click(b.ByTextContains("no-such-substring"))
-			ExpectFailures(ContainSubstring("no-such-substring"))
+		It("does not match when no element contains the substring", func() {
+			Eventually(b.ByTextContains("no-such-substring")).ShouldNot(b.Exist())
 		})
 	})
 })

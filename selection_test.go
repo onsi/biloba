@@ -15,24 +15,20 @@ var _ = Describe("Selecting text", func() {
 
 	Describe("SelectText", func() {
 		It("selects all of the element's text", func() {
-			b.SelectText("#passage")
-			Ω(selectedText()).Should(Equal("The quick brown fox"))
-		})
-
-		It("dispatches a mouseup so selection-driven UIs react", func() {
-			b.SelectText("#passage")
-			Ω(b.Run(`window._lastMouseUpTarget`)).Should(Equal("passage"))
-			Ω("#menu").Should(b.HaveClass("open"))
-		})
-
-		It("works in the matcher form", func() {
 			Eventually("#passage").Should(b.SelectText())
 			Ω(selectedText()).Should(Equal("The quick brown fox"))
 		})
 
-		It("fails the spec when no element matches", func() {
-			b.SelectText("#non-existing")
-			ExpectFailures(ContainSubstring("Failed to select text"))
+		It("dispatches a mouseup so selection-driven UIs react", func() {
+			Eventually("#passage").Should(b.SelectText())
+			Ω(b.Run(`window._lastMouseUpTarget`)).Should(Equal("passage"))
+			Ω("#menu").Should(b.HaveClass("open"))
+		})
+
+		It("does not match (and keeps polling) when no element matches", func() {
+			match, err := b.SelectText().Match("#non-existing")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
 		})
 	})
 
@@ -43,7 +39,7 @@ var _ = Describe("Selecting text", func() {
 		}
 
 		It("selects the 1st occurrence of the substring by default", func() {
-			b.SelectText("#repeated", "cell")
+			Eventually("#repeated").Should(b.SelectText("cell"))
 			Eventually("window.getSelection().toString()").Should(b.EvaluateTo("cell"))
 			Ω(b.Run(`window._lastMouseUpTarget`)).Should(Equal("repeated"))
 			Ω("#menu").Should(b.HaveClass("open"))
@@ -52,78 +48,72 @@ var _ = Describe("Selecting text", func() {
 		})
 
 		It("selects the nth occurrence when given an Occurrence", func() {
-			b.SelectText("#repeated", "cell", b.Occurrence(2))
+			Eventually("#repeated").Should(b.SelectText("cell", b.Occurrence(2)))
 			Eventually("window.getSelection().toString()").Should(b.EvaluateTo("cell"))
 			// the 2nd "cell" sits further along the passage than the 1st, so the range's start offset differs
 			Ω(startOffset()).Should(Equal(25.0))
 		})
 
 		It("proves Occurrence(2) selects a different span than Occurrence(1)", func() {
-			b.SelectText("#repeated", "cell", b.Occurrence(1))
+			Eventually("#repeated").Should(b.SelectText("cell", b.Occurrence(1)))
 			first := startOffset()
-			b.SelectText("#repeated", "cell", b.Occurrence(2))
+			Eventually("#repeated").Should(b.SelectText("cell", b.Occurrence(2)))
 			second := startOffset()
 			Ω(second).Should(BeNumerically(">", first))
 		})
 
-		It("works in the matcher form (which requires an Occurrence)", func() {
-			Eventually("#repeated").Should(b.SelectText("cell", b.Occurrence(2)))
-			Eventually("window.getSelection().toString()").Should(b.EvaluateTo("cell"))
-			Ω(startOffset()).Should(Equal(25.0))
+		It("does not match when the substring is not found", func() {
+			match, err := b.SelectText("zzz").Match("#repeated")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(`could not find occurrence 1 of "zzz" (found 0 occurrence(s)): #repeated`))
 		})
 
-		It("fails the spec when the substring is not found", func() {
-			b.SelectText("#repeated", "zzz")
-			ExpectFailures(ContainSubstring(`could not find occurrence 1 of "zzz" (found 0 occurrence(s))`))
+		It("does not match when there are not enough occurrences", func() {
+			match, err := b.SelectText("cell", b.Occurrence(4)).Match("#repeated")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(`could not find occurrence 4 of "cell" (found 3 occurrence(s)): #repeated`))
 		})
 
-		It("fails the spec when there are not enough occurrences", func() {
-			b.SelectText("#repeated", "cell", b.Occurrence(4))
-			ExpectFailures(ContainSubstring(`could not find occurrence 4 of "cell" (found 3 occurrence(s))`))
-		})
-
-		It("fails the spec when no element matches", func() {
-			b.SelectText("#non-existing", "cell")
-			ExpectFailures(ContainSubstring("Failed to select text"))
+		It("does not match (and keeps polling) when no element matches", func() {
+			match, err := b.SelectText("cell").Match("#non-existing")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
 		})
 	})
 
 	Describe("SelectRange", func() {
 		It("selects a sub-range by character offset", func() {
-			b.SelectRange("#passage", 4, 9)
+			Eventually("#passage").Should(b.SelectRange(4, 9))
 			Ω(selectedText()).Should(Equal("quick"))
 		})
 
 		It("selects a range that spans multiple text nodes", func() {
 			// #rich textContent is "Hello brave world"; chars 6..11 land inside the nested <strong>
-			b.SelectRange("#rich", 6, 11)
+			Eventually("#rich").Should(b.SelectRange(6, 11))
 			Ω(selectedText()).Should(Equal("brave"))
 		})
 
 		It("dispatches a mouseup", func() {
-			b.SelectRange("#passage", 4, 9)
+			Eventually("#passage").Should(b.SelectRange(4, 9))
 			Ω(b.Run(`window._lastMouseUpTarget`)).Should(Equal("passage"))
 		})
 
-		It("works in the matcher form", func() {
-			Eventually("#passage").Should(b.SelectRange(4, 9))
-			Ω(selectedText()).Should(Equal("quick"))
+		It("does not match when the range is out of bounds", func() {
+			match, err := b.SelectRange(0, 999).Match("#passage")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring("out of bounds")))
 		})
 
-		It("fails the spec when the range is out of bounds", func() {
-			b.SelectRange("#passage", 0, 999)
-			ExpectFailures(ContainSubstring("out of bounds"))
-		})
-
-		It("fails the spec when no element matches", func() {
-			b.SelectRange("#non-existing", 0, 1)
-			ExpectFailures(ContainSubstring("Failed to select range"))
+		It("does not match (and keeps polling) when no element matches", func() {
+			match, err := b.SelectRange(0, 1).Match("#non-existing")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
 		})
 	})
 
 	Describe("ClearSelection", func() {
 		It("clears an active selection", func() {
-			b.SelectText("#passage")
+			Eventually("#passage").Should(b.SelectText())
 			Ω(selectedText()).Should(Equal("The quick brown fox"))
 			b.ClearSelection()
 			Ω(selectedText()).Should(Equal(""))

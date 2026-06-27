@@ -60,16 +60,20 @@ var _ = Describe("Navigation", func() {
 	})
 
 	Describe("title", func() {
-		It("returns the page's title", func() {
+		It("captures the page's title", func() {
 			b.Navigate(fixtureServer + "/nav-a.html")
-			Eventually(b.Title).Should(Equal("Nav-A Testpage"))
+			var t string
+			Eventually(b).Should(b.GetTitle(&t))
+			Ω(t).Should(Equal("Nav-A Testpage"))
 		})
 	})
 
 	Describe("location", func() {
-		It("returns the page's url", func() {
+		It("captures the page's url", func() {
 			b.Navigate(fixtureServer + "/nav-a.html")
-			Eventually(b.Location).Should(Equal(fixtureServer + "/nav-a.html"))
+			var url string
+			Eventually(b).Should(b.GetLocation(&url))
+			Ω(url).Should(Equal(fixtureServer + "/nav-a.html"))
 		})
 	})
 
@@ -101,21 +105,26 @@ var _ = Describe("Navigation", func() {
 		It("allows the user to navigate across urls", func() {
 			b.Navigate(fixtureServer + "/nav-a.html")
 			Eventually("#to-b").Should(b.Click())
-			Eventually(b.Location).Should(Equal(fixtureServer + "/nav-b.html"))
-			Eventually(b.Title).Should(Equal("Nav-B Testpage"))
+			Eventually(b).Should(b.HaveURL(fixtureServer + "/nav-b.html"))
+			Eventually(b).Should(b.HaveTitle("Nav-B Testpage"))
 			Eventually("#to-a").Should(b.Exist())
 
-			b.Click("#to-a")
-			Eventually(b.Location).Should(Equal(fixtureServer + "/nav-a.html"))
-			Eventually(b.Title).Should(Equal("Nav-A Testpage"))
+			Eventually("#to-a").Should(b.Click())
+			Eventually(b).Should(b.HaveURL(fixtureServer + "/nav-a.html"))
+			Eventually(b).Should(b.HaveTitle("Nav-A Testpage"))
 		})
 
 		It("allows the user to navigate to new tabs", func() {
 			b.Navigate(fixtureServer + "/nav-a.html")
 			Eventually("#to-b-new").Should(b.Click())
 			Eventually(b).Should(b.HaveSpawnedTab().WithTitle("Nav-B Testpage"))
-			Ω(b.Location()).Should(Equal(fixtureServer + "/nav-a.html"))
-			Ω(b.AllSpawnedTabs().Find(b.TabMatching().WithTitle("Nav-B Testpage")).Location()).Should(HaveSuffix("nav-b.html"))
+			var url string
+			Eventually(b).Should(b.GetLocation(&url))
+			Ω(url).Should(Equal(fixtureServer + "/nav-a.html"))
+			tab := b.AllSpawnedTabs().Find(b.TabMatching().WithTitle("Nav-B Testpage"))
+			var tabURL string
+			Eventually(tab).Should(tab.GetLocation(&tabURL))
+			Ω(tabURL).Should(HaveSuffix("nav-b.html"))
 		})
 	})
 })

@@ -194,41 +194,22 @@ func (b *Biloba) focusAndSendKeys(selector any, keys string, mods []clickModifie
 }
 
 /*
-Type() sends text to an element as real keyboard input.  Unlike [Biloba.SetValue] (which sets the value directly and dispatches input/change events) Type focuses the element and dispatches genuine keydown/keypress/keyup events for each character - exercising apps that are wired to real key events (search-as-you-type, editors, hotkeys).
+Type(text, mods...) returns a Gomega matcher that sends text to the first element matching the matcher's actual selector as real keyboard input.  Unlike [Biloba.SetValue] (which sets the value directly and dispatches input/change events) Type focuses the element and dispatches genuine keydown/keypress/keyup events for each character - exercising apps that are wired to real key events (search-as-you-type, editors, hotkeys).
 
-Type() has two modes of operation:
-
-When invoked with a selector and text:
-
-	b.Type("input.search", "hello")
-
-it immediately focuses the first element matching selector and types text into it.  The element must exist, be visible, and be enabled - otherwise the spec fails.
-
-When invoked with just text, Type returns a Gomega matcher that succeeds once an element is found, focusable, and the text has been typed:
+The selector is supplied by Eventually/Expect, so the matcher polls until an element is found, focusable, and the text has been typed:
 
 	Eventually("input.search").Should(b.Type("hello"))
 
 You can hold keyboard modifiers ([Biloba.Shift], [Biloba.Ctrl], [Biloba.Alt], [Biloba.Meta]) down while typing - handy for hotkeys like Cmd-A (select all):
 
-	b.Type("input.search", "a", b.Meta())
+	Eventually("input.search").Should(b.Type("a", b.Meta()))
 
 Read https://onsi.github.io/biloba/#keyboard-input to learn more about keyboard input
 */
 func (b *Biloba) Type(args ...any) types.GomegaMatcher {
-	b.gt.Helper()
 	rest, mods := splitModifiers(args)
-	if len(rest) == 2 {
-		success, err := b.focusAndSendKeys(rest[0], toString(rest[1]), mods)
-		if err != nil {
-			b.gt.Fatalf("Failed to type:\n%s", err.Error())
-		} else if !success {
-			b.gt.Fatalf("Failed to type: element is not visible or enabled")
-		}
-		return nil
-	}
 	if len(rest) != 1 {
-		b.gt.Fatalf("Type requires text to type")
-		return nil
+		return failingMatcher("Type requires exactly the text to type (optionally with modifiers like b.Shift())")
 	}
 	text := toString(rest[0])
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {

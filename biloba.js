@@ -558,10 +558,6 @@ if (!window["_biloba"]) {
     })
     b.blur = one(n => r(n.blur()))
     b.node = (s) => sel(s)
-    b.clickEach = each(ns => {
-        ns.forEach(n => b.click(n))
-        return r()
-    })
     b.getValue = one(n => {
         if (n.type == "checkbox") {
             return rRes(n.checked)
@@ -640,6 +636,7 @@ if (!window["_biloba"]) {
     b.getAttribute = one((n, a) => rRes(n.getAttribute(a)))
     b.getAttributeForEach = each((ns, a) => rRes(ns.map(n => n.getAttribute(a))))
     b.hasAttribute = one((n, a) => r(n.hasAttribute(a)))
+    b.eachHasAttribute = each((ns, a) => ns.length == 0 ? r(false) : r(ns.every(n => b.hasAttribute(n, a).success)))
     b.isFocused = one(n => r(n === document.activeElement, "DOM element is not focused"))
     b.getComputedStyle = one((n, p) => rRes(window.getComputedStyle(n)[p]))
     b.hasProperty = one((n, p) => {
@@ -665,11 +662,6 @@ if (!window["_biloba"]) {
         return rRes(v)
     })
     b.getPropertyForEach = each((ns, p) => rRes(ns.map(n => b.getProperty(n, p).result)))
-    b.getProperties = one((n, ps) => rRes(ps.reduce((m, p) => {
-        m[p] = b.getProperty(n, p).result
-        return m
-    }, {})))
-    b.getPropertiesForEach = each((ns, ps) => rRes(ns.map(n => b.getProperties(n, ps).result)))
     b.setProperty = one((n, p, v) => {
         p = p.split(".")
         for (const subP of p.slice(0, -1)) {
@@ -679,20 +671,11 @@ if (!window["_biloba"]) {
         n[p[p.length - 1]] = v
         return r()
     })
-    b.setPropertyForEach = each((ns, p, v) => {
-        for (const n of ns) {
-            let res = b.setProperty(n, p, v)
-            if (!res.success) return res
-        }
-        return r()
-    })
     b.invokeOn = one((n, f, ...args) => {
         if (!(f in n) || (typeof n[f] != "function")) return rErr(`element does not implement "${f}"`)
         return rRes(n[f](...args))
     })
-    b.invokeOnEach = each((ns, f, ...args) => rRes(ns.map(n => b.invokeOn(n, f, ...args).result)))
     b.invokeWith = one((n, script, ...args) => rRes(eval(script)(n, ...args)))
-    b.invokeWithEach = each((ns, script, ...args) => rRes(ns.map(n => b.invokeWith(n, script, ...args).result)))
 
     b.outline = () => {
         const PRUNE_TAGS = new Set(["script", "style", "svg"])

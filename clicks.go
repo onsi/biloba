@@ -1,6 +1,8 @@
 package biloba
 
 import (
+	"fmt"
+
 	"github.com/onsi/gomega/gcustom"
 	"github.com/onsi/gomega/types"
 )
@@ -132,55 +134,28 @@ func applyPointerOption(a any, cfg *pointerConfig) bool {
 	return true
 }
 
-// isPointerOption reports whether a is a pointer option (b.At) or a shared modifier (b.Shift/...) -
-// i.e. not a selector.  It mirrors applyPointerOption's recognized types without mutating a config.
-func isPointerOption(a any) bool {
-	switch a.(type) {
-	case PointerOption, Modifier:
-		return true
-	}
-	return false
-}
-
-// parsePointerArgs splits a pointer method's variadic args into (selector, config, immediate).
-// Selectors and options (PointerOption/Modifier) are disjoint types, so the leading argument
-// disambiguates the two API forms: a selector first => immediate (the rest are options); an option
-// first, or no args at all => matcher form (the selector is supplied later by Eventually/Expect).
-func (b *Biloba) parsePointerArgs(verb string, args []any) (selector any, cfg pointerConfig, immediate bool) {
-	b.gt.Helper()
-	if len(args) == 0 {
-		return nil, cfg, false
-	}
-	start := 0
-	if !isPointerOption(args[0]) {
-		selector, immediate, start = args[0], true, 1
-	}
-	for _, a := range args[start:] {
+// parsePointerArgs folds a pointer method's variadic args into a pointerConfig.  Every pointer
+// method is matcher-only now (the selector is supplied by Eventually/Expect), so the args are only
+// PointerOptions/Modifiers (b.At/b.Shift/...).  A non-option arg (most commonly a stray selector,
+// left over from the old immediate form) is a programmer error reported via the returned error.
+func (b *Biloba) parsePointerArgs(args []any) (cfg pointerConfig, err error) {
+	for _, a := range args {
 		if !applyPointerOption(a, &cfg) {
-			b.gt.Fatalf("Failed to %s: expected a selector or a biloba pointer option (b.At/b.Shift/...), got %T", verb, a)
-			return selector, cfg, immediate
+			return cfg, fmt.Errorf("expected a biloba pointer option (b.At/b.Shift/...), got %T", a)
 		}
 	}
-	return selector, cfg, immediate
+	return cfg, nil
 }
 
-// pointerInteraction wires up the immediate/matcher x fast/realistic fork that every single-selector
-// pointer interaction shares.  act performs the interaction on a resolved selector and returns
-// (didIt, err): a non-nil err is a hard failure (missing/hidden element - matchers keep polling on
-// it, immediates fail), and a false didIt with a nil err is a soft "present but not actionable yet"
-// (matchers poll, immediates fail with notActionable).  The fast path collapses both failure modes
-// into err; the realistic path distinguishes them - either way Eventually retries and immediates fail.
-func (b *Biloba) pointerInteraction(verb, notActionable, matcherMessage string, args []any, act func(selector any, cfg pointerConfig) (bool, error)) types.GomegaMatcher {
-	b.gt.Helper()
-	selector, cfg, immediate := b.parsePointerArgs(verb, args)
-	if immediate {
-		ok, err := act(selector, cfg)
-		if err != nil {
-			b.gt.Fatalf("Failed to %s:\n%s", verb, err.Error())
-		} else if !ok {
-			b.gt.Fatalf("Failed to %s: %s", verb, notActionable)
-		}
-		return nil
+// pointerInteraction wires up the fast/realistic fork that every single-selector pointer interaction
+// shares.  It is matcher-only: the selector is the matcher's actual, and act performs the interaction
+// on it, returning (didIt, err) - a non-nil err is a hard failure (missing/hidden element) and a
+// false didIt with a nil err is a soft "present but not actionable yet".  Either way Eventually
+// retries; Biloba itself never polls.
+func (b *Biloba) pointerInteraction(verb, matcherMessage string, args []any, act func(selector any, cfg pointerConfig) (bool, error)) types.GomegaMatcher {
+	cfg, err := b.parsePointerArgs(args)
+	if err != nil {
+		return failingMatcher("Failed to %s: %s", verb, err.Error())
 	}
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		return act(selector, cfg)

@@ -3,26 +3,40 @@ package biloba_test
 import (
 	"time"
 
+	"github.com/onsi/biloba"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/onsi/gomega/gbytes"
 )
+
+// tabTitles captures the window title of every tab via the GetTitle capture matcher, polling each tab
+// until its title is readable.  It replaces the removed Biloba.Title() accessor in ConsistOf assertions.
+func tabTitles(tabs biloba.Tabs) []string {
+	GinkgoHelper()
+	titles := []string{}
+	for _, tab := range tabs {
+		var t string
+		Eventually(tab).Should(tab.GetTitle(&t))
+		titles = append(titles, t)
+	}
+	return titles
+}
 
 var _ = Describe("Tabs", func() {
 	Describe("creating new tabs", func() {
 		Context("explicitly", func() {
 			It("allows the user to create a new tab that is its own universe", func() {
 				b.Navigate(fixtureServer + "/nav-a.html")
-				Eventually(b.Title).Should(Equal("Nav-A Testpage"))
+				Eventually(b).Should(b.HaveTitle("Nav-A Testpage"))
 
 				tab := b.NewTab().Navigate(fixtureServer + "/dom.html")
-				Eventually(tab.Title).Should(Equal("DOM Testpage"))
-				Ω(b.Title()).Should(Equal("Nav-A Testpage"))
+				Eventually(tab).Should(tab.HaveTitle("DOM Testpage"))
+				Eventually(b).Should(b.HaveTitle("Nav-A Testpage"))
 
 				By("it correctly wires up logging and directs interactions to the correct tab")
 				Eventually("#increment").Should(tab.Click())
-				tab.Click("#increment")
-				tab.Click("#increment")
+				Eventually("#increment").Should(tab.Click())
+				Eventually("#increment").Should(tab.Click())
 				Eventually(gt.buffer).Should(gbytes.Say("increment to"))
 				Eventually(gt.buffer).Should(gbytes.Say("1"))
 				Eventually(gt.buffer).Should(gbytes.Say("increment to"))
@@ -45,7 +59,7 @@ var _ = Describe("Tabs", func() {
 				Eventually(b).Should(b.HaveSpawnedTab().WithURL(ContainSubstring("dom.html")))
 				tab := b.AllSpawnedTabs().Find(b.TabMatching().WithURL(ContainSubstring("dom.html")))
 				Eventually("#increment").Should(tab.Click())
-				tab.Click("#increment")
+				Eventually("#increment").Should(tab.Click())
 				Eventually(gt.buffer).Should(gbytes.Say("increment to"))
 				Eventually(gt.buffer).Should(gbytes.Say("1"))
 				Eventually(gt.buffer).Should(gbytes.Say("increment to"))
@@ -69,7 +83,7 @@ var _ = Describe("Tabs", func() {
 				Eventually(b).Should(b.HaveSpawnedTab().WithURL(ContainSubstring("dom.html")))
 				tab := b.AllSpawnedTabs().Find(b.TabMatching().WithURL(ContainSubstring("dom.html")))
 				Eventually("#increment").Should(tab.Click())
-				tab.Click("#increment")
+				Eventually("#increment").Should(tab.Click())
 				Eventually(gt.buffer).Should(gbytes.Say("increment to"))
 				Eventually(gt.buffer).Should(gbytes.Say("1"))
 				Eventually(gt.buffer).Should(gbytes.Say("increment to"))
@@ -96,19 +110,19 @@ var _ = Describe("Tabs", func() {
 		})
 
 		It("can return all tabs", func() {
-			Ω(b.AllTabs()).Should(ConsistOf(
-				HaveField("Title()", "Nav-A Testpage"),
-				HaveField("Title()", "DOM Testpage"),
-				HaveField("Title()", "XPath Testpage"),
+			Ω(tabTitles(b.AllTabs())).Should(ConsistOf(
+				"Nav-A Testpage",
+				"DOM Testpage",
+				"XPath Testpage",
 			))
 		})
 
 		It("any tab, in fact, can return all tabs", func() {
 			tab := b.AllTabs().Find(b.TabMatching().WithTitle("DOM Testpage"))
-			Ω(tab.AllTabs()).Should(ConsistOf(
-				HaveField("Title()", "Nav-A Testpage"),
-				HaveField("Title()", "DOM Testpage"),
-				HaveField("Title()", "XPath Testpage"),
+			Ω(tabTitles(tab.AllTabs())).Should(ConsistOf(
+				"Nav-A Testpage",
+				"DOM Testpage",
+				"XPath Testpage",
 			))
 		})
 
@@ -123,7 +137,7 @@ var _ = Describe("Tabs", func() {
 
 		It("does not include non-spawned tabs in spawned tabs", func() {
 			Ω(b.AllSpawnedTabs()).Should(BeEmpty())
-			b.Click("#to-b-new")
+			Eventually("#to-b-new").Should(b.Click())
 			Eventually(b).Should(b.HaveSpawnedTab().WithTitle("Nav-B Testpage"))
 		})
 
@@ -135,7 +149,7 @@ var _ = Describe("Tabs", func() {
 			Eventually(tab).Should(tab.HaveSpawnedTab().WithTitle("DOM Testpage"))
 			Ω(tab.AllSpawnedTabs()).Should(HaveLen(1))
 			spawnedTab := tab.AllSpawnedTabs().Find(tab.TabMatching().WithDOMElement("#hello"))
-			Ω(spawnedTab.Title()).Should(Equal("DOM Testpage"))
+			Eventually(spawnedTab).Should(spawnedTab.HaveTitle("DOM Testpage"))
 
 			By("this is currently a bit weird, but spawned tabs consider everything in the browser context to be their spawned tabs")
 			Ω(spawnedTab.AllSpawnedTabs()).Should(HaveLen(1))
@@ -148,7 +162,7 @@ var _ = Describe("Tabs", func() {
 			Ω(b.AllSpawnedTabs().Find(b.TabMatching().WithDOMElement("#hello"))).Should(BeNil())
 
 			By("and when we open a tab from the root tab - it dosn't get attached to the other tabs")
-			b.Click("#to-b-new")
+			Eventually("#to-b-new").Should(b.Click())
 			Eventually(b).Should(b.HaveSpawnedTab().WithTitle("Nav-B Testpage"))
 			Ω(tab).ShouldNot(tab.HaveSpawnedTab().WithTitle("Nav-B Testpage"))
 			Ω(tab.AllSpawnedTabs().Find(tab.TabMatching().WithTitle("Nav-B Testpage"))).Should(BeNil())
@@ -172,10 +186,10 @@ var _ = Describe("Tabs", func() {
 
 		It("can find tabs by DOM element", func() {
 			tab := b.AllTabs().Find(b.TabMatching().WithDOMElement("#increment"))
-			Ω(tab.Title()).Should(Equal("DOM Testpage"))
+			Eventually(tab).Should(tab.HaveTitle("DOM Testpage"))
 
 			tab = b.AllTabs().Find(b.TabMatching().WithDOMElement(b.XPath().WithID("aquarium")))
-			Ω(tab.Title()).Should(Equal("XPath Testpage"))
+			Eventually(tab).Should(tab.HaveTitle("XPath Testpage"))
 		})
 
 		It("can match by title, URL, and DOM element", func() {
@@ -212,30 +226,31 @@ var _ = Describe("Tabs", func() {
 	Describe("a tab flow with stuff going on", Ordered, func() {
 		It("can spawn new tabs, etc.", func() {
 			b.Navigate(fixtureServer + "/nav-a.html")
-			Eventually(b.Title).Should(Equal("Nav-A Testpage"))
-			Ω(b.AllTabs()).Should(ConsistOf(HaveField("Title()", "Nav-A Testpage")))
+			Eventually(b).Should(b.HaveTitle("Nav-A Testpage"))
+			Ω(tabTitles(b.AllTabs())).Should(ConsistOf("Nav-A Testpage"))
 
-			b.Click("#to-b-new")
+			Eventually("#to-b-new").Should(b.Click())
 			Eventually(b).Should(b.HaveSpawnedTab().WithTitle("Nav-B Testpage"))
 			g2 := b.AllTabs().Find(b.TabMatching().WithTitle("Nav-B Testpage"))
 			Ω(g2).Should(Equal(b.AllSpawnedTabs().Find(b.TabMatching().WithURL(ContainSubstring("/nav-b.html")))))
 			Ω(g2).Should(Equal(b.AllSpawnedTabs().Find(b.TabMatching().WithDOMElement("#to-a"))))
 
 			g3 := b.NewTab().Navigate(fixtureServer + "/dom.html")
-			Eventually(g3.Title).Should(Equal("DOM Testpage"))
+			Eventually(g3).Should(g3.HaveTitle("DOM Testpage"))
 
-			Ω(b.Title()).Should(Equal("Nav-A Testpage"))
-			Ω(g2.Title()).Should(Equal("Nav-B Testpage"))
-			Ω(g3.Title()).Should(Equal("DOM Testpage"))
-			Ω(b.AllTabs()).Should(ConsistOf(
-				HaveField("Title()", "Nav-A Testpage"),
-				HaveField("Title()", "DOM Testpage"),
-				HaveField("Title()", "Nav-B Testpage"),
+			Eventually(b).Should(b.HaveTitle("Nav-A Testpage"))
+			Eventually(g2).Should(g2.HaveTitle("Nav-B Testpage"))
+			Eventually(g3).Should(g3.HaveTitle("DOM Testpage"))
+			Ω(tabTitles(b.AllTabs())).Should(ConsistOf(
+				"Nav-A Testpage",
+				"DOM Testpage",
+				"Nav-B Testpage",
 			))
 
 			Ω(g2.Close()).Should(Succeed())
 			Ω(g3.Close()).Should(Succeed())
-			Eventually(b.AllTabs).Should(ConsistOf(HaveField("Title()", "Nav-A Testpage")))
+			Eventually(b.AllTabs).Should(HaveLen(1))
+			Ω(tabTitles(b.AllTabs())).Should(ConsistOf("Nav-A Testpage"))
 			Ω(b).ShouldNot(b.HaveTab().WithTitle("DOM Testpage"))
 			Ω(b).ShouldNot(b.HaveTab().WithTitle("Nav-B Testpage"))
 			Ω(b).Should(b.HaveTab().WithTitle("Nav-A Testpage"))

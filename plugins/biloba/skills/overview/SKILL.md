@@ -23,15 +23,15 @@ Read the canonical narrative docs at <https://onsi.github.io/biloba/> for the fu
 
 **3. Conciseness via Ginkgo and Gomega.**
 - **Most methods don't return errors** — errors become Ginkgo test failures for you.
-- **Biloba never polls.** Methods either act immediately *or* return a Gomega matcher that *you* wrap in `Eventually`/`Consistently`. This dual immediate/matcher API is the single most important pattern — learn it in `biloba:write-tests`.
+- **Biloba never polls — and every DOM read/action is a Gomega matcher.** There is no immediate mode: methods return matchers that *you* wrap in `Eventually`/`Consistently`. Two flavors: `Get*` matchers **capture** a value into a pointer you pass last (`Eventually(sel).Should(b.GetProperty("href", &s))`); `Have*`/`Each*`/`Be*` matchers **assert** (`Eventually(sel).Should(b.HaveText("Saved"))`). This "everything is a matcher, always `Eventually`" rule is the single most important pattern — learn it in `biloba:write-tests`.
 - `console.log` streams to the `GinkgoWriter`; a failing `console.assert` fails the spec.
 
 ## The one habit that keeps suites non-flaky
 
 **Never assert on a value you read exactly once.** A browser is a pile of async settles (a WS frame, a layout/measure pass, an rAF-injected node, an optimistic→server reconciliation); any single read can land before the thing you care about settles. This is the root of almost every Biloba flake. Three reflexes follow:
 
-- **Poll reads, don't snapshot them.** `b.Run(expr, &x); Expect(x)` is a single-shot read — wrap it: `Eventually(b.Run).WithArguments(expr).Should(matcher)` (numbers decode to `float64` → `BeNumerically`). Geometry / `getBoundingClientRect` / computed-style reads settle *after* an element exists, so they must be polled even once it's there.
-- **Immediate interactions race silently and fail *later*.** A fully-applied `b.Click(sel)`/`b.Tap(sel)` fired a frame too early no-ops — and the spec fails downstream at the dependent assertion, not at the interaction. **Default to the matcher form `Eventually(sel).Should(b.Click())`** (it polls until clickable, clicks once, then stops — safe even on toggles); reach for the immediate form only right after you've proven readiness.
+- **Poll reads, don't snapshot them.** The `Get*` capture matchers do this for you: `Eventually(sel).Should(b.GetProperty("dataset.side", &s))` retries until the element exists *and* the value coerces into your pointer, then assigns it. The one read that isn't a matcher is `b.Run` — `b.Run(expr, &x); Expect(x)` is a single-shot read, so wrap it: `Eventually(b.Run).WithArguments(expr).Should(matcher)` (numbers decode to `float64` → `BeNumerically`). Geometry / `getBoundingClientRect` / computed-style reads settle *after* an element exists, so poll them too (`Eventually(sel).Should(b.InvokeOn("getBoundingClientRect", &rect))`).
+- **Actions are matchers too — always `Eventually` them.** `Eventually(sel).Should(b.Click())` polls until the element is clickable, clicks once, then stops (safe even on toggles). There is no fire-and-forget `b.Click(sel)` to fire a frame too early, no-op, and surface the failure downstream at the dependent assertion — the matcher waits for readiness by construction.
 - **If your app renders optimistically, the DOM lies.** It shows the pre-confirmation state, and `Eventually` on it just re-reads the optimistic copy — wait on a server-authoritative signal instead.
 
 When a spec is flaky, order-dependent, or only fails under `-p`/CI, go straight to `biloba:flaky-specs`.
@@ -53,7 +53,7 @@ Reach for it for geolocation, cross-origin frames, or any CDP feature without a 
 ## Where to go next
 
 - **Wiring Biloba into a project** (bootstrap, `chrome-headless-shell`, bootstrap variations) → `biloba:setup`
-- **Authoring specs** (the dual API, semantic locators, the interaction vocabulary, hermetic tests, multi-tab) → `biloba:write-tests`
+- **Authoring specs** (the matcher API — capture vs assert, semantic locators, the interaction vocabulary, hermetic tests, multi-tab) → `biloba:write-tests`
 - **Realistic interactions** (occlusion, CSS `:hover`, drag, scroll, touch — the `b.Realistic()` track) → `biloba:realistic-mode`
 - **Building XPath selectors** with the DSL → `biloba:xpath`
 - **Looking up a method or matcher** → `biloba:api`

@@ -1,124 +1,181 @@
 package biloba_test
 
 import (
-	"fmt"
-	"reflect"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	"github.com/onsi/biloba"
 )
 
-var _ = Describe("Properties", Label("no-browser"), func() {
-	DescribeTable("Properties and SliceOfProperties", func(pName string, fName string, key string, expected any) {
-		var p any
-		if pName == "properties" {
-			p = biloba.Properties{
-				"string":      "hello",
-				"number":      17.3,
-				"bool":        true,
-				"stringSlice": []any{"hi", "there", nil},
-				"anySlice":    []any{3, true, nil, "hi"},
-				"nil":         nil,
-			}
-		} else if pName == "slice" {
-			p = biloba.SliceOfProperties{
-				{"string": "hello",
-					"number":      17.3,
-					"bool":        true,
-					"stringSlice": []any{"hi", "there", nil},
-					"anySlice":    []any{3, true, nil, "hi"},
-					"other":       "fred",
-					"nil":         nil},
-				{"string": "goodbye",
-					"number":      -12.4,
-					"bool":        true,
-					"stringSlice": []any{"farewell", nil, "friend"},
-					"anySlice":    []any{4, nil, "bye", false},
-					"other":       nil,
-					"nil":         nil},
-			}
+var _ = Describe("Property and attribute capture matchers", func() {
+	BeforeEach(func() {
+		b.Navigate(fixtureServer + "/dom.html")
+		Eventually("#hello").Should(b.Exist())
+	})
 
-		} else {
-			Fail("Invalid fixture: " + pName)
-		}
-		val := reflect.ValueOf(p).MethodByName(fName).Call([]reflect.Value{reflect.ValueOf(key)})[0].Interface()
-		if expected == nil {
-			Expect(val).To(BeNil())
-		} else {
-			Expect(val).To(Equal(expected))
-		}
-	}, func(_ any, fName string, key string, expected any) string {
-		return fmt.Sprintf("%s(%s) => %v", fName, key, expected)
-	},
-		Entry(nil, "properties", "Get", "string", "hello"),
-		Entry(nil, "properties", "Get", "number", 17.3),
-		Entry(nil, "properties", "Get", "bool", true),
-		Entry(nil, "properties", "Get", "stringSlice", []any{"hi", "there", nil}),
-		Entry(nil, "properties", "Get", "anySlice", []any{3, true, nil, "hi"}),
-		Entry(nil, "properties", "Get", "nil", nil),
-		Entry(nil, "properties", "Get", "missing", nil),
-		Entry(nil, "properties", "GetString", "string", "hello"),
-		Entry(nil, "properties", "GetString", "nil", ""),
-		Entry(nil, "properties", "GetString", "missing", ""),
-		Entry(nil, "properties", "GetInt", "number", 17),
-		Entry(nil, "properties", "GetInt", "nil", 0),
-		Entry(nil, "properties", "GetFloat64", "number", 17.3),
-		Entry(nil, "properties", "GetFloat64", "nil", 0.0),
-		Entry(nil, "properties", "GetBool", "bool", true),
-		Entry(nil, "properties", "GetBool", "nil", false),
-		Entry(nil, "properties", "GetStringSlice", "stringSlice", []string{"hi", "there", ""}),
-		Entry(nil, "properties", "GetStringSlice", "nil", []string{}),
-		Entry(nil, "properties", "GetAnySlice", "anySlice", []any{3, true, nil, "hi"}),
-		Entry(nil, "properties", "GetAnySlice", "nil", []any{}),
-		Entry(nil, "slice", "Get", "string", []any{"hello", "goodbye"}),
-		Entry(nil, "slice", "Get", "other", []any{"fred", nil}),
-		Entry(nil, "slice", "Get", "missing", []any{nil, nil}),
-		Entry(nil, "slice", "GetString", "string", []string{"hello", "goodbye"}),
-		Entry(nil, "slice", "GetString", "other", []string{"fred", ""}),
-		Entry(nil, "slice", "GetString", "nil", []string{"", ""}),
-		Entry(nil, "slice", "GetString", "missing", []string{"", ""}),
-		Entry(nil, "slice", "GetInt", "number", []int{17, -12}),
-		Entry(nil, "slice", "GetInt", "nil", []int{0, 0}),
-		Entry(nil, "slice", "GetFloat64", "number", []float64{17.3, -12.4}),
-		Entry(nil, "slice", "GetFloat64", "nil", []float64{0.0, 0.0}),
-		Entry(nil, "slice", "GetBool", "bool", []bool{true, true}),
-		Entry(nil, "slice", "GetBool", "nil", []bool{false, false}),
-		Entry(nil, "slice", "GetStringSlice", "stringSlice", [][]string{{"hi", "there", ""}, {"farewell", "", "friend"}}),
-		Entry(nil, "slice", "GetStringSlice", "nil", [][]string{{}, {}}),
-		Entry(nil, "slice", "GetAnySlice", "anySlice", [][]any{{3, true, nil, "hi"}, {4, nil, "bye", false}}),
-		Entry(nil, "slice", "GetAnySlice", "nil", [][]any{{}, {}}),
-	)
+	Describe("GetProperty", func() {
+		It("captures the property into the destination pointer, coercing types", func() {
+			var s string
+			Eventually(".notice").Should(b.GetProperty("flavor", &s))
+			Ω(s).Should(Equal("strawberry"))
 
-	Describe("finding and filtering SliceOfProperties", func() {
-		var sp biloba.SliceOfProperties
-		BeforeEach(func() {
-			sp = biloba.SliceOfProperties{
-				{"name": "leia", "age": 25},
-				{"name": "george", "age": 18},
-				{"name": "bill", "age": 14},
-				{"name": "kelly", "age": 14},
-				{"name": "lisa", "age": 5},
-			}
+			var tag string
+			Eventually(".notice").Should(b.GetProperty("tagName", &tag))
+			Ω(tag).Should(Equal("DIV"))
+
+			var n int
+			Eventually(".notice").Should(b.GetProperty("count", &n))
+			Ω(n).Should(Equal(3))
+
+			var w float64
+			Eventually(".notice").Should(b.GetProperty("offsetWidth", &w))
+			Ω(w).Should(Equal(200.0))
+
+			var hidden bool
+			Eventually(".notice").Should(b.GetProperty("hidden", &hidden))
+			Ω(hidden).Should(BeFalse())
+
+			var name string
+			Eventually(".notice").Should(b.GetProperty("dataset.name", &name))
+			Ω(name).Should(Equal("henry"))
 		})
 
-		It("can find specific elements", func() {
-			Ω(sp.Find("name", "kelly")).Should(Equal(sp[3]))
-			Ω(sp.Find("age", BeNumerically("<", 15))).Should(Equal(sp[2]))
+		It("captures iterables into string slices", func() {
+			var classes []string
+			Eventually(".notice").Should(b.GetProperty("classList", &classes))
+			Ω(classes).Should(ConsistOf("notice"))
 		})
 
-		It("returns nil if none is found", func() {
-			Ω(sp.Find("age", BeNumerically(">", 80))).Should(BeNil())
+		It("captures into *any as-is", func() {
+			var v any
+			Eventually(".notice").Should(b.GetProperty("dataset", &v))
+			Ω(v).Should(HaveKeyWithValue("name", "henry"))
 		})
 
-		It("can filter elements", func() {
-			Ω(sp.Filter("age", 14)).Should(ConsistOf(sp[2], sp[3]))
-			Ω(sp.Filter("name", ContainSubstring("l"))).Should(ConsistOf(sp[0], sp[2], sp[3], sp[4]))
+		It("retries (and times out) when the element does not exist", func() {
+			var s string
+			match, err := b.GetProperty("tagName", &s).Match("#non-existing")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
 		})
 
-		It("returns empty if none is found", func() {
-			Ω(sp.Filter("age", BeNumerically(">", 80))).Should(BeEmpty())
+		It("retries when the property is not present (no error)", func() {
+			var s string
+			match, err := b.GetProperty("floop", &s).Match(".notice")
+			Ω(match).Should(BeFalse())
+			Ω(err).ShouldNot(HaveOccurred())
+		})
+
+		It("fails the attempt when the value cannot be coerced into the destination", func() {
+			var n int
+			match, err := b.GetProperty("flavor", &n).Match(".notice")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(HaveOccurred())
+		})
+	})
+
+	Describe("GetAttribute", func() {
+		It("captures the raw attribute into the destination pointer", func() {
+			var href string
+			Eventually("#link").Should(b.GetAttribute("href", &href))
+			Ω(href).Should(Equal("/about"))
+
+			var role string
+			Eventually("#link").Should(b.GetAttribute("data-role", &role))
+			Ω(role).Should(Equal("nav"))
+		})
+
+		It("reads the raw attribute, not the resolved property", func() {
+			var attr, prop string
+			Eventually("#link").Should(b.GetAttribute("href", &attr))
+			Eventually("#link").Should(b.GetProperty("href", &prop))
+			Ω(attr).Should(Equal("/about"))
+			Ω(prop).Should(HaveSuffix("/about"))
+		})
+
+		It("retries when the attribute is not present (no error)", func() {
+			var s string
+			match, err := b.GetAttribute("data-missing", &s).Match("#link")
+			Ω(match).Should(BeFalse())
+			Ω(err).ShouldNot(HaveOccurred())
+		})
+
+		It("retries (and times out) when the element does not exist", func() {
+			var s string
+			match, err := b.GetAttribute("href", &s).Match("#non-existing")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
+		})
+	})
+
+	Describe("GetValue", func() {
+		It("captures string form values", func() {
+			var v string
+			Eventually("#hidden-text-input").Should(b.GetValue(&v))
+			Ω(v).Should(Equal("my-hidden-value"))
+
+			var counter string
+			Eventually("#counter-input").Should(b.GetValue(&counter))
+			Ω(counter).Should(Equal("0"))
+
+			var droid string
+			Eventually("#droid").Should(b.GetValue(&droid))
+			Ω(droid).Should(Equal("r2d2"))
+		})
+
+		It("captures boolean checkbox values, including false", func() {
+			var red, blue bool
+			Eventually("#red").Should(b.GetValue(&red))
+			Eventually("#blue").Should(b.GetValue(&blue))
+			Ω(red).Should(BeTrue())
+			Ω(blue).Should(BeFalse())
+		})
+
+		It("captures multi-select values into a string slice", func() {
+			var party []string
+			Eventually("#party").Should(b.GetValue(&party))
+			Ω(party).Should(ConsistOf("luke", "han", "vader"))
+		})
+
+		It("retries (and times out) when the element does not exist", func() {
+			var v string
+			match, err := b.GetValue(&v).Match("#non-existing")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
+		})
+	})
+
+	Describe("GetInnerText and GetTextContent", func() {
+		It("captures the innerText of the first matching element", func() {
+			var text string
+			Eventually(".notice").Should(b.GetInnerText(&text))
+			Ω(text).Should(Equal("Some Text"))
+		})
+
+		It("captures the textContent of the first matching element", func() {
+			var text string
+			Eventually(".notice").Should(b.GetTextContent(&text))
+			Ω(text).Should(Equal("Some Text"))
+		})
+	})
+
+	Describe("EachHaveAttribute", func() {
+		It("asserts that every matching element has the attribute when passed only a name", func() {
+			Expect(".notice").To(b.EachHaveAttribute("magic"))
+			Expect(".notice").NotTo(b.EachHaveAttribute("data-name"))
+		})
+
+		It("verifies the collected attribute values match the expected arguments", func() {
+			Expect(".notice").To(b.EachHaveAttribute("magic", "on", "on", "off"))
+			Expect(".notice").NotTo(b.EachHaveAttribute("magic", "on", "on", "on"))
+		})
+
+		It("uses the passed-in matcher when given a single expected argument", func() {
+			Expect(".notice").To(b.EachHaveAttribute("magic", ContainElement("off")))
+			Expect(".notice").NotTo(b.EachHaveAttribute("magic", ContainElement("nope")))
+		})
+
+		It("returns empty if no elements are found", func() {
+			Expect(".non-existing").NotTo(b.EachHaveAttribute("magic"))
+			Expect(".non-existing").To(b.EachHaveAttribute("magic", BeEmpty()))
 		})
 	})
 })

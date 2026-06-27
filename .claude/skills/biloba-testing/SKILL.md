@@ -53,43 +53,62 @@ Navigate, then `Eventually(<anchor>).Should(b.Exist())` to gate on readiness, th
 
 ## Asserting that a Biloba call SHOULD fail the spec
 
-This is the non-obvious part. Biloba normally turns errors into Ginkgo failures via `GinkgoT().Fatalf`. In this suite, Biloba is wired to a custom `*bilobaT` (the package var `gt`) that **captures** `Fatal`/`Fatalf` into `gt.failures` instead of aborting the spec. So to test Biloba's own failure behavior:
+Biloba normally turns errors into Ginkgo failures via `GinkgoT().Fatalf`. In this suite, Biloba is wired to a custom `*bilobaT` (the package var `gt`) that **captures** `Fatal`/`Fatalf` into `gt.failures` instead of aborting the spec.
+
+**There is no immediate mode for DOM reads/actions any more** — every DOM read, action, and capture is a matcher (see below), so those never touch `gt`. The `gt`-capture path is only for the calls that still act immediately: `Run`/`RunAsync`, `SendKeys`, `ClearSelection`, and the page/session/setup calls (cookies, storage, `Navigate`, screenshots, …). To test their failure behavior:
 
 ```go
-It("errors when the selector is malformed", func() {
-	b.HasElement(b.XPath("//[blarg]"))                       // would normally fail the spec
-	ExpectFailures(ContainSubstring("is not a valid XPath expression"))
+It("fails when a cookie has no usable origin", func() {
+	b.Navigate("about:blank")
+	b.SetCookie(biloba.Cookie{Name: "user", Value: "Joe"}) // would normally fail the spec
+	ExpectFailures(ContainSubstring("a cookie needs an origin"))
 })
 ```
 
 - `ExpectFailures(expected ...any)` asserts the captured failures match (each arg is a Gomega matcher or a string compared with `Equal`) and then clears the buffer.
 - An `AfterEach` asserts `gt.failures` is empty — **if a spec triggers a Biloba failure and you don't consume it with `ExpectFailures`, the spec fails** with "Did you forget to call ExpectFailures?".
 
-For **matchers**, you usually don't go through `gt` — call `Match` directly and inspect the returned error:
+For **matchers** — i.e. every DOM read/action/capture — you don't go through `gt`; call `Match` directly and inspect the returned error. A malformed selector, an absent element, or a wrong-typed capture all surface here as a `(false, err)` failed attempt (which is exactly why they retry under `Eventually` instead of aborting):
 ```go
 match, err := b.BeVisible().Match("#non-existing")
 Ω(match).Should(BeFalse())
 Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
+
+match, err = b.Exist().Match(b.XPath("//[blarg]"))       // malformed XPath now surfaces via the matcher
+Ω(match).Should(BeFalse())
+Ω(err).Should(MatchError(ContainSubstring("is not a valid XPath expression")))
 ```
 
-You can also assert exact failure-message text for matchers via `matcher.FailureMessage(actual)` (see `HaveCount` specs).
+To exercise a **capture matcher's** failure modes, drive it the same way: an absent element or a value that can't be coerced into the destination pointer returns `(false, err)` and (under `Eventually`) times out. You can also assert exact failure-message text for matchers via `matcher.FailureMessage(actual)` (see `HaveCount` specs).
 
 ## Spec-authoring idioms (reach for these before `b.Run`)
 
+**Everything is a matcher — there is no immediate mode, so ALWAYS `Eventually`.** A bare selector is `Eventually`'s actual and the Biloba method supplies the matcher: `Eventually(sel).Should(b.Click())`, `Eventually(sel).Should(b.SetValue(3))`, `Eventually(sel).Should(b.BeVisible())`. Three matcher flavors:
+
+- **`Have*` / `Each*` / `Be*` = ASSERT** — `b.HaveProperty`, `b.EachHaveAttribute`, `b.BeVisible`, `b.HaveCount`. Bare acts on the **first** match; `Each*` asserts over **all** matches.
+- **`Get*` = CAPTURE** — the value is written into a trailing **pointer**, type-coerced: `Eventually(sel).Should(b.GetProperty("value", &v))`, `Eventually(sel).Should(b.GetAttribute("href", &s))`. A wrong/uncoercible type means the matcher never matches and `Eventually` times out.
+- **action matchers** — `b.Click()`, `b.SetValue(...)`, `b.SetProperty(...)`, `b.Type(...)`, etc., all matcher-only.
+
+Prefer `Eventually` over `Expect` everywhere (dogfood the philosophy); `Expect(sel).To(matcher)` still compiles and is fine where the element is already proven present.
+
 `b.Run` is the escape hatch; most things people reinvent with it already exist as a matcher that polls cleanly under `Eventually`. Keep `b.Run` for genuinely app-specific state.
 
-- **Counting:** `Eventually(sel).Should(b.HaveCount(7))` (or `b.HaveCount(BeNumerically(">", 10))`) — not `b.Run("...querySelectorAll(sel).length", &n)`.
-- **Attributes/properties:** `b.GetAttribute`/`b.GetProperty` (or the `b.HaveAttribute`/`b.HaveProperty` matchers) — not `getAttribute`/property reads in JS.
-- **Text:** `b.HaveInnerText`/`b.HaveTextContent`; the ordered text of a group is `Expect(".step").To(b.EachHaveInnerText("Pick", "Pay", "Done"))`. For **negation** ("nothing here says X"), use a text locator + `ShouldNot(b.Exist())`: `Eventually(b.ByTextContains("Draft").Within("#published-list")).ShouldNot(b.Exist())` — not a JS text scan.
-- **Dismissing a popover/menu (click-away):** `b.Click(sel, b.At(x, y))` is the blessed idiom — target a background region and offset onto the backdrop: `b.Click("body", b.At(5, 5))`.
+- **Counting:** `Eventually(sel).Should(b.HaveCount(7))` (or `b.HaveCount(BeNumerically(">", 10))`) — not `b.Run("...querySelectorAll(sel).length", &n)`. (There is no `b.Count`/`b.HasElement` — use `b.HaveCount`/`b.Exist`.)
+- **Attributes/properties:** assert with `b.HaveAttribute`/`b.HaveProperty` (and `b.EachHaveAttribute`/`b.EachHaveProperty` over all matches); capture a value into a pointer with the `b.GetAttribute(name, &dest)`/`b.GetProperty(prop, &dest)` capture matchers — not `getAttribute`/property reads in JS.
+- **Text:** `b.HaveInnerText`/`b.HaveTextContent` to assert, `b.GetInnerText(&s)`/`b.GetTextContent(&s)` to capture; the ordered text of a group is `Expect(".step").To(b.EachHaveInnerText("Pick", "Pay", "Done"))`. For **negation** ("nothing here says X"), use a text locator + `ShouldNot(b.Exist())`: `Eventually(b.ByTextContains("Draft").Within("#published-list")).ShouldNot(b.Exist())` — not a JS text scan.
+- **Dismissing a popover/menu (click-away):** `Eventually(sel).Should(b.Click(b.At(x, y)))` is the blessed idiom — target a background region and offset onto the backdrop: `Eventually("body").Should(b.Click(b.At(5, 5)))`.
 
-**Never put a side effect in an `Eventually`/`Consistently` body** — the body re-runs every poll, so a `b.Click` inside it rapid-fires clicks before state settles (a real footgun for cycling controls like a 3-way toggle). The body must be idempotent. To drive a cycling control to a target state, click *once* then wait for the change before reconsidering:
+**Never put a side effect in an `Eventually`/`Consistently` body** — the body re-runs every poll, so an action matcher wrapped in a poll rapid-fires before state settles (a real footgun for cycling controls like a 3-way toggle). The body must be idempotent. To drive a cycling control to a target state, capture the current state, then click *once* and wait for the change before reconsidering:
 
 ```go
-for b.GetAttribute("html", "data-theme") != "dark" {
-    before := b.GetAttribute("html", "data-theme")
-    b.Click("#theme-toggle")
-    Eventually(func() any { return b.GetAttribute("html", "data-theme") }).ShouldNot(Equal(before))
+var theme string
+for {
+    Eventually("html").Should(b.GetAttribute("data-theme", &theme))
+    if theme == "dark" {
+        break
+    }
+    Eventually("#theme-toggle").Should(b.Click())
+    Eventually("html").ShouldNot(b.HaveAttribute("data-theme", theme)) // wait for it to change before looping
 }
 ```
 

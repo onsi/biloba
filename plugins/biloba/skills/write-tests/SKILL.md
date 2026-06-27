@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: Author good Biloba specs in your own Ginkgo/Gomega suite — the dual immediate/matcher API (act now vs. return a matcher you poll with Eventually), first-vs-all naming, the navigate-then-readiness-anchor shape, selecting elements (CSS targeting stable hooks as the default, semantic role/text/label locators, the >>> piercing combinator, XPath), the interaction vocabulary (click variants, drag, scroll, tap), realistic mode for occlusion/hover smoke tests, hermetic tests via request stubbing/aborting/modifying, multi-tab flows, and seeding state. Use when writing or reviewing Biloba browser tests.
+description: Author good Biloba specs in your own Ginkgo/Gomega suite — the everything-is-a-matcher API (always poll with Eventually; Get* capture matchers vs Have*/Each*/Be* assertions), first-vs-all naming, the navigate-then-readiness-anchor shape, selecting elements (CSS targeting stable hooks as the default, semantic role/text/label locators, the >>> piercing combinator, XPath), the interaction vocabulary (click variants, drag, scroll, tap), realistic mode for occlusion/hover smoke tests, hermetic tests via request stubbing/aborting/modifying, multi-tab flows, and seeding state. Use when writing or reviewing Biloba browser tests.
 ---
 
 # Writing Biloba specs
@@ -14,28 +14,45 @@ Assumes Biloba is already wired into the suite (`biloba:setup`) and you know the
 
 **Smells** to catch in your own draft (the wrong-from-generic-automation-muscle-memory moves): positional/styling-class CSS (`:nth-of-type`, `.btn-primary`); text-matching XPath where `b.ByText`/`b.ByRole().WithName` fits; reinventing a matcher with `b.Run` (`querySelectorAll(...).length` instead of `b.HaveCount`); IIFE-wrapping a script for `return` (use `b.RunAsync`); `SetValue` when you meant keystrokes (use `b.Type`); a **single-shot read** — `b.Run(expr, &x)` immediately followed by `Expect(x)` — which races any async settle (poll it: `Eventually(b.Run).WithArguments(expr)`; see flaky-specs below).
 
-## The one pattern to internalize: dual immediate/matcher
+## The one pattern to internalize: everything is a matcher
 
-Most DOM methods have **two forms keyed on argument count**:
+**Every DOM read, action, and assertion is a Gomega matcher. Biloba never polls itself — you *always* wrap it in `Eventually` (or `Consistently`/`Expect`).** There is no "immediate" form that acts now: the selector is `Eventually`'s actual, and the matcher does the find-and-act atomically on each poll.
 
-- **Under-applied → returns a Gomega matcher that *you* poll. This is the default — use it for essentially every interaction.** Biloba never polls itself; `Eventually` does.
+```go
+Eventually("#go").Should(b.Click())            // poll until clickable, click once, stop
+Eventually("#name").Should(b.SetValue("Jane")) // poll until settable, set once
+Eventually("#title").Should(b.HaveInnerText("Welcome"))
+```
+
+There are **three matcher flavors**:
+
+- **Action matchers** — `Click`, `DblClick`, `SetValue`, `Type`, `DragTo`, `ScrollWheel`, `SelectText`, `Focus`, … : `Eventually(sel).Should(b.Click())`. The matcher folds readiness-waiting into the action: it **polls until the element exists and is clickable (visible + enabled), dispatches exactly one atomic click on the first success, then succeeds and stops.** It does *not* re-fire on later polls, so it is **safe even on a toggle** — there is no oscillation, because the successful dispatch is what ends the poll.
+- **Assert matchers** — `Have*` / `Each*` / `Be*` : `Eventually(sel).Should(b.HaveInnerText("Welcome"))`.
+- **Capture matchers** — `Get*` (`GetProperty`, `GetAttribute`, `GetValue`, `GetInnerText`, `GetTextContent`, `GetLocation`, `GetTitle`) : the selector is the actual; a **trailing pointer** receives the value, type-coerced. An absent element or missing value **retries**; a wrong/uncoercible destination type never matches and **times out** with a clear message — so a capture inside `Eventually` waits out async settle instead of snapshotting a racing read.
+
   ```go
-  Eventually("#go").Should(b.Click())            // poll until clickable, click once, stop
-  Eventually("#name").Should(b.SetValue("Jane")) // poll until settable, set once
-  Eventually("#title").Should(b.HaveInnerText("Welcome"))
+  var s string
+  Eventually("#title").Should(b.GetInnerText(&s))         // capture text into &s
+  Eventually("a.cta").Should(b.GetAttribute("href", &s))  // an attribute
+  var qty int
+  Eventually("#qty").Should(b.GetValue(&qty))             // current form value, coerced to int
+  var title string
+  Eventually(b).Should(b.GetTitle(&title))                // page-level: b is just the carrier actual
   ```
-- **Fully-applied → acts immediately, fails the spec on error.** Acts *now*, never polls.
+
+  `GetLocation`/`GetTitle` are **page-level** (no selector) — pass `b` as `Eventually`'s actual; the matcher ignores it and reads the page each poll. `b.InvokeOn`/`b.InvokeWith` call a method (or arbitrary callable) on the matched element and follow the **same trailing-pointer convention** — the *last* arg captures the return value; pass `nil` to discard it:
+
   ```go
-  b.Click("#go")
-  b.SetValue("#name", "Jane")
-  text := b.InnerText("#title")   // reads, of course, are always immediate
+  var rect map[string]any
+  Eventually(sel).Should(b.InvokeOn("getBoundingClientRect", &rect))
+  Eventually(sel).Should(b.InvokeOn("setAttribute", "data-age", "17", nil)) // method args, discard return
+  var n int
+  Eventually(sel).Should(b.InvokeWith("el=>el.children.length", &n))
   ```
 
-**Default to the matcher form for every interaction.** `Eventually(sel).Should(b.Click())` folds readiness-waiting into the action: it **polls until the element exists and is clickable (visible + enabled), dispatches exactly one atomic click on the first success, then succeeds and stops.** It does *not* re-click on later polls, so it is **safe even on a toggle** — there is no oscillation, because the successful dispatch is what ends the poll. The matcher form has no downside; the immediate form does.
+**The matcher form has no downside — there is no immediate form to weigh it against.** Firing a read or action a frame too early (right after a re-render, a list load, an injected node) used to no-op or hit a stale element and surface the failure downstream; with everything polling inside `Eventually`, that footgun is gone by construction. Full catalog of remaining flake smells + fixes: `biloba:flaky-specs`.
 
-**The immediate form is a silent foot-gun — reach for it only when you've *just* proven readiness on the line above.** A fully-applied `b.Click(sel)`/`b.Tap(sel)`/`b.SetValue(...)`/`b.SelectText(...)` acts *now*; fired a frame too early (right after a re-render, a list load, an injected node) it no-ops or hits a stale element — and the spec **does not fail at the interaction**. It fails downstream, at the `Eventually(...)` that depended on it, with nothing pointing back. So even when you go immediate, gate first (`Eventually(sel).Should(b.BeClickable())` then `b.Click(sel)`) — and when in doubt, the matcher form is strictly safer. Full catalog of flake smells + fixes: `biloba:flaky-specs`.
-
-**First-vs-all naming.** A bare method acts on the **first** match; the `ForEach`/`Each` sibling acts on **all** matches (returning/asserting slices, empty when nothing matches): `InnerText` vs `InnerTextForEach`/`EachHaveInnerText`; `GetProperty` vs `GetPropertyForEach`/`EachHaveProperty`; `Click` vs `ClickEach`. The name tells you which.
+**First-vs-all naming.** A bare matcher acts on / asserts the **first** match; the `Each*` sibling asserts over **all** matches (empty slice when nothing matches): `HaveInnerText` vs `EachHaveInnerText`; `HaveProperty` vs `EachHaveProperty`; `HaveAttribute` vs `EachHaveAttribute`; `HaveClass` vs `EachHaveClass`. The name tells you which. (Capture matchers have only a first-match form — to read *every* match, assert with an `Each*` matcher instead.)
 
 ## The spec shape
 
@@ -73,6 +90,8 @@ var _ = Describe("the search page", func() {
 | a network request was made | `Eventually(b).Should(b.HaveMadeRequest(…))` |
 | an arbitrary JS expression | `Eventually(expr).Should(b.EvaluateTo(matcher))` |
 
+To **capture** a value rather than assert it, reach for the `Get*` matchers with a trailing pointer — `Eventually(sel).Should(b.GetProperty("value", &v))`, `b.GetAttribute("href", &s)`, `b.GetValue(&v)`, `b.GetInnerText(&s)`, `b.GetTextContent(&s)`, and the page-level `b.GetLocation(&url)`/`b.GetTitle(&t)`.
+
 `EvaluateTo`/`Run` JSON-decode numbers to **float64** — assert with `BeNumerically("==", n)`, not `Equal(intLiteral)`.
 
 ## Selecting elements — the vocabulary
@@ -80,13 +99,13 @@ var _ = Describe("the search page", func() {
 The *decision* is the RULE above; here are the mechanics. A `selector` is a **CSS string** (fastest; `:has()`; pierces shadow/iframe via `>>>`), a **semantic `Locator`** (`b.By*`; most resilient, slowest — full-document ARIA scan), or an **`XPath`** value (`biloba:xpath`; axis/ordinal/`text()` queries; pierces neither boundary).
 
 ```go
-b.Click("#go")                                    // CSS by id — stable hook (preferred default)
-b.Click("[data-testid=save]")                     // CSS by intentional test-id
-Eventually("tr:has(td.overdue)").Should(b.Exist())// CSS :has() — "the row that contains X"
-b.Click(b.ByRole("button").WithName("Save"))      // Locator — role + accessible name (a11y guard)
-b.Click(b.ByText("Submit"))                       // Locator — visible text (b.ByTextContains for substring)
-b.SetValue(b.ByLabel("Email"), "jane@acme.com")   // Locator — a form control by its label
-b.Click(b.XPath("li").WithText("OK").Ancestor("ul"))// XPath — axis query no CSS/locator expresses
+Eventually("#go").Should(b.Click())                                       // CSS by id — stable hook (preferred default)
+Eventually("[data-testid=save]").Should(b.Click())                        // CSS by intentional test-id
+Eventually("tr:has(td.overdue)").Should(b.Exist())                        // CSS :has() — "the row that contains X"
+Eventually(b.ByRole("button").WithName("Save")).Should(b.Click())         // Locator — role + accessible name (a11y guard)
+Eventually(b.ByText("Submit")).Should(b.Click())                          // Locator — visible text (b.ByTextContains for substring)
+Eventually(b.ByLabel("Email")).Should(b.SetValue("jane@acme.com"))        // Locator — a form control by its label
+Eventually(b.XPath("li").WithText("OK").Ancestor("ul")).Should(b.Click()) // XPath — axis query no CSS/locator expresses
 ```
 
 **Locator constructors** (each text-valued one has a `*Contains` variant): `b.ByRole`, `b.ByText`, `b.ByLabel`, `b.ByPlaceholder`, `b.ByAltText`, `b.ByTitle`, `b.ByTestID` (attr = `biloba.TestIDAttribute`, default `data-testid`). Refine a role with `.WithName(n)`, `.Level(n)` (heading), or ARIA states `.Checked()`/`.Disabled()`/`.Expanded()`/`.Pressed()`/`.Selected()`.
@@ -104,7 +123,7 @@ b.ByText("Item").Nth(2)                                      // .Nth(i)/.First()
 Locators **pierce open shadow roots automatically** (no `>>>`); CSS needs the `>>>` combinator (one boundary each, open shadow / same-origin iframe only); XPath crosses neither.
 
 ```go
-b.Click("my-widget >>> button.submit")
+Eventually("my-widget >>> button.submit").Should(b.Click())
 Eventually("#editor-frame >>> .toolbar .save").Should(b.Click())
 ```
 
@@ -112,48 +131,46 @@ Never fetch-then-act — always pass the selector *into* the action so find-and-
 
 ## The interaction vocabulary
 
-`b.Click` is the everyday verb (dual: `b.Click(sel)` acts; `Eventually(sel).Should(b.Click())` polls). The fuller set — all dual unless noted, all working on both the fast and realistic tracks:
+`b.Click` is the everyday verb: `Eventually(sel).Should(b.Click())`. The fuller set — all matchers, all working on both the fast and realistic tracks:
 
 ```go
-b.DblClick(sel); b.RightClick(sel); b.MiddleClick(sel)       // dual
-b.Click(sel, b.At(x, y))                                     // click at top-left-origin offset; canvas/map/slider
-b.Click(sel, b.Shift(), b.Meta())                            // modifiers held; composes with b.At(...)
-b.DragTo(source, target)                                     // pointer-based drag; dual — Eventually(src).Should(b.DragTo(tgt))
-b.ScrollWheel(sel, deltaX, deltaY)                           // wheel/scroll, +Y down +X right; dual — Eventually(sel).Should(b.ScrollWheel(dx, dy))
-b.Tap(sel)                                                   // touch tap (dual); takes b.At(...), ignores modifiers
-b.Type(sel, "abc"); b.SendKeys(biloba.Keys.Enter)            // real keystrokes (SetValue does NOT type)
-b.SendKeys("textarea", biloba.Keys.Enter, b.Shift())         // Shift-Enter — modifiers work on the keyboard too
+Eventually(sel).Should(b.DblClick())                        // also b.RightClick(), b.MiddleClick()
+Eventually(sel).Should(b.Click(b.At(x, y)))                 // click at top-left-origin offset; canvas/map/slider
+Eventually(sel).Should(b.Click(b.Shift(), b.Meta()))       // modifiers held; composes with b.At(...)
+Eventually(src).Should(b.DragTo(targetSel))                 // pointer-based drag (target selector is the matcher arg)
+Eventually(sel).Should(b.ScrollWheel(deltaX, deltaY))       // wheel/scroll, +Y down +X right
+Eventually(sel).Should(b.Tap())                             // touch tap; takes b.At(...), ignores modifiers
+Eventually(sel).Should(b.Type("abc"))                       // real keystrokes (SetValue does NOT type)
+b.SendKeys("textarea", biloba.Keys.Enter, b.Shift())       // SendKeys is immediate — Shift-Enter; modifiers work on the keyboard too
 ```
 
-**A few interactions have no matcher form — gate them by hand.** `SendKeys` and the `*Each` verbs (`ClickEach`, `SetPropertyForEach`) act immediately with nothing to fold readiness into (`SendKeys`'s keys-only form is reserved for the focused element). When their target appears asynchronously, put an explicit gate on the line above — `Eventually(sel).Should(b.BeEnabled() /* or b.Exist()/b.BeVisible() */)` then act:
+**`b.SendKeys` and `b.ClearSelection` are the lone immediate exceptions — gate them by hand.** Neither takes a selector (`SendKeys` targets the focused element — its keys-only form is reserved for whatever currently has focus — and `ClearSelection` acts on the whole document), so there is nothing to fold readiness into. When the element a `SendKeys` depends on appears asynchronously, put an explicit gate on the line above — `Eventually(sel).Should(b.BeEnabled() /* or b.Exist()/b.BeVisible()/b.Focus() */)` then send:
 
 ```go
 Eventually("input.search").Should(b.BeEnabled());          b.SendKeys("input.search", biloba.Keys.Enter)
 ```
 
-`b.At(x,y)` / `b.Shift()` / `b.Ctrl()` / `b.Alt()` / `b.Meta()` (⌘/Win) are **pointer options** accepted by `Click`/`DblClick`/`RightClick`/`MiddleClick`/`Tap` — after the selector (immediate) or in place of it (matcher: `Eventually(sel).Should(b.Click(b.At(x,y), b.Shift()))`). In fast mode any option switches a click off native `el.click()` to a synthetic event carrying the coords/flags. The **modifiers double as keyboard modifiers**: pass `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` to `b.Type`/`b.SendKeys` (in any position) for Shift-Enter, ⌘-A, etc.
+`b.At(x,y)` / `b.Shift()` / `b.Ctrl()` / `b.Alt()` / `b.Meta()` (⌘/Win) are **pointer options** accepted by `Click`/`DblClick`/`RightClick`/`MiddleClick`/`Tap` — pass them to the matcher: `Eventually(sel).Should(b.Click(b.At(x,y), b.Shift()))`. In fast mode any option switches a click off native `el.click()` to a synthetic event carrying the coords/flags. The **modifiers double as keyboard modifiers**: pass `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` to `b.Type`/`b.SendKeys` (in any position) for Shift-Enter, ⌘-A, etc.
 
 **Fast interactions act in place — no scroll, no focus move.** A fast `b.Click`/`b.Tap` is `element.click()` after a visibility check; it does **not** `scrollIntoView` and does **not** move focus, so it never shifts the page out from under a scroll/layout assertion. Scroll-into-view comes only from `b.Realistic()` (deliberately) and from **focus-bearing ops** — `b.Focus`/`b.SetValue`/`b.Type`/`b.SendKeys` — because the browser's `.focus()` scrolls its target into view. If a scroll position moves around a fast click, the cause is app-side, not Biloba.
 
-**`b.SetValue` and frameworks.** `SetValue` writes through the input's native value setter, so it drives **controlled** React/Vue/Solid inputs (whose `value` is bound to state) — `onChange` fires and state updates; no need to make an input uncontrolled for Biloba's sake. For text inputs it focuses + dispatches `input`/`change` but does **not** blur — an `onBlur` commit/inline-edit-unmount handler won't fire from `SetValue`; pair with `b.Blur(sel)` when you want it (`b.SetValue("#name","New"); b.Blur("#name")`).
+**`b.SetValue` and frameworks.** `SetValue` writes through the input's native value setter, so it drives **controlled** React/Vue/Solid inputs (whose `value` is bound to state) — `onChange` fires and state updates; no need to make an input uncontrolled for Biloba's sake. For text inputs it focuses + dispatches `input`/`change` but does **not** blur — an `onBlur` commit/inline-edit-unmount handler won't fire from `SetValue`; pair with `b.Blur()` when you want it (`Eventually("#name").Should(b.SetValue("New")); Eventually("#name").Should(b.Blur())`).
 
-**`<select>` form values.** `b.SetValue(sel, v)` matches `v` against the option's underlying **`value`**, not its visible label: `b.SetValue("#model", "claude-sonnet-4-6")` (and `b.SetValue` on a native `<select>` already fires `input`+`change` with `bubbles:true`, so React `onChange` runs — no realistic mode needed). To pick by the label the user sees, wrap it: `b.SetValue("#model", b.ValueLabel("Sonnet"))`. Assert labels via `option.textContent` and the selection via the `<select>`'s `value` (`b.HaveProperty("value", id)`).
+**`<select>` form values.** `b.SetValue(v)` matches `v` against the option's underlying **`value`**, not its visible label: `Eventually("#model").Should(b.SetValue("claude-sonnet-4-6"))` (and `b.SetValue` on a native `<select>` already fires `input`+`change` with `bubbles:true`, so React `onChange` runs — no realistic mode needed). To pick by the label the user sees, wrap it: `Eventually("#model").Should(b.SetValue(b.ValueLabel("Sonnet")))`. Assert labels via `option.textContent` and the selection via the `<select>`'s `value` (`b.HaveProperty("value", id)`).
 
 ### Selecting text (highlight / annotation / editor UIs)
 
 For "highlight text → floating menu → Define"-style interactions, use the first-class selection primitives — no `Range`/`getSelection` archaeology needed. Each produces a genuine `window.getSelection()` range and dispatches a `mouseup` so selection-driven toolbars fire:
 
 ```go
-b.SelectText("#passage")                          // select all of the element's text (dual)
-Eventually("#passage").Should(b.SelectText())     // matcher form
-b.SelectRange("#passage", 4, 9)                   // select chars 4..8 across text nodes (dual)
-Eventually("#passage").Should(b.SelectRange(4, 9))
-b.ClearSelection()                                // drop the selection
+Eventually("#passage").Should(b.SelectText())     // select all of the element's text
+Eventually("#passage").Should(b.SelectRange(4, 9))// select chars 4..8 across text nodes
+b.ClearSelection()                                // drop the selection (immediate — no selector)
 ```
 
 Assert on what's selected by reading it back: `Eventually("window.getSelection().toString()").Should(b.EvaluateTo("quick"))`.
 
-**`b.SelectText` does not poll** (like every immediate form — Biloba never polls itself). Against content that appears asynchronously or nondeterministically (e.g. streamed/agent output) a bare `b.SelectText(".blocks p")` matches zero elements on the runs where it lost the race. Gate on a guaranteed-present anchor first — `Eventually(<selector>).Should(b.Exist())` — *then* select, or use the matcher form inside `Eventually`.
+**Always wrap `SelectText`/`SelectRange` in `Eventually`** (like every Biloba matcher). Against content that appears asynchronously or nondeterministically (e.g. streamed/agent output), the matcher polls until the element is present before selecting — `Eventually(".blocks p").Should(b.SelectText())` — so there's no race to lose.
 
 ## Realistic mode — for a handful of smoke tests
 
@@ -164,8 +181,8 @@ By default every interaction is a fast, atomic **simulation** (`element.click()`
 It's **opt-in** because it costs real round-trips and can reintroduce timing flake — quarantine it to a handful of smoke tests that guard the realism the fast path trades away (a drag, an overlay, a `:hover` menu). There is deliberately **no per-call decorator**; the handle is the one seam. It composes at three scopes:
 
 ```go
-b.Realistic().Click("#submit")                    // inline — the handle is cheap to make
-rb := b.Realistic(); rb.Hover(".menu"); rb.Click(".menu .item")  // per-spec
+Eventually("#submit").Should(b.Realistic().Click())                                   // inline — the handle is cheap to make
+rb := b.Realistic(); Eventually(".menu").Should(rb.Hover()); Eventually(".menu .item").Should(rb.Click())  // per-spec
 
 var _ = Describe("checkout (realistic)", Label("realistic"), func() {  // per-suite
     var rb *biloba.Biloba
@@ -231,7 +248,7 @@ Eventually(userXPath.WithText("Jane")).Should(b.HaveClass("online"))
 Tabs opened *by the page* (e.g. `target="_blank"`) are **spawned tabs** — find them with the `HaveSpawnedTab`/`AllSpawnedTabs` (or `HaveTab`/`AllTabs`) queries:
 
 ```go
-tab.Click(linkXPath)
+Eventually(linkXPath).Should(tab.Click())
 Eventually(tab).Should(tab.HaveSpawnedTab().WithURL("https://youtube.com/..."))
 yt := tab.AllSpawnedTabs().Find(tab.TabMatching().WithURL("https://youtube.com/..."))
 ```

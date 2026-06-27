@@ -23,9 +23,9 @@ Here's a quick taste of what Biloba specs look like:
 func login(tab *Biloba, user string, password string) {
 	GinkgoHelper()
 	tab.Navigate("/login")
-	Eventually(tab.ByLabel("Username")).Should(tab.SetValue(user)) // locator: a form control by its label
-	tab.SetValue(tab.ByLabel("Password"), password)
-	tab.Click(tab.ByRole("button").WithName("Log in"))            // locator: role + accessible name
+	Eventually(tab.ByLabel("Username")).Should(tab.SetValue(user))          // locator: a form control by its label
+	Eventually(tab.ByLabel("Password")).Should(tab.SetValue(password))
+	Eventually(tab.ByRole("button").WithName("Log in")).Should(tab.Click()) // locator: role + accessible name
 	Eventually(".chat-page").Should(tab.Exist())
 }
 
@@ -50,13 +50,13 @@ Describe("a simple chat app", func() {
 
 	It("shows Jane that Sally is typing", func() {
 		lastEntry := b.ByRole("listitem").Within("#conversation").Last()
-		tabSally.SetValue("#input", "Hey Jane, how are you?")
+		Eventually("#input").Should(tabSally.SetValue("Hey Jane, how are you?"))
 		Eventually(lastEntry).Should(SatisfyAll(
 			tabJane.HaveText("Sally is typing..."),
 			tabJane.HaveClass("typing"),
 		))
 
-		tabSally.SetValue("#input", "")
+		Eventually("#input").Should(tabSally.SetValue(""))
 		Eventually(lastEntry).ShouldNot(SatisfyAny(
 			tabJane.HaveText("Sally is typing..."),
 			tabJane.HaveClass("typing"),
@@ -65,39 +65,39 @@ Describe("a simple chat app", func() {
 
 	It("delivers messages between Sally and Jane", func() {
 		lastEntry := b.ByRole("listitem").Within("#conversation").Last()
-		tabSally.Type("#input", "Hey Jane, how are you?") // real keystrokes...
-		tabSally.SendKeys("#input", biloba.Keys.Enter)    // ...sent by pressing Enter
+		Eventually("#input").Should(tabSally.Type("Hey Jane, how are you?")) // real keystrokes...
+		tabSally.SendKeys("#input", biloba.Keys.Enter)                       // ...sent by pressing Enter
 		Eventually(lastEntry).Should(tabJane.HaveText("Hey Jane, how are you?"))
 
-		tabJane.Type("#input", "I'm splendid, Sally!")
-		tabJane.Click(b.ByRole("button").WithName("Send"))
+		Eventually("#input").Should(tabJane.Type("I'm splendid, Sally!"))
+		Eventually(b.ByRole("button").WithName("Send")).Should(tabJane.Click())
 		Eventually(lastEntry).Should(tabSally.HaveText("I'm splendid, Sally!"))
 	})
 
 	It("lets Sally share a document that Jane can download", func() {
-		tabSally.SetUpload(b.ByLabel("Attach a file"), "./fixtures/report.pdf")
-		tabSally.Click(b.ByRole("button").WithName("Send"))
+		Eventually(b.ByLabel("Attach a file")).Should(tabSally.SetUpload("./fixtures/report.pdf"))
+		Eventually(b.ByRole("button").WithName("Send")).Should(tabSally.Click())
 
 		doc := b.ByRole("link").WithName("report.pdf")
 		Eventually(doc).Should(tabJane.BeVisible()) // Jane sees the shared document...
-		tabJane.Click(doc)                          // ...and downloads it
+		Eventually(doc).Should(tabJane.Click())     // ...and downloads it
 		Eventually(tabJane).Should(tabJane.HaveDownloaded("report.pdf"))
 	})
 
 	It("reveals message actions on hover", func() {
 		rb := tabSally.Realistic() // a view of the same tab, driven by real Chrome input
-		tabSally.SetValue("#input", "Hey Jane")
-		tabSally.Click(b.ByRole("button").WithName("Send"))
+		Eventually("#input").Should(tabSally.SetValue("Hey Jane"))
+		Eventually(b.ByRole("button").WithName("Send")).Should(tabSally.Click())
 
 		last := b.ByRole("listitem").Within("#conversation").Last()
-		rb.Hover(last) // genuine CSS :hover — one of the few things the fast track can't do
+		Eventually(last).Should(rb.Hover()) // genuine CSS :hover — one of the few things the fast track can't do
 		Eventually(b.ByRole("button").WithName("React").Within(last)).Should(tabSally.BeVisible())
 	})
 
 	It("shows an error when a message fails to send", func() {
 		tabSally.AbortRequest(ContainSubstring("/messages")) // make the send fail, hermetically
-		tabSally.SetValue("#input", "Hey Jane")
-		tabSally.Click(b.ByRole("button").WithName("Send"))
+		Eventually("#input").Should(tabSally.SetValue("Hey Jane"))
+		Eventually(b.ByRole("button").WithName("Send")).Should(tabSally.Click())
 		Eventually(b.ByRole("alert")).Should(tabSally.HaveText("Message failed to send"))
 	})
 

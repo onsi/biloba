@@ -74,7 +74,7 @@ var _ = Describe("Prepare resets per-spec state so it does not leak between spec
 	It("clears tracked downloads", func() {
 		b.Navigate(fixtureServer + "/downloads.html")
 		Eventually("#download").Should(b.Exist())
-		b.Click("#download")
+		Eventually("#download").Should(b.Click())
 		Eventually(b.AllCompleteDownloads).Should(HaveLen(1))
 
 		b.Prepare()
@@ -84,7 +84,7 @@ var _ = Describe("Prepare resets per-spec state so it does not leak between spec
 	It("clears observed network requests", func() {
 		b.Navigate(fixtureServer + "/network.html")
 		Eventually("#hello").Should(b.Exist())
-		b.Click("#fetch-users")
+		Eventually("#fetch-users").Should(b.Click())
 		Eventually(b).Should(b.HaveMadeRequest(ContainSubstring("/api/users")))
 
 		b.Prepare()
@@ -95,7 +95,7 @@ var _ = Describe("Prepare resets per-spec state so it does not leak between spec
 		b.Navigate(fixtureServer + "/network.html")
 		Eventually("#hello").Should(b.Exist())
 		b.StubRequest(ContainSubstring("/api/users"), biloba.StubResponse{Body: `{"stubbed": true}`})
-		b.Click("#fetch-users")
+		Eventually("#fetch-users").Should(b.Click())
 		Eventually("#result").Should(b.HaveInnerText(ContainSubstring("stubbed")))
 
 		b.Prepare()
@@ -103,7 +103,7 @@ var _ = Describe("Prepare resets per-spec state so it does not leak between spec
 		Eventually("#hello").Should(b.Exist())
 
 		// with the stub cleared, the request now reaches the real echoing backend
-		b.Click("#fetch-users")
+		Eventually("#fetch-users").Should(b.Click())
 		Eventually("#result").Should(b.HaveInnerText(ContainSubstring("/api/users")))
 		Expect("#result").NotTo(b.HaveInnerText(ContainSubstring("stubbed")))
 	})
