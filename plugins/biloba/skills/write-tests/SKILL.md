@@ -142,19 +142,21 @@ Eventually(sel).Should(b.Click(b.Shift(), b.Meta()))       // modifiers held; co
 Eventually(src).Should(b.DragTo(targetSel))                 // pointer-based drag (target selector is the matcher arg)
 Eventually(sel).Should(b.ScrollWheel(deltaX, deltaY))       // wheel/scroll, +Y down +X right
 Eventually(sel).Should(b.Tap())                             // touch tap; takes b.At(...), ignores modifiers
-Eventually(sel).Should(b.Type("abc"))                       // real keystrokes (SetValue does NOT type)
-b.SendKeys("textarea", biloba.Keys.Enter, b.Shift())       // SendKeys is immediate — Shift-Enter; modifiers work on the keyboard too
+Eventually(sel).Should(b.Type("abc"))                          // real keystrokes (SetValue does NOT type)
+Eventually(sel).Should(b.Type("x", biloba.Keys.Enter, b.Shift())) // text + named keys + modifiers — all in Type
+b.SendKeys(biloba.Keys.Escape)                                // SendKeys is immediate — sends to the FOCUSED element
 ```
 
-**`b.SendKeys` and `b.ClearSelection` are the lone immediate exceptions — gate them by hand.** Neither takes a selector (`SendKeys` targets the focused element — its keys-only form is reserved for whatever currently has focus — and `ClearSelection` acts on the whole document), so there is nothing to fold readiness into. When the element a `SendKeys` depends on appears asynchronously, put an explicit gate on the line above — `Eventually(sel).Should(b.BeEnabled() /* or b.Exist()/b.BeVisible()/b.Focus() */)` then send:
+**`b.SendKeys` and `b.ClearSelection` are the lone immediate exceptions — but neither takes a selector, so there's no element-readiness race to gate.** `SendKeys` sends to whatever currently has **focus**; `ClearSelection` acts on the whole document. To send keys *to a specific element*, prefer the `b.Type` matcher (it polls, focuses, then sends — in one step). If you really want `SendKeys`, focus the element first with a matcher, then send:
 
 ```go
-Eventually("input.search").Should(b.BeEnabled());          b.SendKeys("input.search", biloba.Keys.Enter)
+Eventually("#editor").Should(b.Focus());  b.SendKeys(biloba.Keys.Escape)  // focus a target, then send to it
+Eventually("input.search").Should(b.Type(biloba.Keys.Enter))              // …or just use Type in one polled step
 ```
 
 `b.At(x,y)` / `b.Shift()` / `b.Ctrl()` / `b.Alt()` / `b.Meta()` (⌘/Win) are **pointer options** accepted by `Click`/`DblClick`/`RightClick`/`MiddleClick`/`Tap` — pass them to the matcher: `Eventually(sel).Should(b.Click(b.At(x,y), b.Shift()))`. In fast mode any option switches a click off native `el.click()` to a synthetic event carrying the coords/flags. The **modifiers double as keyboard modifiers**: pass `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` to `b.Type`/`b.SendKeys` (in any position) for Shift-Enter, ⌘-A, etc.
 
-**Fast interactions act in place — no scroll, no focus move.** A fast `b.Click`/`b.Tap` is `element.click()` after a visibility check; it does **not** `scrollIntoView` and does **not** move focus, so it never shifts the page out from under a scroll/layout assertion. Scroll-into-view comes only from `b.Realistic()` (deliberately) and from **focus-bearing ops** — `b.Focus`/`b.SetValue`/`b.Type`/`b.SendKeys` — because the browser's `.focus()` scrolls its target into view. If a scroll position moves around a fast click, the cause is app-side, not Biloba.
+**Fast interactions act in place — no scroll, no focus move.** A fast `b.Click`/`b.Tap` is `element.click()` after a visibility check; it does **not** `scrollIntoView` and does **not** move focus, so it never shifts the page out from under a scroll/layout assertion. Scroll-into-view comes only from `b.Realistic()` (deliberately) and from **focus-bearing ops** — `b.Focus`/`b.SetValue`/`b.Type` — because the browser's `.focus()` scrolls its target into view (`b.SendKeys` does not focus — it targets the already-focused element). If a scroll position moves around a fast click, the cause is app-side, not Biloba.
 
 **`b.SetValue` and frameworks.** `SetValue` writes through the input's native value setter, so it drives **controlled** React/Vue/Solid inputs (whose `value` is bound to state) — `onChange` fires and state updates; no need to make an input uncontrolled for Biloba's sake. For text inputs it focuses + dispatches `input`/`change` but does **not** blur — an `onBlur` commit/inline-edit-unmount handler won't fire from `SetValue`; pair with `b.Blur()` when you want it (`Eventually("#name").Should(b.SetValue("New")); Eventually("#name").Should(b.Blur())`).
 

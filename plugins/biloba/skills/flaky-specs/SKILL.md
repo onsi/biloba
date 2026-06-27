@@ -82,11 +82,12 @@ Don't "simplify" this to a bare `Eventually("#qty").Should(b.SetValue(3))` — t
 
 **The action matcher does not check occlusion — keep an explicit `BeClickable` gate when an overlay may cover the target.** `Eventually(sel).Should(b.Click())` gates on visible + enabled, but a fast click is `element.click()`; it does **not** verify the element is the topmost thing at its center, so it will happily "click" through a modal/overlay sitting on top. When occlusion is possible, gate with `Eventually(sel).Should(b.BeClickable())` (which adds the topmost-at-center check) before acting, or use `b.Realistic()` (which refuses to click through an overlay). The matcher form alone won't catch it.
 
-**`SendKeys` is the one interaction with no matcher form — gate it by hand.** Its keys-only shape is reserved for the focused element, so it acts immediately with no matcher to fold readiness into, and carries the same race the old immediate forms did. Put an explicit readiness gate on the line above:
+**`SendKeys` has no matcher form — but it targets the *focused* element, so there's no selector to race.** It acts immediately, sending to whatever currently has focus. To send keys to a *specific* element, prefer the `b.Type` matcher (it polls, focuses, then sends). If you do use `SendKeys`, make sure the right element is focused first — via a matcher — so the focus step is the thing that polls:
 
 ```go
-Eventually("input.search").Should(b.BeEnabled())   // gate…
-b.SendKeys("input.search", biloba.Keys.Enter)      // …then send once
+Eventually("input.search").Should(b.Type(biloba.Keys.Enter))   // one polled step — preferred
+// or, when you specifically want SendKeys:
+Eventually("#editor").Should(b.Focus());  b.SendKeys(biloba.Keys.Escape)
 ```
 
 ## Smell 2b — a passing assert is not a promise the node survives (remounts)
@@ -126,7 +127,7 @@ Eventually(b.Run).WithArguments(`document.querySelector("#card").offsetHeight`).
 
 ## Fast interactions act in place — they don't scroll or move focus
 
-A useful non-flake fact, since the opposite is easy to assume: **fast-track `b.Click()`/`b.Tap()` do *not* `scrollIntoView` and do *not* move focus** — a plain fast click is `element.click()` after a visibility check, nothing more. So a fast click never moves the page out from under a scroll/layout assertion; if a scroll position changes around a click, the cause is app-side (a click handler) — don't blame Biloba. Scroll-into-view comes only from **`b.Realistic()`** (which scrolls deliberately) and from **focus-bearing ops** — `b.Focus`, `b.SetValue`, `b.Type`, `b.SendKeys` — because the browser's `.focus()` scrolls its target into view by default. If a spec asserts on scroll position, keep focus-bearing ops away from the element under test (or read scroll + act in one atomic `b.Run`).
+A useful non-flake fact, since the opposite is easy to assume: **fast-track `b.Click()`/`b.Tap()` do *not* `scrollIntoView` and do *not* move focus** — a plain fast click is `element.click()` after a visibility check, nothing more. So a fast click never moves the page out from under a scroll/layout assertion; if a scroll position changes around a click, the cause is app-side (a click handler) — don't blame Biloba. Scroll-into-view comes only from **`b.Realistic()`** (which scrolls deliberately) and from **focus-bearing ops** — `b.Focus`, `b.SetValue`, `b.Type` — because the browser's `.focus()` scrolls its target into view by default (`b.SendKeys` does not focus — it sends to the already-focused element). If a spec asserts on scroll position, keep focus-bearing ops away from the element under test (or read scroll + act in one atomic `b.Run`).
 
 ## The throughline, restated
 

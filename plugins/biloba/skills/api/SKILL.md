@@ -101,10 +101,10 @@ Three pathways, all flow through every method/matcher. **CSS is the default** (t
 - Compose inline (`b.Realistic().Click(sel)`), per-spec (`rb := b.Realistic()`), or per-suite (`Label("realistic")` + `BeforeEach{ rb = b.Realistic() }`, then `ginkgo --label-filter='realistic'`/`'!realistic'`). Fast-vs-realistic capability matrix: <https://onsi.github.io/biloba/#realistic-interactions>.
 
 ## Keyboard  (real key events, via chromedp)
-- `b.Type(text, opts...)` (matcher) — focus, then genuine keystrokes; **appends**. Focusing scrolls the element into view: `Eventually(sel).Should(b.Type("hello"))`.
-- `b.SendKeys([selector,] ...parts)` — IMMEDIATE (kept; focused-element, not an element-action footgun): send text + named keys; selector optional (else focused element). No matcher form; gate on readiness first (`Eventually(sel).Should(b.BeEnabled())`) when the target appears asynchronously.
+- `b.Type(parts..., opts...)` (matcher) — focus the selected element, then send genuine keystrokes; **appends**. `parts` are text strings and/or named `biloba.Keys` (mixable). Focusing scrolls the element into view: `Eventually(sel).Should(b.Type("hello"))`, `Eventually(sel).Should(b.Type("gophers", biloba.Keys.Enter))`.
+- `b.SendKeys(...parts)` — IMMEDIATE (kept; targets the **focused** element — not an element-action footgun, there is no selector): send text + named keys to whatever has focus. No matcher form. To send keys to a *selected* element, use the `b.Type` matcher instead (it polls, focuses, then sends).
 - `biloba.Keys.{Enter,Tab,Escape,Backspace,Delete,Arrow{Up,Down,Left,Right},Home,End,PageUp,PageDown}`.
-- **Modifiers** `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` work here too (same values as the pointer modifiers): pass them to `Type` (as `opts`) or `SendKeys` for Shift-Enter, ⌘-A, etc. — `b.SendKeys("textarea", biloba.Keys.Enter, b.Shift())`.
+- **Modifiers** `b.Shift()`/`b.Ctrl()`/`b.Alt()`/`b.Meta()` work here too (same values as the pointer modifiers): pass them to `Type` or `SendKeys` for Shift-Enter, ⌘-A, etc. — `Eventually(sel).Should(b.Type(biloba.Keys.Enter, b.Shift()))`.
 
 ## Uploads
 - `b.SetUpload(path)` or `b.SetUpload([]string{...})` (matcher) — set `<input type=file>` files via CDP (paths must exist on Chrome's machine); fires `change`: `Eventually(sel).Should(b.SetUpload("/abs/path"))`. Multiple files must be a single `[]string`.

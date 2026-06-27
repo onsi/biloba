@@ -1,6 +1,8 @@
 package biloba
 
 import (
+	"fmt"
+
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 	"github.com/onsi/gomega/gcustom"
@@ -8,20 +10,21 @@ import (
 )
 
 /*
-Key represents a single named key (e.g. Enter, Tab, Escape) that can be sent to the browser via [Biloba.SendKeys].  Use the [Keys] namespace to access the available keys:
+Key represents a single named key (e.g. Enter, Tab, Escape).  Use the [Keys] namespace to access the available keys, and pass them to [Biloba.Type] (to send to a selected element) or [Biloba.SendKeys] (to send to whatever currently has focus):
 
-	b.SendKeys("input", biloba.Keys.Enter)
+	Eventually("input").Should(b.Type(biloba.Keys.Enter))
+	b.SendKeys(biloba.Keys.Escape) // to the focused element
 
-A Key is distinct from a selector so [Biloba.SendKeys] can tell whether its first argument targets an element or is itself a key to send to the focused element.
+A Key is a distinct type so the keyboard methods can tell a named key apart from literal text in the same call.
 
 Read https://onsi.github.io/biloba/#keyboard-input to learn more about keyboard input
 */
 type Key string
 
 /*
-Keys is a namespace of the named keys you can send with [Biloba.SendKeys].  The values mirror chromedp's keyboard runes (the [github.com/chromedp/chromedp/kb] package):
+Keys is a namespace of the named keys you can send with [Biloba.Type] and [Biloba.SendKeys].  The values mirror chromedp's keyboard runes (the [github.com/chromedp/chromedp/kb] package):
 
-	b.SendKeys("input.search", biloba.Keys.Enter)
+	Eventually("input.search").Should(b.Type(biloba.Keys.Enter))
 	b.SendKeys(biloba.Keys.Escape) // sent to the currently focused element
 
 It covers the editing, navigation, lock, and function keys you reach for in a browser test.  For an
@@ -155,6 +158,24 @@ func splitModifiers(args []any) (rest []any, mods []clickModifier) {
 	return rest, mods
 }
 
+// joinKeys concatenates the text/named-key parts of a keyboard call into a single string for
+// chromedp.KeyEvent.  Each part must be a string (literal text) or a biloba.Key (a named key);
+// mixing the two in one call is allowed (e.g. "x", Keys.Backspace, "y").
+func joinKeys(parts []any) (string, error) {
+	keys := ""
+	for _, p := range parts {
+		switch v := p.(type) {
+		case Key:
+			keys += string(v)
+		case string:
+			keys += v
+		default:
+			return "", fmt.Errorf("keys must be strings or biloba.Keys, got %T", v)
+		}
+	}
+	return keys, nil
+}
+
 // dispatchKeys sends keys as real keyboard events via chromedp, holding any modifiers down for each
 // key (so an app reading e.shiftKey/e.metaKey in a keydown handler sees them).  An empty key string
 // is a no-op (callers use it to mean "focus only").
@@ -194,55 +215,55 @@ func (b *Biloba) focusAndSendKeys(selector any, keys string, mods []clickModifie
 }
 
 /*
-Type(text, mods...) returns a Gomega matcher that sends text to the first element matching the matcher's actual selector as real keyboard input.  Unlike [Biloba.SetValue] (which sets the value directly and dispatches input/change events) Type focuses the element and dispatches genuine keydown/keypress/keyup events for each character - exercising apps that are wired to real key events (search-as-you-type, editors, hotkeys).
+Type(parts..., mods...) returns a Gomega matcher that sends keyboard input to the first element matching the matcher's actual selector as real keyboard events.  Unlike [Biloba.SetValue] (which sets the value directly and dispatches input/change events) Type focuses the element and dispatches genuine keydown/keypress/keyup events - exercising apps that are wired to real key events (search-as-you-type, editors, hotkeys).
 
-The selector is supplied by Eventually/Expect, so the matcher polls until an element is found, focusable, and the text has been typed:
+The selector is supplied by Eventually/Expect, so the matcher polls until an element is found, focusable, and the input has been sent:
 
 	Eventually("input.search").Should(b.Type("hello"))
 
-You can hold keyboard modifiers ([Biloba.Shift], [Biloba.Ctrl], [Biloba.Alt], [Biloba.Meta]) down while typing - handy for hotkeys like Cmd-A (select all):
+The parts can be literal text strings, named keys from the [Keys] namespace, or a mix of the two (sent in order):
+
+	Eventually("input.search").Should(b.Type("gophers", biloba.Keys.Enter)) // type then submit
+	Eventually("#field").Should(b.Type("x", biloba.Keys.Backspace, "y"))     // mix text and named keys
+
+You can hold keyboard modifiers ([Biloba.Shift], [Biloba.Ctrl], [Biloba.Alt], [Biloba.Meta]) down while typing (in any position) - handy for hotkeys like Cmd-A (select all):
 
 	Eventually("input.search").Should(b.Type("a", b.Meta()))
+
+To send keys to whatever element currently has focus (rather than selecting one), use [Biloba.SendKeys].
 
 Read https://onsi.github.io/biloba/#keyboard-input to learn more about keyboard input
 */
 func (b *Biloba) Type(args ...any) types.GomegaMatcher {
 	rest, mods := splitModifiers(args)
-	if len(rest) != 1 {
-		return failingMatcher("Type requires exactly the text to type (optionally with modifiers like b.Shift())")
+	if len(rest) == 0 {
+		return failingMatcher("Type requires text or named keys to send (optionally with modifiers like b.Shift())")
 	}
-	text := toString(rest[0])
+	keys, err := joinKeys(rest)
+	if err != nil {
+		return failingMatcher("Type received an invalid argument: %s", err.Error())
+	}
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
-		return b.focusAndSendKeys(selector, text, mods)
+		return b.focusAndSendKeys(selector, keys, mods)
 	}).WithMessage("be typable")
 }
 
 /*
-SendKeys() sends one or more named keys (such as Enter, Tab, or Escape) as real keyboard events.  Use the [Keys] namespace for the available keys.
+SendKeys() sends text and/or named keys (such as Enter, Tab, or Escape) as real keyboard events to whichever element currently has focus.  Use the [Keys] namespace for the named keys.
 
-SendKeys() has two modes of operation:
+SendKeys does not select an element - it targets the focused element, so focus something first (via [Biloba.Click], [Biloba.Focus], or [Biloba.Type]):
 
-When the first argument is a selector it focuses that element and then sends the remaining keys to it:
-
-	b.SendKeys("input.search", biloba.Keys.Enter)        // type Enter into the search box (e.g. to submit a form)
-	b.SendKeys("textarea", "x", biloba.Keys.Backspace)   // mix text and named keys
-
-When called with only keys (no selector) the keys are sent to whichever element currently has focus:
-
-	b.Click("#editor")
-	b.SendKeys(biloba.Keys.Escape) // send Escape to the focused element
+	Eventually("#editor").Should(b.Focus())
+	b.SendKeys(biloba.Keys.Escape)             // send Escape to the focused editor
+	b.SendKeys("x", biloba.Keys.Backspace)     // mix text and named keys
 
 Hold keyboard modifiers ([Biloba.Shift], [Biloba.Ctrl], [Biloba.Alt], [Biloba.Meta]) down by passing them alongside the keys (in any position) - so an app reading e.shiftKey/e.metaKey in a keydown handler sees them:
 
-	b.SendKeys("textarea", biloba.Keys.Enter, b.Shift()) // Shift-Enter
-	b.SendKeys(biloba.Keys.Enter, b.Meta())              // Cmd-Enter to the focused element
+	b.SendKeys(biloba.Keys.Enter, b.Meta())    // Cmd-Enter to the focused element
 
-SendKeys fails the spec if a selector is provided but no matching element is found, or if the element is hidden or disabled.
+SendKeys is one of the few methods that acts immediately rather than returning a matcher - because it targets the focused element there is no selector to poll on.  To send keys to a *selected* element, use the [Biloba.Type] matcher instead (which polls until the element is ready, focuses it, then sends the keys):
 
-SendKeys has no matcher form (the keys-only form is reserved for sending to the focused element, so there is no free shape for it to return a matcher).  Because it acts immediately and never polls, gate it on a readiness anchor when the target appears asynchronously:
-
-	Eventually("input.search").Should(b.BeEnabled())   // wait until it's really there & actionable
-	b.SendKeys("input.search", biloba.Keys.Enter)      // then send once
+	Eventually("input.search").Should(b.Type(biloba.Keys.Enter))
 
 Read https://onsi.github.io/biloba/#keyboard-input to learn more about keyboard input
 */
@@ -253,46 +274,11 @@ func (b *Biloba) SendKeys(args ...any) {
 		b.gt.Fatalf("SendKeys requires at least one key to send")
 		return
 	}
-
-	var selector any
-	keyArgs := rest
-	switch rest[0].(type) {
-	case Key:
-		// no selector - send to the focused element
-	case XPath:
-		selector = rest[0]
-		keyArgs = rest[1:]
-	case string:
-		selector = rest[0]
-		keyArgs = rest[1:]
-	default:
-		b.gt.Fatalf("SendKeys received an invalid first argument of type %T - it must be a selector or a biloba.Key", rest[0])
+	keys, err := joinKeys(rest)
+	if err != nil {
+		b.gt.Fatalf("SendKeys received an invalid key: %s", err.Error())
 		return
 	}
-
-	keys := ""
-	for _, k := range keyArgs {
-		switch v := k.(type) {
-		case Key:
-			keys += string(v)
-		case string:
-			keys += v
-		default:
-			b.gt.Fatalf("SendKeys received an invalid key of type %T - keys must be strings or biloba.Keys", k)
-			return
-		}
-	}
-
-	if selector != nil {
-		success, err := b.focusAndSendKeys(selector, keys, mods)
-		if err != nil {
-			b.gt.Fatalf("Failed to send keys:\n%s", err.Error())
-		} else if !success {
-			b.gt.Fatalf("Failed to send keys: element is not visible or enabled")
-		}
-		return
-	}
-
 	if err := b.dispatchKeys(keys, mods); err != nil {
 		b.gt.Fatalf("Failed to send keys:\n%s", err.Error())
 	}

@@ -65,8 +65,7 @@ Describe("a simple chat app", func() {
 
 	It("delivers messages between Sally and Jane", func() {
 		lastEntry := b.ByRole("listitem").Within("#conversation").Last()
-		Eventually("#input").Should(tabSally.Type("Hey Jane, how are you?")) // real keystrokes...
-		tabSally.SendKeys("#input", biloba.Keys.Enter)                       // ...sent by pressing Enter
+		Eventually("#input").Should(tabSally.Type("Hey Jane, how are you?", biloba.Keys.Enter)) // real keystrokes, submitted with Enter
 		Eventually(lastEntry).Should(tabJane.HaveText("Hey Jane, how are you?"))
 
 		Eventually("#input").Should(tabJane.Type("I'm splendid, Sally!"))

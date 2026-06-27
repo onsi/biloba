@@ -82,7 +82,7 @@ func (b *Biloba) TabMatching() *TabQuery {
 /*
 HaveSpawnedTab() returns a [TabQuery] whose matcher searches the tabs spawned by this tab (tabs the browser opened in response to user/JavaScript interaction).  Refine it and poll to wait for a tab to open:
 
-	b.Click("a[target='_blank']")
+	Eventually("a[target='_blank']").Should(b.Click())
 	Eventually(b).Should(b.HaveSpawnedTab().WithTitle("hello there"))
 
 Read https://onsi.github.io/biloba/#managing-tabs to learn more about managing tabs

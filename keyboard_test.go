@@ -56,28 +56,34 @@ var _ = Describe("Keyboard input", func() {
 		})
 	})
 
-	Describe("SendKeys", func() {
-		It("sends named keys to a selected element", func() {
-			b.SendKeys("#typewriter", "x", biloba.Keys.Backspace, "y")
+	Describe("Type with named keys and mixed input", func() {
+		It("sends named keys (mixed with text) to a selected element", func() {
+			Eventually("#typewriter").Should(b.Type("x", biloba.Keys.Backspace, "y"))
 			Ω("#typewriter").Should(b.HaveValue("y"))
 		})
 
-		It("submits a form when Enter is sent into an input", func() {
-			Eventually("#search-input").Should(b.Type("gophers"))
-			b.SendKeys("#search-input", biloba.Keys.Enter)
+		It("submits a form when text + Enter is typed into an input", func() {
+			Eventually("#search-input").Should(b.Type("gophers", biloba.Keys.Enter))
 			Eventually("#submitted").Should(b.HaveInnerText("submitted: gophers"))
 		})
 
-		It("sends keys to the currently focused element when no selector is provided", func() {
+		It("supports the expanded set of named keys", func() {
+			Eventually("#editor").Should(b.Type(biloba.Keys.F2))
+			Ω("#last-combo").Should(b.HaveInnerText("F2"))
+			Eventually("#editor").Should(b.Type(biloba.Keys.Insert))
+			Ω("#last-combo").Should(b.HaveInnerText("Insert"))
+			// Space is printable, so assert it types into the textarea (innerText collapses whitespace)
+			Eventually("#editor").Should(b.Type(biloba.Keys.Space))
+			Ω("#editor").Should(b.HaveValue(" "))
+		})
+	})
+
+	Describe("SendKeys (to the focused element)", func() {
+		It("sends keys to whichever element currently has focus", func() {
 			// Type focuses #typewriter; the subsequent selector-less SendKeys must land there too
 			Eventually("#typewriter").Should(b.Type("hi"))
 			b.SendKeys(biloba.Keys.Backspace)
 			Ω("#typewriter").Should(b.HaveValue("h"))
-		})
-
-		It("fails the spec when the selected element does not exist", func() {
-			b.SendKeys("#non-existing", biloba.Keys.Enter)
-			ExpectFailures(ContainSubstring("Failed to send keys"))
 		})
 
 		It("fails the spec when no keys are provided", func() {
@@ -89,47 +95,32 @@ var _ = Describe("Keyboard input", func() {
 			b.SendKeys(b.Shift())
 			ExpectFailures(ContainSubstring("SendKeys requires at least one key"))
 		})
-
-		It("supports the expanded set of named keys", func() {
-			b.SendKeys("#editor", biloba.Keys.F2)
-			Ω("#last-combo").Should(b.HaveInnerText("F2"))
-			b.SendKeys("#editor", biloba.Keys.Insert)
-			Ω("#last-combo").Should(b.HaveInnerText("Insert"))
-			// Space is printable, so assert it types into the textarea (innerText collapses whitespace)
-			b.SendKeys("#editor", biloba.Keys.Space)
-			Ω("#editor").Should(b.HaveValue(" "))
-		})
 	})
 
 	Describe("Modifiers", func() {
-		It("holds a single modifier down while sending a key", func() {
-			b.SendKeys("#editor", biloba.Keys.Enter, b.Shift())
+		It("holds a single modifier down while typing a key", func() {
+			Eventually("#editor").Should(b.Type(biloba.Keys.Enter, b.Shift()))
 			Ω("#last-combo").Should(b.HaveInnerText("Shift+Enter"))
 		})
 
 		It("holds multiple modifiers down at once", func() {
-			b.SendKeys("#editor", biloba.Keys.Enter, b.Meta(), b.Shift())
+			Eventually("#editor").Should(b.Type(biloba.Keys.Enter, b.Meta(), b.Shift()))
 			// the fixture renders flags in Shift,Ctrl,Alt,Meta order regardless of how they're passed
 			Ω("#last-combo").Should(b.HaveInnerText("Shift+Meta+Enter"))
 		})
 
 		It("accepts a modifier in any position", func() {
-			b.SendKeys("#editor", b.Ctrl(), biloba.Keys.Enter)
+			Eventually("#editor").Should(b.Type(b.Ctrl(), biloba.Keys.Enter))
 			Ω("#last-combo").Should(b.HaveInnerText("Ctrl+Enter"))
 		})
 
-		It("holds modifiers down for the focused element when no selector is given", func() {
+		It("holds modifiers down for the focused element via SendKeys", func() {
 			Eventually("#editor").Should(b.Type("x")) // focuses the editor
 			b.SendKeys(biloba.Keys.Enter, b.Meta())
 			Ω("#last-combo").Should(b.HaveInnerText("Meta+Enter"))
 		})
 
 		It("holds modifiers down while Typing (e.g. select-all)", func() {
-			Eventually("#editor").Should(b.Type("a", b.Meta()))
-			Ω("#last-combo").Should(b.HaveInnerText("Meta+a"))
-		})
-
-		It("works through the Type matcher form", func() {
 			Eventually("#editor").Should(b.Type("a", b.Meta()))
 			Ω("#last-combo").Should(b.HaveInnerText("Meta+a"))
 		})

@@ -44,7 +44,8 @@ Selection is track-agnostic (`b.ByRole`/`ByText`/`ByLabel`, CSS, `>>>`, XPath wo
 | `DblClick`/`RightClick`/`MiddleClick` | synthetic events (`dblclick`/`contextmenu`/`auxclick`) | scroll + stability + occlusion + real button input (native context menu fires) |
 | `Hover` | JS pointer/mouse events; **no** CSS `:hover` | moves the **real pointer** → CSS `:hover` activates |
 | `SetValue` | sets value, fires `input`/`change` (no typing) | text inputs: real click → clear → real keystrokes → blur; checkboxes: real click. Native pickers (radio/`<select>`/multi) fall back to fast JS |
-| `Type`/`SendKeys` | real CDP key events already | additionally scrolls into view first |
+| `Type` | real CDP key events already; focuses the selected element | additionally scrolls into view first |
+| `SendKeys` | real CDP key events to the focused element | same (no selector, nothing to scroll) |
 | pointer options `b.At(x,y)`/`b.Shift()`… | any option switches a click off native `el.click()` to a synthetic event carrying coords+modifier flags | real CDP input honoring the offset (translated, bounds-checked) + modifier bitmask |
 | `DragTo` | `pointerdown`/`move`/`up` events | real CDP mouse drag (scrolls + checks both ends) |
 | `ScrollWheel` | synthetic `wheel` + manual ancestor scroll | real CDP wheel — genuine trusted input, scrolls the page |
@@ -52,7 +53,7 @@ Selection is track-agnostic (`b.ByRole`/`ByText`/`ByLabel`, CSS, `>>>`, XPath wo
 
 The whole vocabulary (`DblClick`, `RightClick`, `MiddleClick`, pointer options `b.At`/`b.Shift`/`b.Ctrl`/`b.Alt`/`b.Meta`, `DragTo`, `ScrollWheel`, `Tap`, `Type`/`SendKeys`) is in `biloba:write-tests` and `biloba:api`.
 
-**Scroll-into-view lives only on this track** (plus the focus-bearing `SetValue`/`Type`/`SendKeys`, whose `.focus()` scrolls). A *fast* `Click`/`Tap` never moves the page — so if a scroll/layout spec needs the viewport held still, stay on the fast track; and if a scroll position shifts around a fast click, the cause is app-side, not Biloba (a real diagnosis trap — see `biloba:flaky-specs`).
+**Scroll-into-view lives only on this track** (plus the focus-bearing `SetValue`/`Type`, whose `.focus()` scrolls; `SendKeys` targets the already-focused element and does not scroll). A *fast* `Click`/`Tap` never moves the page — so if a scroll/layout spec needs the viewport held still, stay on the fast track; and if a scroll position shifts around a fast click, the cause is app-side, not Biloba (a real diagnosis trap — see `biloba:flaky-specs`).
 
 ## The three composition patterns
 

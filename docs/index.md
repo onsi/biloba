@@ -1601,7 +1601,7 @@ In realistic mode:
 - **`Tap`** applies the same scroll/stability/occlusion machinery as `Click`, then dispatches a real CDP touch (`touchStart`/`touchEnd`) at the element's center (or `b.At` offset) - genuine trusted touch input (unlike the synthetic fast `Tap`, which dispatches touch/pointer events plus a `click`).
 - **`Hover`** scrolls into view and moves the real mouse to the element's center, which - unlike the synthetic `Hover` - activates genuine CSS `:hover` (e.g. a menu that only appears via a `:hover` rule).
 - **`SetValue`** drives form controls with real input: a text input is focused with a real click, cleared, and typed with real key events (then blurred to fire `change`); a checkbox is toggled with a real click (and left alone if it's already in the desired state).  Native pickers - radio groups, `<select>`, and multi-selects - fall back to the fast JS path, because they can't be driven by a real pointer (Playwright's `selectOption` sets them programmatically too).
-- **`Type`** / **`SendKeys`** already use real CDP key events; in realistic mode they additionally scroll the element into view before typing.
+- **`Type`** focuses the selected element and sends real CDP key events on both tracks; realistic mode additionally scrolls it into view first. **`SendKeys`** sends to the already-focused element (no selector, nothing to scroll).
 
 All are matchers, just like their fast-track counterparts (`Eventually("#go").Should(rb.Click())`).  For anything else you can still [drop down to chromedp](#chromedp-breaking-the-fourth-wall) via `b.Context`.
 
@@ -1643,7 +1643,8 @@ Biloba's interactions run on two tracks: the fast default (`b`) is an atomic Jav
 | `Tap` | synthetic touch + pointer events + `click` | real CDP touch (`touchStart`/`touchEnd`) |
 | `Hover` | synthetic pointer/mouse events - **does not** trigger CSS `:hover` | real pointer move - activates genuine CSS `:hover` |
 | `SetValue` | sets `value`/`checked` + fires `input`/`change` | text: real click-focus + typed keys + blur; checkbox: real click; radio/`<select>`: JS (native pickers can't be driven by a real pointer) |
-| `Type` / `SendKeys` | real CDP key events (both tracks) | same, plus scroll-into-view first |
+| `Type` | real CDP key events (both tracks); focuses the selected element | same, plus scroll-into-view first |
+| `SendKeys` | real CDP key events to the focused element (both tracks) | same (no selector, nothing to scroll) |
 | `Focus` | `el.focus()` (both tracks - real engines focus without a side-effecting click) | `el.focus()` |
 | `ScrollIntoView` | real `scrollIntoView()` (both tracks) | real `scrollIntoView()` |
 | `SetUpload` | CDP `DOM.setFileInputFiles` (both tracks - cannot be simulated in JS) | same |
@@ -1688,24 +1689,21 @@ The matcher polls until the **first** element matching `selector` exists, is vis
 
 #### Sending Named Keys
 
-To send named keys - `Enter`, `Tab`, `Escape`, the arrow keys, `Backspace`, etc. - use `b.SendKeys` together with the `biloba.Keys` namespace:
+To send named keys - `Enter`, `Tab`, `Escape`, the arrow keys, `Backspace`, etc. - use the `biloba.Keys` namespace.  Pass them to the `b.Type` matcher to send them to a **selected** element; text and named keys mix freely in one call:
 
 ```go
-Eventually("input.search").Should(b.Type("gophers"))
-b.SendKeys("input.search", biloba.Keys.Enter) // submit the form
+Eventually("input.search").Should(b.Type("gophers", biloba.Keys.Enter)) // type, then submit
+Eventually("#field").Should(b.Type("x", biloba.Keys.Backspace, "y"))     // mix text and named keys
 ```
 
-`SendKeys` is one of the few DOM methods that is **not** a matcher - it acts immediately (the keys-only form is reserved for sending to the focused element, so there's no free argument shape for it to return a matcher).  When the first argument is a selector, `SendKeys` focuses that element first (failing the spec if it is missing, hidden, or disabled).  Because it acts immediately rather than polling, gate it on a readiness anchor when the target appears asynchronously - e.g. `Eventually("input.search").Should(b.BeEnabled())` before the `SendKeys`.  You can mix text and named keys in a single call:
+Because `b.Type` is a matcher, it polls until the element is present and focusable before sending - no readiness gate needed.
+
+To send keys to whichever element currently has **focus** (rather than selecting one), use `b.SendKeys`.  It is one of the few methods that is **not** a matcher - it acts immediately, because it targets the focused element there is no selector to poll on.  Focus something first (with `b.Click`, `b.Focus`, or `b.Type`), then send - handy for global hotkeys or for following up on an element you've already focused:
 
 ```go
-b.SendKeys("textarea", "Hello", biloba.Keys.Enter, "World")
-```
-
-If you omit the selector entirely the keys are sent to whichever element currently has focus.  This is handy for global hotkeys, or for following up on an element you've already focused:
-
-```go
-Eventually("#editor").Should(b.Click()) // focuses the editor
+Eventually("#editor").Should(b.Focus()) // focus the editor
 b.SendKeys(biloba.Keys.Escape)          // sent to the focused editor
+b.SendKeys("x", biloba.Keys.Backspace)  // mix text and named keys
 ```
 
 The available keys are exposed on `biloba.Keys`.  These cover the editing, navigation, lock, and function keys you reach for in a browser test: `Backspace`, `Tab`, `Enter`, `Escape`, `Space`, `Delete`, `Insert`; the navigation cluster `ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Home`, `End`, `PageUp`, `PageDown`; the locks `CapsLock`, `NumLock`, `ScrollLock`; the misc control keys `ContextMenu`, `PrintScreen`, `Pause`, `Help`, `Clear`; and the function keys `F1` through `F24`.  Each is a `biloba.Key` - for an exotic key that isn't listed (media, IME, launch keys) you can drop down to `chromedp` via `b.Context` and the [chromedp/kb](https://pkg.go.dev/github.com/chromedp/chromedp/kb) package.
@@ -1715,9 +1713,9 @@ The available keys are exposed on `biloba.Keys`.  These cover the editing, navig
 To hold a keyboard modifier down while typing or sending keys, pass `b.Shift()`, `b.Ctrl()`, `b.Alt()`, or `b.Meta()` alongside the keys (in any position).  These are the **same** modifier options you hold during a [pointer interaction](#pointer-options-offsets-and-modifiers) (`Meta` is Command on macOS and the Windows key elsewhere):
 
 ```go
-b.SendKeys("textarea", biloba.Keys.Enter, b.Shift()) // Shift-Enter (e.g. soft newline)
-b.SendKeys(biloba.Keys.Enter, b.Meta())              // Cmd-Enter to the focused element (e.g. submit)
-Eventually("input").Should(b.Type("a", b.Meta()))    // Cmd-A (select all) - Type takes modifiers too
+Eventually("textarea").Should(b.Type(biloba.Keys.Enter, b.Shift())) // Shift-Enter (e.g. soft newline)
+b.SendKeys(biloba.Keys.Enter, b.Meta())                             // Cmd-Enter to the focused element (e.g. submit)
+Eventually("input").Should(b.Type("a", b.Meta()))                   // Cmd-A (select all)
 ```
 
 The modifier flags ride on every dispatched key event, so an app reading `e.shiftKey`/`e.metaKey`/`e.ctrlKey`/`e.altKey` in a `keydown` handler sees exactly the combo you sent.  This is the path to reach for when your app is wired to hotkeys; before this you had to drop down to `chromedp` via `b.Context` to send a modifier combo.

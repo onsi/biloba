@@ -48,7 +48,7 @@ PointerOption configures a pointer interaction.  Build positional options with [
 modifier options with [Biloba.Shift], [Biloba.Ctrl], [Biloba.Alt], and [Biloba.Meta], then pass
 them after the selector (or, in the matcher form, in place of it):
 
-	b.Click("#canvas", b.At(30, 40), b.Shift())
+	Eventually("#canvas").Should(b.Click(b.At(30, 40), b.Shift()))
 	Eventually("#canvas").Should(b.Click(b.At(30, 40), b.Shift()))
 
 Options are honored by Click, DblClick, RightClick, MiddleClick, and Tap (Tap ignores keyboard
@@ -64,8 +64,8 @@ Modifier is a held keyboard modifier - Shift, Ctrl, Alt, or Meta - shared by poi
 [Biloba.Alt], and [Biloba.Meta] and pass them to a pointer method ([Biloba.Click] and friends) or a
 keyboard method ([Biloba.Type], [Biloba.SendKeys]):
 
-	b.Click("#row", b.Shift())                     // shift-click
-	b.SendKeys("textarea", biloba.Keys.Enter, b.Shift()) // Shift-Enter
+	Eventually("#row").Should(b.Click(b.Shift()))                     // shift-click
+	Eventually("textarea").Should(b.Type(biloba.Keys.Enter, b.Shift())) // Shift-Enter
 
 Read https://onsi.github.io/biloba/#interacting-with-elements to learn more about interacting with elements
 */
@@ -75,7 +75,7 @@ type Modifier struct{ modifier clickModifier }
 At(offsetX, offsetY) targets a point measured in CSS pixels from the element's top-left corner
 (matching Playwright's position option), instead of the element's center:
 
-	b.Click("#canvas", b.At(30, 40))   // click 30px right and 40px down from the top-left corner
+	Eventually("#canvas").Should(b.Click(b.At(30, 40)))   // click 30px right and 40px down from the top-left corner
 
 The interaction carries the real coordinates, so apps reading e.clientX/e.offsetX see the point
 you targeted.  In fast mode, adding any option makes the click dispatch synthetic MouseEvents at
@@ -90,8 +90,8 @@ func (b *Biloba) At(offsetX, offsetY float64) PointerOption {
 /*
 Shift() holds the Shift key down during a pointer interaction or keyboard input:
 
-	b.Click("#row", b.Shift())                           // shift-click
-	b.SendKeys("textarea", biloba.Keys.Enter, b.Shift()) // Shift-Enter
+	Eventually("#row").Should(b.Click(b.Shift()))                           // shift-click
+	Eventually("textarea").Should(b.Type(biloba.Keys.Enter, b.Shift())) // Shift-Enter
 
 Read https://onsi.github.io/biloba/#interacting-with-elements to learn more about interacting with elements
 */
