@@ -9,8 +9,9 @@ name: chromedp-tracking
 # a tracking issue so the breakage surfaces without anyone watching the Actions tab.  A run triggered
 # by hand always tests, stale or not.
 #
-# Until Biloba is ported to the newer versions this keeps failing, and the issue it opens stays
-# open: today that port is #47.
+# Until Biloba is ported to the newer versions this keeps failing and the issue stays open.  A
+# scheduled run that is healthy - go.mod already pins the latest chromedp and cdproto, or the tests
+# pass against the latest - closes the issue; a later failure opens a new one.
 
 on:
   schedule:
@@ -104,5 +105,56 @@ jobs:
               repo: context.repo.repo,
               title: `🔴 chromedp-tracking CI is failing`,
               body,
+            });
+          }
+
+  resolve:
+    needs: [check, test]
+    # close the tracking issue on a *scheduled* run that shows Biloba is healthy: either go.mod
+    # already pins the latest chromedp and cdproto (so test is skipped), or test passed against the
+    # latest.  always() keeps the job from being skipped along with a skipped test; a failed check
+    # (stale is then empty) or a failed test matches neither clause.  notify needs a failed job and
+    # resolve needs none, so they can never both run.
+    if: always() && github.event_name == 'schedule' && ((needs.check.result == 'success' && needs.check.outputs.stale == 'false') || needs.test.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+    - uses: actions/github-script@v7
+      env:
+        CHROMEDP_VERSION: ${{ needs.check.outputs.chromedp }}
+        CDPROTO_VERSION: ${{ needs.check.outputs.cdproto }}
+        TESTED: ${{ needs.test.result == 'success' }}
+      with:
+        script: |
+          const marker = 'chromedp-tracking CI is failing';
+          const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+          const versions = `chromedp ${process.env.CHROMEDP_VERSION} and cdproto ${process.env.CDPROTO_VERSION}`;
+          const body = [
+            process.env.TESTED === 'true'
+              ? `The scheduled chromedp-tracking run passed against the newest releases, ${versions}: ${runUrl}`
+              : `The scheduled chromedp-tracking run found go.mod already pins the newest releases, ${versions}: ${runUrl}`,
+            ``,
+            `Closing.  This issue reopens as a new one if a scheduled run fails again.`,
+          ].join('\n');
+          const { data: issues } = await github.rest.issues.listForRepo({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            state: 'open',
+            per_page: 100,
+          });
+          for (const issue of issues.filter(i => !i.pull_request && i.title.includes(marker))) {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body,
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              state: 'closed',
+              state_reason: 'completed',
             });
           }

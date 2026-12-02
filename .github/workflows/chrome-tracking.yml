@@ -6,7 +6,8 @@ name: chrome-tracking
 # which lags a release by days - so a daily scheduled run exercises whatever Chrome just shipped.
 # This catches a scrollIntoView-style breaking change proactively (before a user, or a release, hits
 # it).  When a scheduled run fails we open (or comment on) a tracking issue so the regression
-# surfaces without anyone watching the Actions tab.
+# surfaces without anyone watching the Actions tab, and when a scheduled run passes every lane we
+# close that issue again.
 
 on:
   schedule:
@@ -110,5 +111,51 @@ jobs:
               repo: context.repo.repo,
               title: `🔴 chrome-tracking CI is failing`,
               body,
+            });
+          }
+
+  resolve:
+    needs: test
+    # close the tracking issue once a *scheduled* run passes every lane, since the failure it reports
+    # is gone.  notify needs a failed lane and resolve needs every lane green, so they can never both
+    # run.  A later failure opens a fresh issue.
+    if: needs.test.result == 'success' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+    - id: chrome
+      run: echo "version=$(curl -s https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json | python3 -c 'import sys,json;print(json.load(sys.stdin)["channels"]["Stable"]["version"])')" >> "$GITHUB_OUTPUT"
+    - uses: actions/github-script@v7
+      env:
+        CHROME_VERSION: ${{ steps.chrome.outputs.version }}
+      with:
+        script: |
+          const marker = 'chrome-tracking CI is failing';
+          const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+          const body = [
+            `The scheduled chrome-tracking run passed on every lane against Chrome ${process.env.CHROME_VERSION || 'stable'}: ${runUrl}`,
+            ``,
+            `Closing.  This issue reopens as a new one if a scheduled run fails again.`,
+          ].join('\n');
+          const { data: issues } = await github.rest.issues.listForRepo({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            state: 'open',
+            per_page: 100,
+          });
+          for (const issue of issues.filter(i => !i.pull_request && i.title.includes(marker))) {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body,
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              state: 'closed',
+              state_reason: 'completed',
             });
           }
