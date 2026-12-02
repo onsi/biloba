@@ -82,7 +82,7 @@ jobs:
             `the newest releases, rather than the versions go.mod pins. Either Biloba no longer compiles`,
             `against them or a test fails. Check the run log for the compile errors or failing specs.`,
             ``,
-            `The current known port is #47 (Port to chromedp v0.21 / cdproto v0.159).`,
+            `Port Biloba to them (and bump go.mod) once the failures are fixed.`,
           ].join('\n');
           // find an existing open tracking issue by title marker (no label dependency)
           const { data: issues } = await github.rest.issues.listForRepo({
