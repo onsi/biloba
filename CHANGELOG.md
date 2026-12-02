@@ -6,7 +6,7 @@
 
 ### Fixes
 
-- Go: `ConnectToChrome` can now attach to a hosted browser through a `wss://` address that carries its own path and token, such as `BilobaConfigWithChromeConnection(ChromeConnection{WebSocketURL: "wss://browser.example.com/session/ID?token=..."})`. Biloba follows chromedp v0.24.2's rule: only a bare address of Chrome's debugging port (no query, and a path of nothing, `/`, `/json` or `/json/version`) is looked up at `/json/version` - over `https` for `wss`, and an answer other than 200 OK means the address is used as given. Any other address is used as given, and a host name is replaced by its IP only for `ws`, never `wss`, so TLS still sees the name. A failed dial no longer shows the address's query, which can hold a token.
+- Go: `ConnectToChrome` can now attach to a hosted browser through a `wss://` address that carries its own path and token, such as `BilobaConfigWithChromeConnection(ChromeConnection{WebSocketURL: "wss://browser.example.com/session/ID?token=..."})`. Biloba follows chromedp v0.24.2's rule: only a bare address of Chrome's debugging port (no query, and a path of nothing, `/`, `/json` or `/json/version`) is looked up at `/json/version` - over `https` for `wss`, and an answer other than 200 OK means the address is used as given. Any other address is used as given - including paths that used to be looked up, such as `/json/list` or `/devtools/page/ID`. A host name is replaced by its IP only for a `ws` `/devtools/browser/` address and for the lookup of a bare address; every other address keeps its name, and `wss` always does, so TLS still sees it. An error no longer shows the address's user, query or fragment, which can hold a token, and an address that is not a valid URL is reported without being quoted.
 
 ## 0.23.0
 

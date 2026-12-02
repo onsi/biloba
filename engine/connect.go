@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -102,10 +103,16 @@ func (a *attachAllocator) Allocate(ctx context.Context, opts ...chromedp.Browser
 		return nil, chromedp.ErrInvalidContext
 	}
 	wsURL := a.wsURL
+	if _, err := parseAddress(wsURL); err != nil {
+		return nil, err
+	}
 	if a.modifyURL {
 		var err error
 		if wsURL, err = modifyWebSocketURL(ctx, wsURL); err != nil {
 			return nil, fmt.Errorf("modifying the websocket address: %w", err)
+		}
+		if _, err := parseAddress(wsURL); err != nil {
+			return nil, err
 		}
 	}
 	// The connection gets its own context so the pages close before it does.
@@ -256,8 +263,24 @@ func joinHostPort(host, port string) string {
 	return host
 }
 
-// redactError is err with the user and query of wsURL left out of its message: the dialer's own
-// errors quote the whole address, and the query can hold a token.
+// parseAddress parses a websocket address.  A parse error quotes the address, which can hold a token,
+// so the error returned carries only the reason.
+func parseAddress(wsURL string) (*url.URL, error) {
+	u, err := url.Parse(wsURL)
+	if err != nil {
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err
+		}
+		return nil, fmt.Errorf("the websocket address is not a valid URL: %w", err)
+	}
+	return u, nil
+}
+
+// redactError is err with every occurrence of the address wsURL in its message replaced by the
+// address without its user, query and fragment: the dialer's errors quote the whole address, and the
+// query can hold a token.  The dialer shows it with an http or https scheme, without its fragment, with a password
+// replaced by "***", and with the quotes of a %q escaped.  wsURL must parse (see parseAddress).
 type redactError struct {
 	err   error
 	wsURL string
@@ -265,12 +288,31 @@ type redactError struct {
 
 func (e redactError) Error() string {
 	msg := e.err.Error()
-	if u, err := url.Parse(e.wsURL); err == nil {
-		if u.RawQuery != "" {
-			msg = strings.ReplaceAll(msg, "?"+u.RawQuery, "")
+	u, err := url.Parse(e.wsURL)
+	if err != nil {
+		return msg
+	}
+	quoted := func(s string) string { return strings.Trim(strconv.Quote(s), `"`) }
+	replace := func(shown, form string) {
+		if form != shown {
+			msg = strings.ReplaceAll(msg, form, shown)
+			msg = strings.ReplaceAll(msg, quoted(form), quoted(shown))
 		}
-		if u.User != nil {
-			msg = strings.ReplaceAll(msg, u.User.String()+"@", "")
+	}
+	replace(redactURL(e.wsURL), e.wsURL)
+	for _, scheme := range []string{u.Scheme, map[string]string{"ws": "http", "wss": "https"}[u.Scheme]} {
+		if scheme == "" {
+			continue
+		}
+		v := *u
+		v.Scheme = scheme
+		v.Fragment, v.RawFragment = "", "" // a request has none
+		shown := redactURL(v.String())
+		replace(shown, v.String())
+		replace(shown, v.Redacted())
+		if _, hasPassword := u.User.Password(); hasPassword {
+			// net/http shows a password as ***
+			replace(shown, strings.Replace(v.Redacted(), ":xxxxx@", ":***@", 1))
 		}
 	}
 	return msg

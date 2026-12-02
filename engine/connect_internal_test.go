@@ -3,11 +3,13 @@ package engine
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/chromedp/chromedp"
 	ginkgo "github.com/onsi/ginkgo/v2"
@@ -55,6 +57,22 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 		return nil, nil
 	}
 
+	// tlsFinder sends every https request to port, whatever its host name, and records the server name
+	// of the handshake.  The test server's certificate names example.com.
+	tlsFinder := func(port *debuggingPort, serverName *string) finder {
+		client := port.Client()
+		transport := client.Transport.(*http.Transport).Clone()
+		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, port.Listener.Addr().String())
+		}
+		transport.TLSClientConfig.VerifyConnection = func(state tls.ConnectionState) error {
+			*serverName = state.ServerName
+			return nil
+		}
+		client.Transport = transport
+		return finder{client: client, lookupIP: lookupFailsSpec}
+	}
+
 	ginkgo.It("uses a browser endpoint on an IP address or localhost as given", func() {
 		for _, address := range []string{"ws://127.0.0.1:9222/devtools/browser/abc", "ws://localhost:9222/devtools/browser/abc", "ws://[::1]:9222/devtools/browser/abc"} {
 			gomega.Expect(modifyWebSocketURL(context.Background(), address)).To(gomega.Equal(address))
@@ -62,9 +80,9 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 	})
 
 	ginkgo.It("resolves any other host name for ws, since Chrome only accepts an IP or localhost as the Host", func() {
-		// .invalid never resolves (RFC 2606), so the lookup is visible as the failure
-		_, err := modifyWebSocketURL(context.Background(), "ws://biloba.invalid:9222/devtools/browser/abc")
-		gomega.Expect(err).To(gomega.HaveOccurred())
+		failing := finder{lookupIP: func(context.Context, string) ([]net.IPAddr, error) { return nil, errors.New("no such host") }}
+		_, err := failing.find(context.Background(), "ws://biloba.test:9222/devtools/browser/abc")
+		gomega.Expect(err).To(gomega.MatchError("no such host"))
 
 		f := finder{lookupIP: func(_ context.Context, host string) ([]net.IPAddr, error) {
 			gomega.Expect(host).To(gomega.Equal("browser.test"))
@@ -105,18 +123,8 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 
 	ginkgo.It("looks a bare wss address up over https, keeping the host name and not resolving it", func() {
 		port := newPort(httptest.NewTLSServer)
-		client := port.Client()
-		transport := client.Transport.(*http.Transport).Clone()
-		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, network, port.Listener.Addr().String())
-		}
 		var serverName string
-		transport.TLSClientConfig.VerifyConnection = func(state tls.ConnectionState) error {
-			serverName = state.ServerName
-			return nil
-		}
-		client.Transport = transport
-		f := finder{client: client, lookupIP: lookupFailsSpec}
+		f := tlsFinder(port, &serverName)
 
 		// the test server's certificate names example.com
 		gomega.Expect(f.find(context.Background(), "wss://example.com:8443/")).To(gomega.Equal("ws://127.0.0.1:1234/devtools/browser/xyz"))
@@ -149,6 +157,16 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 		gomega.Expect(seen(port)).To(gomega.BeEmpty())
 	})
 
+	ginkgo.It("uses a bare wss address as given when its https lookup answers 404", func() {
+		port := newPort(httptest.NewTLSServer)
+		port.status = http.StatusNotFound
+		var serverName string
+		f := tlsFinder(port, &serverName)
+		gomega.Expect(f.find(context.Background(), "wss://example.com:8443/")).To(gomega.Equal("wss://example.com:8443/"))
+		gomega.Expect(seen(port)).To(gomega.Equal([]string{"example.com:8443 /json/version"}))
+		gomega.Expect(serverName).To(gomega.Equal("example.com"))
+	})
+
 	ginkgo.It("uses the address as given when the lookup does not answer 200 OK", func() {
 		for _, status := range []int{http.StatusNotFound, http.StatusUnauthorized} {
 			port := newPort(httptest.NewServer)
@@ -159,23 +177,62 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 		}
 	})
 
-	ginkgo.It("fails on a 200 OK answer that names no browser, or on a port that does not answer", func() {
+	ginkgo.It("fails on a 200 OK answer that names no browser or is not JSON, or on a port that does not answer", func() {
 		port := newPort(httptest.NewServer)
 		port.answer = `{}`
 		_, err := modifyWebSocketURL(context.Background(), "ws://127.0.0.1:"+portOf(port))
 		gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("no webSocketDebuggerUrl")))
 
+		port.answer = `Chrome says hello`
+		_, err = modifyWebSocketURL(context.Background(), "ws://127.0.0.1:"+portOf(port))
+		gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("reading http://127.0.0.1:" + portOf(port) + "/json/version")))
+
 		_, err = modifyWebSocketURL(context.Background(), "ws://127.0.0.1:1")
 		gomega.Expect(err).To(gomega.HaveOccurred())
 	})
 
-	ginkgo.It("leaves the query out of a dial error, since it can hold a token", func() {
-		allocator := &attachAllocator{wsURL: "ws://127.0.0.1:1/devtools/browser/abc?token=SECRET"}
+	// allocateError is the error of an attach to address, which nothing listens at.
+	allocateError := func(address string, modifyURL bool) error {
+		allocator := &attachAllocator{wsURL: address, modifyURL: modifyURL}
 		// The context is never cancelled: cancelling one that never got a browser waits for one.
 		browserCtx, _ := chromedp.NewContext(context.Background())
 		_, err := allocator.Allocate(browserCtx)
-		gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("could not dial")))
-		gomega.Expect(err.Error()).To(gomega.ContainSubstring("ws://127.0.0.1:1/devtools/browser/abc"))
-		gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring("SECRET"))
+		gomega.Expect(err).To(gomega.HaveOccurred())
+		return err
+	}
+
+	ginkgo.It("leaves the query out of a dial error, since it can hold a token", func() {
+		for _, modifyURL := range []bool{false, true} {
+			err := allocateError("ws://127.0.0.1:1/devtools/browser/abc?token=SECRET", modifyURL)
+			gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("could not dial")))
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring("ws://127.0.0.1:1/devtools/browser/abc"))
+			gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring("SECRET"))
+			gomega.Expect(errors.Is(err, syscall.ECONNREFUSED)).To(gomega.BeTrue(), err.Error())
+		}
+	})
+
+	ginkgo.It("leaves the user, password and a quoted query out of a dial error, and nothing else", func() {
+		for _, address := range []string{
+			`ws://alice:hunter2@127.0.0.1:1/devtools/browser/abc?token="SECRET"&a=1b`,
+			`ws://alice@127.0.0.1:1/devtools/browser/abc?token=SECRET\"x#frag`,
+			`wss://alice:hunter2@127.0.0.1:1/devtools/browser/abc?token=SECRET`,
+		} {
+			err := allocateError(address, false)
+			for _, secret := range []string{"SECRET", "hunter2", "alice"} {
+				gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring(secret), address)
+			}
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring("127.0.0.1:1/devtools/browser/abc"), address)
+			gomega.Expect(errors.Is(err, syscall.ECONNREFUSED)).To(gomega.BeTrue(), err.Error())
+		}
+	})
+
+	ginkgo.It("keeps the address out of the error of one that does not parse", func() {
+		for _, address := range []string{"wss://h.example/session?token=SECRET\n", "wss://h.example:x/session?token=SECRET"} {
+			for _, modifyURL := range []bool{false, true} {
+				err := allocateError(address, modifyURL)
+				gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("not a valid URL")))
+				gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring("SECRET"))
+			}
+		}
 	})
 })
