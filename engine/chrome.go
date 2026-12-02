@@ -18,8 +18,8 @@ import (
 const ChromeEnvVar = "BILOBA_CHROME_HEADLESS_SHELL"
 
 // FullChromeEnvVar lets you point Biloba at a full Chrome or Chromium binary - the one high-fidelity
-// and headful modes launch - without code changes.  It is honored by the Ginkgo adapter and by the
-// bilobad daemon.
+// and headful modes launch - without code changes.  It is honored by the Ginkgo adapter, by the
+// engine's own suite, and by the bilobad daemon.
 const FullChromeEnvVar = "BILOBA_CHROME"
 
 // ErrChromeNotFound is the sentinel behind ResolveHeadlessShell's "could not find

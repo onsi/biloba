@@ -338,7 +338,7 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 		if fullChromePath := locateFullChrome(""); fullChromePath != "" {
 			opts = append(opts, chromedp.ExecPath(fullChromePath))
 		} else {
-			ginkgoT.Printf("Biloba: found no full Chrome; leaving the search to chromedp.  Set %s=/path/to/chrome to choose one.\n", engine.FullChromeEnvVar)
+			ginkgoT.Printf("Biloba: found no full Chrome (set %s=/path/to/chrome to choose one); chromedp will use its own search unless ChromeFlags names a binary.\n", engine.FullChromeEnvVar)
 		}
 	}
 	opts = append(opts, cfg.execAllocatorOptions...)

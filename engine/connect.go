@@ -78,9 +78,9 @@ func (a *connectionAllocator) Allocate(ctx context.Context, opts ...chromedp.Bro
 
 /*
 NewRemoteAllocator is remote.NewAllocator, attaching to a running Chrome at wsURL through a Biloba
-connection (see transport.go).  modifyURL resolves the address the way remote.NewAllocator does
-(an IP for the host, and /json/version for an address without /devtools/browser/); without it the
-address is used as given (remote.NoModifyURL).
+connection (see transport.go).  modifyURL resolves the address with modifyWebSocketURL (an IP for
+the host, and /json/version for an address without /devtools/browser/); without it the address is
+used as given.
 */
 func NewRemoteAllocator(parent context.Context, wsURL string, modifyURL bool, slowf func(string, ...any)) (context.Context, context.CancelFunc) {
 	return chromedp.NewAllocatorContext(parent, &attachAllocator{wsURL: wsURL, modifyURL: modifyURL, slowf: slowf})
@@ -133,8 +133,8 @@ func (a *attachAllocator) Allocate(ctx context.Context, opts ...chromedp.Browser
 func (a *attachAllocator) Wait()          { a.wg.Wait() }
 func (a *attachAllocator) Attaches() bool { return true }
 
-// modifyWebSocketURL is the address resolution of chromedp's remote allocator (remote/util.go,
-// which keeps it unexported).  Since Chrome 66 a DevTools client must send the Host header as an IP
+// modifyWebSocketURL is Biloba's own address resolution for attaching to a running Chrome; it does
+// not use chromedp's remote allocator.  Since Chrome 66 a DevTools client must send the Host header as an IP
 // address or "localhost", so a host name is resolved first; an address that does not name a browser
 // endpoint is looked up from http://host:port/json/version.
 func modifyWebSocketURL(ctx context.Context, wsURL string) (string, error) {

@@ -67,7 +67,7 @@ This runs `bilobad install-chrome`, which downloads Chrome for Testing's current
 
 Chrome lookup, in order: an explicit `chromePath`, `BILOBA_CHROME_HEADLESS_SHELL`, `chrome-headless-shell` on `PATH`, then the newest build cached across the puppeteer and Biloba caches. When none of those find anything, the error names `npx biloba install-chrome`.
 
-`mode: "headless"` and `mode: "headful"` launch a full Chrome instead, found in this order: an explicit `chromePath`, the `BILOBA_CHROME` environment variable, then the usual install locations and `PATH` names for your OS. The Go client's `HighFidelityHeadless()` uses the same search, so the same `BILOBA_CHROME` selects the same binary in both.
+`mode: "headless"` and `mode: "headful"` launch a full Chrome instead, found in this order: an explicit `chromePath`, the `BILOBA_CHROME` environment variable (a path to the binary: a bare name is not looked up on `PATH`, and a value that doesn't name an existing file is ignored, like `BILOBA_CHROME_HEADLESS_SHELL`), then the usual install locations and `PATH` names for your OS. The Go client's `HighFidelityHeadless()` uses the same search, so the same `BILOBA_CHROME` selects the same binary in both.
 
 Linux on arm64 (including Docker on Apple silicon) is a partial case: `bilobad` installs and runs there, but Chrome for Testing does not publish a `chrome-headless-shell` build for that platform, so `install-chrome` can't help. Install your distro's Chromium package instead and point a full-Chrome launch at it:
 

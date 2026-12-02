@@ -70,8 +70,9 @@ jobs:
     runs-on: ubuntu-latest
     name: Test (high-fidelity headless)
     env:
-      # drive the suite through the full ("new") headless Chrome path (uses the runner's
-      # pre-installed google-chrome) so both fidelity modes stay green
+      # drive the suite through the full ("new") headless Chrome path (the first full Chrome
+      # Biloba finds on the runner: chromium, then google-chrome, among others) so both
+      # fidelity modes stay green
       BILOBA_TEST_HIGH_FIDELITY: "true"
     steps:
     - uses: actions/checkout@v5

@@ -56,7 +56,7 @@ var _ = Describe("Finding a full Chrome for HighFidelityHeadless", Label("no-bro
 		Ω(envRecord).ShouldNot(BeAnExistingFile())
 	})
 
-	It("hints at BILOBA_CHROME and leaves the search to chromedp when none is found", func() {
+	It("hints at BILOBA_CHROME when none is found, leaving the launch to chromedp's search or ChromeFlags' ExecPath", func() {
 		DeferCleanup(biloba.SetLocateFullChromeForTest(func(string) string { return "" }))
 		script, record := writeRecordingChrome(GinkgoT().TempDir(), "flag-chrome")
 
@@ -66,6 +66,9 @@ var _ = Describe("Finding a full Chrome for HighFidelityHeadless", Label("no-bro
 		// ChromeFlags' ExecPath stands in for chromedp's own search, which would otherwise launch a real Chrome
 		Ω(record).Should(BeARegularFile())
 		Ω(spinUpT.failures).Should(ConsistOf(ContainSubstring("failed to spin up chrome")))
-		Ω(string(spinUpT.buffer.Contents())).Should(ContainSubstring("BILOBA_CHROME=/path/to/chrome"))
+		Ω(string(spinUpT.buffer.Contents())).Should(SatisfyAll(
+			ContainSubstring("BILOBA_CHROME=/path/to/chrome"),
+			ContainSubstring("unless ChromeFlags names a binary"),
+		))
 	})
 })
