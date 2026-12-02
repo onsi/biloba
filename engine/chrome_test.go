@@ -3,6 +3,7 @@ package engine_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -114,5 +115,68 @@ var _ = Describe("LocateChrome's cache search", func() {
 		writeFakeShell(biloba2Root, "153.0.8010.36"+engine.ChromeCacheStagingMarkerForTest+"123456", "mac-arm64")
 
 		Expect(engine.LocateChrome("")).To(BeEmpty())
+	})
+})
+
+var _ = Describe("LocateFullChrome", func() {
+	var dir string
+
+	writeFake := func(name string) string {
+		GinkgoHelper()
+		path := filepath.Join(dir, name)
+		Expect(os.WriteFile(path, []byte("fake chrome"), 0o755)).To(Succeed())
+		return path
+	}
+
+	BeforeEach(func() {
+		dir = GinkgoT().TempDir()
+		GinkgoT().Setenv(engine.FullChromeEnvVar, "")
+		GinkgoT().Setenv("PATH", GinkgoT().TempDir()) // hide any real chrome on PATH
+	})
+
+	It("prefers an explicit path over the env var", func() {
+		explicitPath := writeFake("explicit-chrome")
+		GinkgoT().Setenv(engine.FullChromeEnvVar, writeFake("env-chrome"))
+
+		Expect(engine.LocateFullChrome(explicitPath)).To(Equal(explicitPath))
+	})
+
+	It("prefers the env var over the search", func() {
+		envPath := writeFake("env-chrome")
+		GinkgoT().Setenv(engine.FullChromeEnvVar, envPath)
+		pathDir := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(pathDir, "chromium"), []byte("fake"), 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", pathDir)
+
+		Expect(engine.LocateFullChrome("")).To(Equal(envPath))
+	})
+
+	It("falls through to the env var when the explicit path is not a file", func() {
+		envPath := writeFake("env-chrome")
+		GinkgoT().Setenv(engine.FullChromeEnvVar, envPath)
+
+		Expect(engine.LocateFullChrome(filepath.Join(dir, "missing"))).To(Equal(envPath))
+	})
+
+	It("ignores an env var that names no file, as LocateChrome does", func() {
+		unset := engine.LocateFullChrome("")
+
+		GinkgoT().Setenv(engine.FullChromeEnvVar, filepath.Join(dir, "missing"))
+		Expect(engine.LocateFullChrome("")).To(Equal(unset))
+
+		GinkgoT().Setenv(engine.FullChromeEnvVar, dir)
+		Expect(engine.LocateFullChrome("")).To(Equal(unset))
+	})
+
+	It("searches PATH when neither is set", func() {
+		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+			Skip("this platform's candidates are install locations, not PATH names")
+		}
+		pathDir := GinkgoT().TempDir()
+		onPath := filepath.Join(pathDir, "chromium")
+		Expect(os.WriteFile(onPath, []byte("fake"), 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", pathDir)
+
+		Expect(engine.LocateFullChrome("")).To(Equal(onPath))
 	})
 })

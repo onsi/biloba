@@ -125,7 +125,7 @@ func StartBrowser(ctx context.Context, config BrowserConfig) (*Browser, error) {
 		executablePath = LocateFullChrome(executablePath)
 	}
 	if executablePath == "" {
-		return nil, &Error{Code: CodeBrowserStart, Operation: "start browser", Message: "could not find a full Chrome executable; provide ExecutablePath"}
+		return nil, &Error{Code: CodeBrowserStart, Operation: "start browser", Message: fmt.Sprintf("could not find a full Chrome executable; install Chrome or Chromium, set %s, or provide ExecutablePath", FullChromeEnvVar)}
 	}
 	width, height := config.WindowWidth, config.WindowHeight
 	if width <= 0 {

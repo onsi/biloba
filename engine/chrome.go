@@ -17,6 +17,11 @@ import (
 // It is honored by the Ginkgo adapter, by the engine's own suite, and by the bilobad daemon.
 const ChromeEnvVar = "BILOBA_CHROME_HEADLESS_SHELL"
 
+// FullChromeEnvVar lets you point Biloba at a full Chrome or Chromium binary - the one high-fidelity
+// and headful modes launch - without code changes.  It is honored by the Ginkgo adapter and by the
+// bilobad daemon.
+const FullChromeEnvVar = "BILOBA_CHROME"
+
 // ErrChromeNotFound is the sentinel behind ResolveHeadlessShell's "could not find
 // chrome-headless-shell" failure, wrapped so callers across the runner-neutral boundary (the
 // bilobad daemon in particular, which has its own npm-flavored remedy to add) can detect it with
@@ -169,10 +174,17 @@ func newestCachedChromeHeadlessShell(binary string) string {
 	return best.path
 }
 
-// LocateFullChrome returns a full Chrome/Chromium executable for high-fidelity or headful mode.
+// LocateFullChrome returns a full Chrome/Chromium executable for high-fidelity or headful mode,
+// searching (in order): an explicit path, FullChromeEnvVar, and the platform's usual install
+// locations and $PATH names.  It returns "" if none is found.
+//
+// Like LocateChrome, every entry point resolves Chrome through this one search so the Ginkgo adapter
+// and the bilobad daemon launch the same binary.
 func LocateFullChrome(explicit string) string {
-	if explicit != "" && IsExecutableFile(explicit) {
-		return explicit
+	for _, candidate := range []string{explicit, os.Getenv(FullChromeEnvVar)} {
+		if candidate != "" && IsExecutableFile(candidate) {
+			return candidate
+		}
 	}
 	var candidates []string
 	switch runtime.GOOS {
@@ -188,6 +200,10 @@ func LocateFullChrome(explicit string) string {
 			`C:\Program Files\Google\Chrome\Application\chrome.exe`,
 			filepath.Join(os.Getenv("USERPROFILE"), `AppData\Local\Google\Chrome\Application\chrome.exe`),
 			filepath.Join(os.Getenv("USERPROFILE"), `AppData\Local\Chromium\Application\chrome.exe`),
+			// Edge is Chromium, and Windows ships it on every machine.
+			"msedge", "msedge.exe",
+			`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+			`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
 		}
 	default:
 		candidates = []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "google-chrome-beta", "google-chrome-unstable", "/usr/bin/google-chrome", "/usr/local/bin/chrome", "/snap/bin/chromium", "chrome"}

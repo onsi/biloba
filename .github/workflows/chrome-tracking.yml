@@ -37,32 +37,31 @@ jobs:
     - uses: actions/setup-go@v6
       with:
         go-version-file: 'go.mod'
-    # The high-fidelity lane runs the full Chrome that Biloba finds on PATH (HighFidelityHeadless has
-    # no path option or env var), and chromedp tries "chromium" before the runner's "google-chrome".
-    # So expose the freshly installed binary under that name at the front of PATH.
+    # The high-fidelity lane launches the full Chrome that BILOBA_CHROME names, so the lane tests the
+    # freshly installed Chrome rather than whatever the runner image has on PATH.
     - name: Install latest stable Chrome
       if: matrix.high_fidelity == 'true'
       id: chrome
       uses: browser-actions/setup-chrome@v2
       with:
         chrome-version: stable
-    - name: Put installed Chrome first on PATH
+    - name: Point Biloba at the installed Chrome
       if: matrix.high_fidelity == 'true'
       env:
         CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
-      run: |
-        mkdir -p "$RUNNER_TEMP/chrome-bin"
-        ln -s "$CHROME_PATH" "$RUNNER_TEMP/chrome-bin/chromium"
-        echo "$RUNNER_TEMP/chrome-bin" >> "$GITHUB_PATH"
+      run: echo "BILOBA_CHROME=$CHROME_PATH" >> "$GITHUB_ENV"
     # Record the Chrome versions this run exercised, so the build log captures exactly what shipped
     # (the default lane auto-installs the Chrome for Testing Stable below; the high-fidelity lane
-    # uses the chromium on PATH, which must be the Chrome installed above).
+    # launches the Chrome BILOBA_CHROME names, which must be the Chrome installed above).
     - name: Report Chrome versions
+      env:
+        INSTALLED_CHROME: ${{ steps.chrome.outputs.chrome-path }}
       run: |
         echo "Chrome for Testing Stable: $(curl -s https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json | python3 -c 'import sys,json;print(json.load(sys.stdin)["channels"]["Stable"]["version"])')"
         if [ "$BILOBA_TEST_HIGH_FIDELITY" = "true" ]; then
-          echo "High-fidelity Chrome ($(command -v chromium)): $(chromium --version)"
-          [ "$(command -v chromium)" = "$RUNNER_TEMP/chrome-bin/chromium" ] || { echo "::error::chromium on PATH is not the installed Chrome"; exit 1; }
+          [ -n "$INSTALLED_CHROME" ] && [ "$BILOBA_CHROME" = "$INSTALLED_CHROME" ] || { echo "::error::BILOBA_CHROME ($BILOBA_CHROME) is not the installed Chrome ($INSTALLED_CHROME)"; exit 1; }
+          [ -x "$BILOBA_CHROME" ] || { echo "::error::BILOBA_CHROME ($BILOBA_CHROME) is not an executable file"; exit 1; }
+          echo "High-fidelity Chrome ($BILOBA_CHROME): $("$BILOBA_CHROME" --version)"
         fi
     # Ubuntu 23.10+ (the ubuntu-latest runner) restricts unprivileged user namespaces via AppArmor,
     # which Chrome's sandbox needs to start. Relax it so Chrome can launch with the sandbox intact.

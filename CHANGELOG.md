@@ -2,6 +2,7 @@
 
 ### Features
 
+- Go and TypeScript: the `BILOBA_CHROME` environment variable points Biloba at a full Chrome or Chromium binary, the way `BILOBA_CHROME_HEADLESS_SHELL` does for `chrome-headless-shell`. `HighFidelityHeadless()` now finds its Chrome through the same search as the TypeScript client's `headless` and `headful` modes, so both launch the same binary, and fails with instructions naming `BILOBA_CHROME` when it finds none. A `chromedp.ExecPath` passed to `ChromeFlags` still wins. On Windows both clients now fall back to Microsoft Edge when no Chrome is installed.
 - Go: Biloba now uses chromedp v0.24.2 and cdproto v0.160.13. Code that drops to chromedp through `b.Context` gets those versions' APIs, such as `chromedp.WithRuntimeDisabled`.
 
 ### Fixes

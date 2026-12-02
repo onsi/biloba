@@ -83,7 +83,7 @@ func warnIfChromeUnsupported(ginkgoT GinkgoTInterface, browserCtx context.Contex
 	}
 	upgrade := "npx @puppeteer/browsers install chrome-headless-shell@stable"
 	if highFidelity {
-		upgrade = "update the google-chrome on your PATH to the latest stable release"
+		upgrade = "update the Chrome Biloba launched (BILOBA_CHROME, or the Chrome found on your PATH) to the latest stable release"
 	}
 	ginkgoT.Printf("Biloba: detected Chrome %d, which is older than the minimum supported version (%d).\n"+
 		"  Biloba tracks the latest stable Chrome; older versions may behave unexpectedly.\n"+
@@ -155,6 +155,8 @@ type spinUpConfig struct {
 HighFidelityHeadless opts out of Biloba's default lightweight chrome-headless-shell and runs the full ("new") headless Chrome - the real browser - instead.
 
 By default Biloba favors pragmatism over realism: it drives chrome-headless-shell, the lightweight //content-based headless build, which is dramatically faster and parallelizes across processes.  Pass HighFidelityHeadless to [SpinUpChrome] when you need the realism of the full browser (precise compositing/rendering, extensions, etc.) and are willing to pay for it in speed.
+
+Biloba finds the full Chrome through the BILOBA_CHROME environment variable (a path to a Chrome or Chromium binary), then the usual install locations and PATH names for your OS.  A chromedp.ExecPath passed to [ChromeFlags] takes precedence over both.
 
 Read https://onsi.github.io/biloba/#headless-fidelity-chrome-headless-shell-by-default to learn more
 */
@@ -326,6 +328,19 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.WindowSize(1024, 768),
 	)
+	if cfg.highFidelity {
+		// Resolved here, not left to chromedp's own search, so this and the bilobad daemon pick the
+		// same binary: chromedp's search knows nothing of BILOBA_CHROME.  It precedes the caller's
+		// options so a chromedp.ExecPath passed through ChromeFlags still wins.
+		fullChromePath := locateFullChrome("")
+		if fullChromePath == "" && execPathOf(cfg.execAllocatorOptions) == "" {
+			ginkgoT.Fatalf("%s", fullChromeInstructions())
+			return ChromeConnection{}
+		}
+		if fullChromePath != "" {
+			opts = append(opts, chromedp.ExecPath(fullChromePath))
+		}
+	}
 	opts = append(opts, cfg.execAllocatorOptions...)
 	if interactive {
 		opts = append(opts, chromedp.Flag("headless", false))

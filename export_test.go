@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/chromedp/chromedp"
+
 	"github.com/onsi/biloba/engine"
 )
 
@@ -353,4 +355,22 @@ func SetTabAttachProbeForTest(timeout time.Duration, returned func()) func() {
 	previousTimeout, previousReturned := tabAttachTimeout, attachAttemptReturned
 	tabAttachTimeout, attachAttemptReturned = timeout, returned
 	return func() { tabAttachTimeout, attachAttemptReturned = previousTimeout, previousReturned }
+}
+
+// SetLocateFullChromeForTest replaces the full-Chrome search HighFidelityHeadless uses, so a spec can
+// drive the not-found path on a host that has Chrome installed.  Returns a restore func.
+func SetLocateFullChromeForTest(locate func(explicit string) string) func() {
+	previous := locateFullChrome
+	locateFullChrome = locate
+	return func() { locateFullChrome = previous }
+}
+
+// FullChromeInstructionsForTest exposes fullChromeInstructions for full_chrome_test.go.
+func FullChromeInstructionsForTest() string {
+	return fullChromeInstructions()
+}
+
+// ExecPathOfForTest exposes execPathOf for full_chrome_test.go.
+func ExecPathOfForTest(options ...chromedp.ExecAllocatorOption) string {
+	return execPathOf(options)
 }

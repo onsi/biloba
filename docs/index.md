@@ -356,6 +356,13 @@ biloba.SpinUpChrome(GinkgoT(), biloba.HighFidelityHeadless())
 
 This runs the full "new" headless Chrome (and Biloba transparently applies the window/viewport workarounds it needs).  You can mix philosophies just like with DOM interactions: keep the bulk of your suite fast on the shell, and run a focused, higher-fidelity suite where it earns its keep.
 
+Biloba looks for the full Chrome in this order:
+
+1. the `BILOBA_CHROME` environment variable (a path to a Chrome or Chromium binary),
+2. the usual install locations and `PATH` names for your OS (`/Applications/Google Chrome.app` on macOS; `google-chrome`, `chromium` and friends on Linux; `chrome.exe` and `msedge.exe` on Windows).
+
+A `chromedp.ExecPath(...)` passed through `biloba.ChromeFlags` still takes precedence.  If none of these turn up a Chrome, `SpinUpChrome` fails with instructions rather than leaving it to chromedp.  The TypeScript client's `mode: "headless"` and `mode: "headful"` use the same search, so both clients launch the same binary.
+
 ##### Getting the `chrome-headless-shell` binary
 
 `chrome-headless-shell` is distributed as a standalone binary (via [Chrome for Testing](https://developer.chrome.com/blog/chrome-for-testing)), separate from your regular Chrome install.  Biloba looks for it in this order:
@@ -4553,7 +4560,7 @@ Both `SpinUpChrome` and `ConnectToChrome` support a variety of configuration opt
 
 `SpinUpChrome(GinkgoT(), ...)` accepts a set of `SpinUpOption`s:
 
-- `biloba.HighFidelityHeadless()` runs the full ("new") headless Chrome instead of the default `chrome-headless-shell` (see [Headless Fidelity](#headless-fidelity-codechrome-headless-shellcode-by-default)).
+- `biloba.HighFidelityHeadless()` runs the full ("new") headless Chrome instead of the default `chrome-headless-shell` (see [Headless Fidelity](#headless-fidelity-codechrome-headless-shellcode-by-default)); the `BILOBA_CHROME` environment variable points it at a specific Chrome or Chromium binary.
 - `biloba.AutoInstallHeadlessShell()` downloads `chrome-headless-shell` via Chrome for Testing if it can't be found locally, instead of failing with instructions.
 - `biloba.HeadlessShellPath(path)` points Biloba at a specific `chrome-headless-shell` binary (the `BILOBA_CHROME_HEADLESS_SHELL` environment variable does the same).
 - `biloba.StartingWindowSize(width, height)` sets the default window size for all tabs.
