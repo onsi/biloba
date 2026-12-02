@@ -91,7 +91,7 @@ Repo-specific testing conventions (see `biloba_suite_test.go`):
 | Arbitrary JS (`Run`, `JSFunc`, `JSVar`, `EvaluateTo`) | `javascript.go` | `javascript_test.go` |
 | Navigation, console/stack-trace logging, console and page-error snapshots (`AllConsoleMessages`/`AllPageErrors`); the engine's Prepare boundary for the previous document's late events | `navigation.go`, `logging.go`; engine: `engine/console.go`, `engine/page_errors.go`, `engine/boundary.go` | `navigation_test.go`, `logging_test.go`; `engine/observations_test.go` |
 | chrome-headless-shell resolution (`BILOBA_CHROME_HEADLESS_SHELL`) | `headless_shell.go` | `headless_shell_test.go` |
-| Full-Chrome resolution for high-fidelity/headful (`BILOBA_CHROME`; `engine.LocateFullChrome` serves both clients) | `full_chrome.go`; engine: `engine/chrome.go` | `full_chrome_test.go`; `engine/chrome_test.go` |
+| Full-Chrome resolution for high-fidelity/headful (`BILOBA_CHROME`; `engine.LocateFullChrome` serves both clients) | `biloba.go` (`SpinUpChrome`); engine: `engine/chrome.go` | `full_chrome_test.go`; `engine/chrome_test.go` |
 | Browser-side primitives | `biloba.js` (copied to `engine/biloba.js` by `go generate ./engine`; captures the real timers so Biloba stays on real time under the page clock) | (exercised via Go tests) |
 | TypeScript client, daemon, engine, wire protocol | `typescript/`, `cmd/bilobad/`, `engine/`, `protocol/` | `typescript/test/`, each package's `*_test.go` (`make driver-test`) |
 

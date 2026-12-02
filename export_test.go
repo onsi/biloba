@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/chromedp/chromedp"
-
 	"github.com/onsi/biloba/engine"
 )
 
@@ -363,14 +361,4 @@ func SetLocateFullChromeForTest(locate func(explicit string) string) func() {
 	previous := locateFullChrome
 	locateFullChrome = locate
 	return func() { locateFullChrome = previous }
-}
-
-// FullChromeInstructionsForTest exposes fullChromeInstructions for full_chrome_test.go.
-func FullChromeInstructionsForTest() string {
-	return fullChromeInstructions()
-}
-
-// ExecPathOfForTest exposes execPathOf for full_chrome_test.go.
-func ExecPathOfForTest(options ...chromedp.ExecAllocatorOption) string {
-	return execPathOf(options)
 }

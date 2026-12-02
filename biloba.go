@@ -156,7 +156,7 @@ HighFidelityHeadless opts out of Biloba's default lightweight chrome-headless-sh
 
 By default Biloba favors pragmatism over realism: it drives chrome-headless-shell, the lightweight //content-based headless build, which is dramatically faster and parallelizes across processes.  Pass HighFidelityHeadless to [SpinUpChrome] when you need the realism of the full browser (precise compositing/rendering, extensions, etc.) and are willing to pay for it in speed.
 
-Biloba finds the full Chrome through the BILOBA_CHROME environment variable (a path to a Chrome or Chromium binary), then the usual install locations and PATH names for your OS.  A chromedp.ExecPath passed to [ChromeFlags] takes precedence over both.
+Biloba finds the full Chrome through the BILOBA_CHROME environment variable (a path to a Chrome or Chromium binary), then the usual install locations and PATH names for your OS.  A chromedp.ExecPath passed to [ChromeFlags] takes precedence over both.  If neither turns one up, chromedp's own search runs.
 
 Read https://onsi.github.io/biloba/#headless-fidelity-chrome-headless-shell-by-default to learn more
 */
@@ -296,6 +296,9 @@ func (b *Biloba) applyFocusEmulation() error {
 	})
 }
 
+// locateFullChrome is a var so specs can drive the not-found path on a host that has Chrome installed.
+var locateFullChrome = engine.LocateFullChrome
+
 // launchAttemptTimeout is how long each of SpinUpChrome's launch attempts waits for Chrome's DevTools
 // line.  Zero is engine.DefaultLaunchAttemptTimeout; specs shorten it (see export_test.go).
 var launchAttemptTimeout time.Duration
@@ -332,13 +335,10 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 		// Resolved here, not left to chromedp's own search, so this and the bilobad daemon pick the
 		// same binary: chromedp's search knows nothing of BILOBA_CHROME.  It precedes the caller's
 		// options so a chromedp.ExecPath passed through ChromeFlags still wins.
-		fullChromePath := locateFullChrome("")
-		if fullChromePath == "" && execPathOf(cfg.execAllocatorOptions) == "" {
-			ginkgoT.Fatalf("%s", fullChromeInstructions())
-			return ChromeConnection{}
-		}
-		if fullChromePath != "" {
+		if fullChromePath := locateFullChrome(""); fullChromePath != "" {
 			opts = append(opts, chromedp.ExecPath(fullChromePath))
+		} else {
+			ginkgoT.Printf("Biloba: found no full Chrome; leaving the search to chromedp.  Set %s=/path/to/chrome to choose one.\n", engine.FullChromeEnvVar)
 		}
 	}
 	opts = append(opts, cfg.execAllocatorOptions...)

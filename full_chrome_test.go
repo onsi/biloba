@@ -56,39 +56,16 @@ var _ = Describe("Finding a full Chrome for HighFidelityHeadless", Label("no-bro
 		Ω(envRecord).ShouldNot(BeAnExistingFile())
 	})
 
-	It("fails with instructions naming BILOBA_CHROME when no full Chrome is found", func() {
-		DeferCleanup(biloba.SetLocateFullChromeForTest(func(string) string { return "" }))
-
-		spinUpT := newBilobaT(GinkgoT())
-		connection := biloba.SpinUpChrome(spinUpT, biloba.HighFidelityHeadless())
-
-		Ω(connection.WebSocketURL).Should(BeEmpty())
-		Ω(spinUpT.failures).Should(ConsistOf(SatisfyAll(
-			ContainSubstring("could not find a full Chrome or Chromium"),
-			ContainSubstring("BILOBA_CHROME"),
-		)))
-	})
-
-	It("does not fail early when none is found but ChromeFlags names the executable", func() {
+	It("hints at BILOBA_CHROME and leaves the search to chromedp when none is found", func() {
 		DeferCleanup(biloba.SetLocateFullChromeForTest(func(string) string { return "" }))
 		script, record := writeRecordingChrome(GinkgoT().TempDir(), "flag-chrome")
 
 		spinUpT := newBilobaT(GinkgoT())
 		biloba.SpinUpChrome(spinUpT, biloba.HighFidelityHeadless(), biloba.ChromeFlags(chromedp.ExecPath(script)))
 
+		// ChromeFlags' ExecPath stands in for chromedp's own search, which would otherwise launch a real Chrome
 		Ω(record).Should(BeARegularFile())
 		Ω(spinUpT.failures).Should(ConsistOf(ContainSubstring("failed to spin up chrome")))
-	})
-
-	It("reads back the executable path ChromeFlags-style options select", func() {
-		Ω(biloba.ExecPathOfForTest()).Should(BeEmpty())
-		Ω(biloba.ExecPathOfForTest(chromedp.NoSandbox)).Should(BeEmpty())
-		Ω(biloba.ExecPathOfForTest(chromedp.ExecPath("/nonexistent/chrome-a"), chromedp.ExecPath("/nonexistent/chrome-b"))).Should(Equal("/nonexistent/chrome-b"))
-	})
-
-	It("names the env var and the PATH remedy in its instructions", func() {
-		msg := biloba.FullChromeInstructionsForTest()
-		Ω(msg).Should(ContainSubstring("BILOBA_CHROME=/path/to/chrome"))
-		Ω(msg).Should(ContainSubstring("PATH"))
+		Ω(string(spinUpT.buffer.Contents())).Should(ContainSubstring("BILOBA_CHROME=/path/to/chrome"))
 	})
 })

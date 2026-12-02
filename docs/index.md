@@ -361,7 +361,7 @@ Biloba looks for the full Chrome in this order:
 1. the `BILOBA_CHROME` environment variable (a path to a Chrome or Chromium binary),
 2. the usual install locations and `PATH` names for your OS (`/Applications/Google Chrome.app` on macOS; `google-chrome`, `chromium` and friends on Linux; `chrome.exe` and `msedge.exe` on Windows).
 
-A `chromedp.ExecPath(...)` passed through `biloba.ChromeFlags` still takes precedence.  If none of these turn up a Chrome, `SpinUpChrome` fails with instructions rather than leaving it to chromedp.  The TypeScript client's `mode: "headless"` and `mode: "headful"` use the same search, so both clients launch the same binary.
+A `chromedp.ExecPath(...)` passed through `biloba.ChromeFlags` still takes precedence.  If none of these turn up a Chrome, `SpinUpChrome` prints a hint naming `BILOBA_CHROME` and leaves the search to chromedp.  The TypeScript client's `mode: "headless"` and `mode: "headful"` use the same search, so both clients launch the same binary.
 
 ##### Getting the `chrome-headless-shell` binary
 
