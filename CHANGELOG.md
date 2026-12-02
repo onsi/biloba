@@ -6,6 +6,8 @@
 
 ### Fixes
 
+- Go: `ConnectToChrome` can now attach to a hosted browser through a `wss://` address that carries its own path and token, such as `BilobaConfigWithChromeConnection(ChromeConnection{WebSocketURL: "wss://browser.example.com/session/ID?token=..."})`. Biloba follows chromedp v0.24.2's rule: only a bare address of Chrome's debugging port (no query, and a path of nothing, `/`, `/json` or `/json/version`) is looked up at `/json/version` - over `https` for `wss`, and an answer other than 200 OK means the address is used as given. Any other address is used as given, and a host name is replaced by its IP only for `ws`, never `wss`, so TLS still sees the name. A failed dial no longer shows the address's query, which can hold a token.
+
 ## 0.23.0
 
 ### Breaking Changes

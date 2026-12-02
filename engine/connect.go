@@ -78,9 +78,9 @@ func (a *connectionAllocator) Allocate(ctx context.Context, opts ...chromedp.Bro
 
 /*
 NewRemoteAllocator is remote.NewAllocator, attaching to a running Chrome at wsURL through a Biloba
-connection (see transport.go).  modifyURL resolves the address with modifyWebSocketURL (an IP for
-the host, and /json/version for an address without /devtools/browser/); without it the address is
-used as given.
+connection (see transport.go).  modifyURL resolves the address with modifyWebSocketURL, which looks
+a bare debugging-port address up at /json/version and leaves every other address as given; without
+it the address is used as given.
 */
 func NewRemoteAllocator(parent context.Context, wsURL string, modifyURL bool, slowf func(string, ...any)) (context.Context, context.CancelFunc) {
 	return chromedp.NewAllocatorContext(parent, &attachAllocator{wsURL: wsURL, modifyURL: modifyURL, slowf: slowf})
@@ -119,7 +119,7 @@ func (a *attachAllocator) Allocate(ctx context.Context, opts ...chromedp.Browser
 	defer dialCancel()
 	ws, err := remote.DialContext(dialCtx, wsURL)
 	if err != nil {
-		return nil, fmt.Errorf("could not dial %q: %w", wsURL, err)
+		return nil, fmt.Errorf("could not dial %q: %w", redactURL(wsURL), redactError{err, wsURL})
 	}
 	conn := newConnection(ws, a.slowf)
 	browser, err := chromedp.NewBrowserTransport(wctx, conn, opts...)
@@ -133,74 +133,158 @@ func (a *attachAllocator) Allocate(ctx context.Context, opts ...chromedp.Browser
 func (a *attachAllocator) Wait()          { a.wg.Wait() }
 func (a *attachAllocator) Attaches() bool { return true }
 
-// modifyWebSocketURL is Biloba's own address resolution for attaching to a running Chrome; it does
-// not use chromedp's remote allocator.  Since Chrome 66 a DevTools client must send the Host header as an IP
-// address or "localhost", so a host name is resolved first; an address that does not name a browser
-// endpoint is looked up from http://host:port/json/version.
+// discoveryTimeout bounds the request to /json/version.
+const discoveryTimeout = 20 * time.Second
+
+// finder resolves the address of a browser.  The tests set its fields; modifyWebSocketURL uses
+// defaultFinder.
+type finder struct {
+	lookupIP func(ctx context.Context, host string) ([]net.IPAddr, error)
+	client   *http.Client
+}
+
+var defaultFinder = finder{lookupIP: net.DefaultResolver.LookupIPAddr, client: http.DefaultClient}
+
+/*
+modifyWebSocketURL returns the address to dial for wsURL, following chromedp's remote allocator:
+
+  - A bare address of Chrome's debugging port (no query, and a path of "", "/", "/json" or
+    "/json/version") is looked up at /json/version, over https for wss.  If the answer is not 200 OK
+    the address is used as given.
+  - An address with /devtools/browser/ in its path is used as given, except that for ws a host name
+    is replaced by its IP, since Chrome refuses a Host header that is neither an IP nor localhost.
+    wss keeps its host name: TLS needs it, and the rule exists only for the debugging port.
+  - Any other address, with another path or a query (a hosted browser service), is used as given.
+*/
 func modifyWebSocketURL(ctx context.Context, wsURL string) (string, error) {
-	lctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	if strings.Contains(wsURL, "/devtools/browser/") {
-		return forceIP(lctx, wsURL)
-	}
+	return defaultFinder.find(ctx, wsURL)
+}
+
+func (f finder) find(ctx context.Context, wsURL string) (string, error) {
 	u, err := url.Parse(wsURL)
 	if err != nil {
 		return "", err
 	}
-	u.Scheme = "http"
-	host, port, err := net.SplitHostPort(u.Host)
+	secure := u.Scheme == "wss" || u.Scheme == "https"
+	switch {
+	case strings.Contains(u.Path, "/devtools/browser/"):
+		if secure {
+			return wsURL, nil
+		}
+		host, err := f.resolveHost(ctx, u.Hostname())
+		if err != nil {
+			return "", err
+		}
+		u.Host = joinHostPort(host, u.Port())
+		return u.String(), nil
+	case u.RawQuery != "" || u.ForceQuery || !isBarePath(u.Path):
+		return wsURL, nil
+	}
+	return f.discover(ctx, wsURL, u, secure)
+}
+
+func isBarePath(path string) bool {
+	switch strings.TrimSuffix(path, "/") {
+	case "", "/json", "/json/version":
+		return true
+	}
+	return false
+}
+
+// discover asks the debugging port at u for the browser's websocket address.  The request carries
+// no query, user or fragment.
+func (f finder) discover(ctx context.Context, wsURL string, u *url.URL, secure bool) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+	defer cancel()
+
+	d := &url.URL{Scheme: "http", Host: u.Host, Path: "/json/version"}
+	if secure {
+		d.Scheme = "https"
+	} else {
+		host, err := f.resolveHost(ctx, u.Hostname())
+		if err != nil {
+			return "", err
+		}
+		d.Host = joinHostPort(host, u.Port())
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.String(), nil)
 	if err != nil {
 		return "", err
 	}
-	if host, err = resolveHost(lctx, host); err != nil {
-		return "", err
-	}
-	u.Host = net.JoinHostPort(host, port)
-	u.Path = "/json/version"
-	req, err := http.NewRequestWithContext(lctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := f.client.Do(req)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		// Chrome always answers, so this is another service and the address is its websocket.
+		return wsURL, nil
+	}
 	var result struct {
 		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", err
+		return "", fmt.Errorf("reading %s: %w", d, err)
 	}
 	if result.WebSocketDebuggerURL == "" {
-		return "", fmt.Errorf("%s names no webSocketDebuggerUrl", u)
+		return "", fmt.Errorf("reading %s: no webSocketDebuggerUrl", d)
 	}
 	return result.WebSocketDebuggerURL, nil
 }
 
-func forceIP(ctx context.Context, wsURL string) (string, error) {
-	u, err := url.Parse(wsURL)
-	if err != nil {
-		return "", err
-	}
-	host, port, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		return "", err
-	}
-	if host, err = resolveHost(ctx, host); err != nil {
-		return "", err
-	}
-	u.Host = net.JoinHostPort(host, port)
-	return u.String(), nil
-}
-
-func resolveHost(ctx context.Context, host string) (string, error) {
+func (f finder) resolveHost(ctx context.Context, host string) (string, error) {
 	if host == "localhost" || net.ParseIP(host) != nil {
 		return host, nil
 	}
-	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	addrs, err := f.lookupIP(ctx, host)
 	if err != nil {
 		return "", err
 	}
+	if len(addrs) == 0 {
+		return "", &net.DNSError{Err: "no addresses", Name: host, IsNotFound: true}
+	}
 	return addrs[0].IP.String(), nil
+}
+
+func joinHostPort(host, port string) string {
+	if port != "" {
+		return net.JoinHostPort(host, port)
+	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]"
+	}
+	return host
+}
+
+// redactError is err with the user and query of wsURL left out of its message: the dialer's own
+// errors quote the whole address, and the query can hold a token.
+type redactError struct {
+	err   error
+	wsURL string
+}
+
+func (e redactError) Error() string {
+	msg := e.err.Error()
+	if u, err := url.Parse(e.wsURL); err == nil {
+		if u.RawQuery != "" {
+			msg = strings.ReplaceAll(msg, "?"+u.RawQuery, "")
+		}
+		if u.User != nil {
+			msg = strings.ReplaceAll(msg, u.User.String()+"@", "")
+		}
+	}
+	return msg
+}
+
+func (e redactError) Unwrap() error { return e.err }
+
+// redactURL drops the user, query and fragment, so an error never shows a token a hosted browser
+// service puts in its address.
+func redactURL(wsURL string) string {
+	u, err := url.Parse(wsURL)
+	if err != nil {
+		return "the websocket address"
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
 }
