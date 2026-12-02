@@ -47,9 +47,9 @@ var _ = SynchronizedBeforeSuite(func() {
 	// (used by the high-fidelity CI lane).
 	opts := []biloba.SpinUpOption{biloba.AutoInstallHeadlessShell()}
 	if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") != "" {
-		// The high-fidelity lane drives the runner's installed google-chrome, whose
-		// per-binary AppArmor profile blocks Chrome's sandbox on Ubuntu 23.10+ even
-		// after relaxing apparmor_restrict_unprivileged_userns. High-fidelity is about
+		// Chrome's sandbox needs unprivileged user namespaces, which Ubuntu 23.10+ restricts
+		// through AppArmor, per binary.  Relaxing apparmor_restrict_unprivileged_userns in CI
+		// covers most Chrome installs but not every AppArmor profile.  High-fidelity is about
 		// rendering realism, not sandbox realism, so --no-sandbox here is harmless.
 		opts = []biloba.SpinUpOption{biloba.HighFidelityHeadless(), biloba.ChromeFlags(chromedp.NoSandbox)}
 	}

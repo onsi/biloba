@@ -1,11 +1,12 @@
 name: chrome-tracking
 
 # Biloba tracks the latest stable Chrome.  The default (pragmatic) lane auto-installs the latest
-# chrome-headless-shell from Chrome for Testing on every run, and the high-fidelity lane drives the
-# runner's pre-installed google-chrome (which GitHub keeps current) - so a daily scheduled run
-# naturally exercises whatever Chrome just shipped.  This catches a scrollIntoView-style breaking
-# change proactively (before a user, or a release, hits it).  When a scheduled run fails we open (or
-# comment on) a tracking issue so the regression surfaces without anyone watching the Actions tab.
+# chrome-headless-shell from Chrome for Testing on every run, and the high-fidelity lane installs
+# the latest stable full Chrome from Chrome for Testing - not the runner image's google-chrome,
+# which lags a release by days - so a daily scheduled run exercises whatever Chrome just shipped.
+# This catches a scrollIntoView-style breaking change proactively (before a user, or a release, hits
+# it).  When a scheduled run fails we open (or comment on) a tracking issue so the regression
+# surfaces without anyone watching the Actions tab.
 
 on:
   schedule:
@@ -35,13 +36,33 @@ jobs:
     - uses: actions/setup-go@v6
       with:
         go-version-file: 'go.mod'
+    # The high-fidelity lane runs the full Chrome that Biloba finds on PATH (HighFidelityHeadless has
+    # no path option or env var), and chromedp tries "chromium" before the runner's "google-chrome".
+    # So expose the freshly installed binary under that name at the front of PATH.
+    - name: Install latest stable Chrome
+      if: matrix.high_fidelity == 'true'
+      id: chrome
+      uses: browser-actions/setup-chrome@v2
+      with:
+        chrome-version: stable
+    - name: Put installed Chrome first on PATH
+      if: matrix.high_fidelity == 'true'
+      env:
+        CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/chrome-bin"
+        ln -s "$CHROME_PATH" "$RUNNER_TEMP/chrome-bin/chromium"
+        echo "$RUNNER_TEMP/chrome-bin" >> "$GITHUB_PATH"
     # Record the Chrome versions this run exercised, so the build log captures exactly what shipped
     # (the default lane auto-installs the Chrome for Testing Stable below; the high-fidelity lane
-    # uses the google-chrome printed here).
+    # uses the chromium on PATH, which must be the Chrome installed above).
     - name: Report Chrome versions
       run: |
-        echo "Runner google-chrome: $(google-chrome --version 2>/dev/null || echo 'n/a')"
         echo "Chrome for Testing Stable: $(curl -s https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json | python3 -c 'import sys,json;print(json.load(sys.stdin)["channels"]["Stable"]["version"])')"
+        if [ "$BILOBA_TEST_HIGH_FIDELITY" = "true" ]; then
+          echo "High-fidelity Chrome ($(command -v chromium)): $(chromium --version)"
+          [ "$(command -v chromium)" = "$RUNNER_TEMP/chrome-bin/chromium" ] || { echo "::error::chromium on PATH is not the installed Chrome"; exit 1; }
+        fi
     # Ubuntu 23.10+ (the ubuntu-latest runner) restricts unprivileged user namespaces via AppArmor,
     # which Chrome's sandbox needs to start. Relax it so Chrome can launch with the sandbox intact.
     # https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md
