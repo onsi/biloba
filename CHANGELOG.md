@@ -2,6 +2,8 @@
 
 ### Features
 
+- Go: Biloba now uses chromedp v0.24.2 and cdproto v0.160.13. Code that drops to chromedp through `b.Context` gets those versions' APIs, such as `chromedp.WithRuntimeDisabled`.
+
 ### Fixes
 
 ## 0.23.0
