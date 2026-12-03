@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -263,19 +264,23 @@ func joinHostPort(host, port string) string {
 	return host
 }
 
-// parseAddress parses a websocket address.  A parse error quotes the address, which can hold a token,
-// so the error returned carries only the reason.
+// parseAddress parses a websocket address.  A parse error quotes the address, and its reason can
+// quote part of it (a password with a "/" becomes the "port"), so the error returned carries only the
+// reason with its quoted text dropped, and wraps nothing.
 func parseAddress(wsURL string) (*url.URL, error) {
 	u, err := url.Parse(wsURL)
 	if err != nil {
+		reason := "the address does not parse"
 		var uerr *url.Error
 		if errors.As(err, &uerr) {
-			err = uerr.Err
+			reason = quotedText.ReplaceAllString(uerr.Err.Error(), `"…"`)
 		}
-		return nil, fmt.Errorf("the websocket address is not a valid URL: %w", err)
+		return nil, errors.New("the websocket address is not a valid URL: " + reason)
 	}
 	return u, nil
 }
+
+var quotedText = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 
 // redactError is err with every occurrence of the address wsURL in its message replaced by the
 // address without its user, query and fragment: the dialer's errors quote the whole address, and the

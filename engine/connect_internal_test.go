@@ -235,4 +235,20 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 			}
 		}
 	})
+
+	ginkgo.It("keeps a password out of the reason an address does not parse", func() {
+		for address, secret := range map[string]string{
+			"wss://alice:ab/cd@h.example/session":   "ab",
+			"wss://alice:12ab?cd@h.example/session": "12ab",
+			"wss://alice:p%zzw@h.example/session":   "zz",
+		} {
+			for _, modifyURL := range []bool{false, true} {
+				err := allocateError(address, modifyURL)
+				gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("not a valid URL")), address)
+				for e := err; e != nil; e = errors.Unwrap(e) {
+					gomega.Expect(e.Error()).NotTo(gomega.ContainSubstring(secret), address)
+				}
+			}
+		}
+	})
 })
