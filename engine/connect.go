@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -127,7 +126,8 @@ func (a *attachAllocator) Allocate(ctx context.Context, opts ...chromedp.Browser
 	defer dialCancel()
 	ws, err := remote.DialContext(dialCtx, wsURL)
 	if err != nil {
-		return nil, fmt.Errorf("could not dial %q: %w", redactURL(wsURL), redactError{err, wsURL})
+		// chromedp's errors leave out the user, query and fragment of the address, as redactURL does
+		return nil, fmt.Errorf("could not dial %q: %w", redactURL(wsURL), err)
 	}
 	conn := newConnection(ws, a.slowf)
 	browser, err := chromedp.NewBrowserTransport(wctx, conn, opts...)
@@ -281,49 +281,6 @@ func parseAddress(wsURL string) (*url.URL, error) {
 }
 
 var quotedText = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
-
-// redactError is err with every occurrence of the address wsURL in its message replaced by the
-// address without its user, query and fragment: the dialer's errors quote the whole address, and the
-// query can hold a token.  The dialer shows it with an http or https scheme, without its fragment, with a password
-// replaced by "***", and with the quotes of a %q escaped.  wsURL must parse (see parseAddress).
-type redactError struct {
-	err   error
-	wsURL string
-}
-
-func (e redactError) Error() string {
-	msg := e.err.Error()
-	u, err := url.Parse(e.wsURL)
-	if err != nil {
-		return msg
-	}
-	quoted := func(s string) string { return strings.Trim(strconv.Quote(s), `"`) }
-	replace := func(shown, form string) {
-		if form != shown {
-			msg = strings.ReplaceAll(msg, form, shown)
-			msg = strings.ReplaceAll(msg, quoted(form), quoted(shown))
-		}
-	}
-	replace(redactURL(e.wsURL), e.wsURL)
-	for _, scheme := range []string{u.Scheme, map[string]string{"ws": "http", "wss": "https"}[u.Scheme]} {
-		if scheme == "" {
-			continue
-		}
-		v := *u
-		v.Scheme = scheme
-		v.Fragment, v.RawFragment = "", "" // a request has none
-		shown := redactURL(v.String())
-		replace(shown, v.String())
-		replace(shown, v.Redacted())
-		if _, hasPassword := u.User.Password(); hasPassword {
-			// net/http shows a password as ***
-			replace(shown, strings.Replace(v.Redacted(), ":xxxxx@", ":***@", 1))
-		}
-	}
-	return msg
-}
-
-func (e redactError) Unwrap() error { return e.err }
 
 // redactURL drops the user, query and fragment, so an error never shows a token a hosted browser
 // service puts in its address.

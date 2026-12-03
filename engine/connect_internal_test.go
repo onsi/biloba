@@ -200,27 +200,33 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 		gomega.Expect(err).To(gomega.HaveOccurred())
 		return err
 	}
+	// expectHidden fails if err, or any error it wraps, shows one of secrets.
+	expectHidden := func(err error, address string, secrets ...string) {
+		for e := err; e != nil; e = errors.Unwrap(e) {
+			for _, secret := range secrets {
+				gomega.Expect(e.Error()).NotTo(gomega.ContainSubstring(secret), address)
+			}
+		}
+	}
 
 	ginkgo.It("leaves the query out of a dial error, since it can hold a token", func() {
 		for _, modifyURL := range []bool{false, true} {
 			err := allocateError("ws://127.0.0.1:1/devtools/browser/abc?token=SECRET", modifyURL)
 			gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("could not dial")))
 			gomega.Expect(err.Error()).To(gomega.ContainSubstring("ws://127.0.0.1:1/devtools/browser/abc"))
-			gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring("SECRET"))
+			expectHidden(err, "", "SECRET")
 			gomega.Expect(errors.Is(err, syscall.ECONNREFUSED)).To(gomega.BeTrue(), err.Error())
 		}
 	})
 
-	ginkgo.It("leaves the user, password and a quoted query out of a dial error, and nothing else", func() {
+	ginkgo.It("leaves the user, password, a quoted query and a fragment out of a dial error and every error it wraps, and nothing else", func() {
 		for _, address := range []string{
 			`ws://alice:hunter2@127.0.0.1:1/devtools/browser/abc?token="SECRET"&a=1b`,
 			`ws://alice@127.0.0.1:1/devtools/browser/abc?token=SECRET\"x#frag`,
 			`wss://alice:hunter2@127.0.0.1:1/devtools/browser/abc?token=SECRET`,
 		} {
 			err := allocateError(address, false)
-			for _, secret := range []string{"SECRET", "hunter2", "alice"} {
-				gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring(secret), address)
-			}
+			expectHidden(err, address, "SECRET", "hunter2", "alice", "frag")
 			gomega.Expect(err.Error()).To(gomega.ContainSubstring("127.0.0.1:1/devtools/browser/abc"), address)
 			gomega.Expect(errors.Is(err, syscall.ECONNREFUSED)).To(gomega.BeTrue(), err.Error())
 		}
@@ -231,7 +237,7 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 			for _, modifyURL := range []bool{false, true} {
 				err := allocateError(address, modifyURL)
 				gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("not a valid URL")))
-				gomega.Expect(err.Error()).NotTo(gomega.ContainSubstring("SECRET"))
+				expectHidden(err, address, "SECRET")
 			}
 		}
 	})
@@ -245,9 +251,7 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 			for _, modifyURL := range []bool{false, true} {
 				err := allocateError(address, modifyURL)
 				gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("not a valid URL")), address)
-				for e := err; e != nil; e = errors.Unwrap(e) {
-					gomega.Expect(e.Error()).NotTo(gomega.ContainSubstring(secret), address)
-				}
+				expectHidden(err, address, secret)
 			}
 		}
 	})

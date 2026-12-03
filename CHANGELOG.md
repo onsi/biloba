@@ -1,12 +1,16 @@
 ## Unreleased
 
+### Breaking Changes
+
+- Go: Biloba requires chromedp v0.24.3 or later.
+
 ### Features
 
 - Go and TypeScript: the `BILOBA_CHROME` environment variable points Biloba at a full Chrome or Chromium binary, the way `BILOBA_CHROME_HEADLESS_SHELL` does for `chrome-headless-shell`. `HighFidelityHeadless()` now finds its Chrome through the same search as the TypeScript client's `headless` and `headful` modes, so both launch the same binary. A `chromedp.ExecPath` passed to `ChromeFlags` still wins, and when the search finds nothing Biloba prints a hint naming `BILOBA_CHROME` and leaves it to chromedp. The TypeScript client now also falls back to Microsoft Edge on Windows when no Chrome is installed, as the Go client already did. On Linux, `HighFidelityHeadless()` no longer picks a `headless_shell` or `headless-shell` binary when a full Chrome or Chromium is present (chromedp's search used to try those first); with no full Chrome found, chromedp's search still runs.
 
 ### Fixes
 
-- Go: `ConnectToChrome` can now attach to a hosted browser through a `wss://` address that carries its own path and token, such as `BilobaConfigWithChromeConnection(ChromeConnection{WebSocketURL: "wss://browser.example.com/session/ID?token=..."})`. Biloba follows chromedp v0.24.2's rule: only a bare address of Chrome's debugging port (no query, and a path of nothing, `/`, `/json` or `/json/version`) is looked up at `/json/version` - over `https` for `wss`, and an answer other than 200 OK means the address is used as given. Any other address is used as given - including paths that used to be looked up, such as `/json/list` or `/devtools/page/ID`. A host name is replaced by its IP only for a `ws` `/devtools/browser/` address and for the lookup of a bare address; every other address keeps its name, and `wss` always does, so TLS still sees it. An error no longer shows the address's user, query or fragment, which can hold a token, and an address that is not a valid URL is reported without being quoted, with any quoted part of the reason dropped (a password with a `/` in it would otherwise show there).
+- Go: `ConnectToChrome` can now attach to a hosted browser through a `wss://` address that carries its own path and token, such as `BilobaConfigWithChromeConnection(ChromeConnection{WebSocketURL: "wss://browser.example.com/session/ID?token=..."})`. Biloba follows chromedp v0.24.2's rule: only a bare address of Chrome's debugging port (no query, and a path of nothing, `/`, `/json` or `/json/version`) is looked up at `/json/version` - over `https` for `wss`, and an answer other than 200 OK means the address is used as given. Any other address is used as given - including paths that used to be looked up, such as `/json/list` or `/devtools/page/ID`. A host name is replaced by its IP only for a `ws` `/devtools/browser/` address and for the lookup of a bare address; every other address keeps its name, and `wss` always does, so TLS still sees it. An error, and every error it wraps, no longer shows the address's user, query or fragment, which can hold a token (chromedp v0.24.3 stops its own dial errors from showing them), and an address that is not a valid URL is reported without being quoted, with any quoted part of the reason dropped (a password with a `/` in it would otherwise show there).
 
 ## 0.23.0
 
