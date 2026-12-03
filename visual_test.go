@@ -843,7 +843,7 @@ var _ = Describe("Visual assertions", func() {
 			}
 		}
 
-		Describe("the baselines directory", Label("no-browser"), func() {
+		Describe("the baselines directory", func() {
 			BeforeEach(func() { setEnv("BILOBA_SCREENSHOT_BASELINES_DIR", "") })
 
 			It("defaults to ./biloba-baselines", func() {
@@ -896,7 +896,7 @@ var _ = Describe("Visual assertions", func() {
 			})
 		})
 
-		Describe("BILOBA_UPDATE_SCREENSHOTS", Label("no-browser"), func() {
+		Describe("BILOBA_UPDATE_SCREENSHOTS", func() {
 			BeforeEach(func() { setEnv("BILOBA_UPDATE_SCREENSHOTS", "") })
 
 			It("accepts the common truthy and falsy spellings", func() {

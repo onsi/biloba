@@ -516,7 +516,7 @@ var _ = Describe("Screenshots", func() {
 		})
 	})
 
-	Describe("BilobaConfigInlineScreenshots", Label("no-browser"), func() {
+	Describe("BilobaConfigInlineScreenshots", func() {
 		var origTermProgram, origInline string
 		var restoreDetector func()
 

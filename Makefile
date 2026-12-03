@@ -6,7 +6,7 @@
 GINKGO := go run github.com/onsi/ginkgo/v2/ginkgo
 BILOBA_VERSION := $(shell sed -n 's/^const BILOBA_VERSION = "\([^"]*\)"/\1/p' biloba.go)
 
-.PHONY: test test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions
+.PHONY: test test-no-browser test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions
 
 ## check-plugins: validate plugin manifests, versions, namespaces, skill names, and client separation.
 check-plugins:
@@ -44,6 +44,11 @@ packaging-check: npm-pack
 ## test: standard headless (chrome-headless-shell) suite - parallel + randomized. Your default.
 test:
 	$(GINKGO) -r -p --randomize-all --randomize-suites
+
+## test-no-browser: the root and engine specs that never touch a browser. Starts no Chrome (and
+## installs none), so it is the fast loop and works without Chrome; CI runs it with Chrome unreachable.
+test-no-browser:
+	$(GINKGO) -p --randomize-all --label-filter=no-browser . ./engine
 
 ## test-all: both fidelity lanes CI runs - the default headless-shell lane, then the full ("new")
 ## headless google-chrome lane. Run before changes that touch tab/Chrome lifecycle.

@@ -19,6 +19,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 	. "github.com/onsi/ginkgo/v2"
+	"github.com/onsi/ginkgo/v2/types"
 	. "github.com/onsi/gomega"
 
 	"github.com/onsi/biloba/engine"
@@ -344,7 +345,21 @@ func chromePath() string {
 	return path
 }
 
+// chromeNotNeeded reports whether the configured label filter rules out every spec that needs a
+// browser, in which case the suite neither resolves, installs nor starts Chrome (the httptest
+// server still runs, since browser-free specs may use it).
+//
+// This relies on `no-browser` being the only Ginkgo label any spec in this suite carries: a filter
+// that rejects an unlabelled spec therefore rejects every browser spec, and only browser-free specs
+// can run.  It must be revisited if browser specs ever get a label of their own.
+func chromeNotNeeded() bool {
+	return !Labels{}.MatchesLabelFilter(GinkgoLabelFilter())
+}
+
 var _ = SynchronizedBeforeSuite(func() []byte {
+	if chromeNotNeeded() {
+		return nil
+	}
 	return []byte(chromePath())
 }, func(chromeExecutable []byte) {
 	server = httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -445,12 +460,27 @@ var _ = SynchronizedBeforeSuite(func() []byte {
 		}
 		fmt.Fprint(response, `<!doctype html><a data-testid="go" href="/destination">Go</a><button aria-label="Save">Save</button><input data-testid="name"><input data-testid="upload" type="file"><div id="status">loading</div><div data-testid="drag-source" style="width:40px;height:40px;background:red"></div><div data-testid="drop-target" style="width:100px;height:80px;background:blue;margin-left:200px"></div><div id="drag-status">waiting</div><script>document.querySelector('button').onclick=()=>{document.querySelector('#status').textContent='saved'};setTimeout(()=>{if(document.querySelector('#status').textContent==='loading')document.querySelector('#status').textContent='ready'},30);let dragging=false;document.querySelector('[data-testid="drag-source"]').onpointerdown=()=>dragging=true;document.onpointerup=e=>{if(dragging&&document.querySelector('[data-testid="drop-target"]').contains(document.elementFromPoint(e.clientX,e.clientY)))document.querySelector('#drag-status').textContent='dropped';dragging=false}</script>`)
 	}))
+	if chromeNotNeeded() {
+		return
+	}
 	var err error
 	browser, err = engine.StartBrowser(context.Background(), engine.BrowserConfig{
 		ExecutablePath: string(chromeExecutable),
 		ArtifactDir:    GinkgoT().TempDir(),
 	})
 	Expect(err).NotTo(HaveOccurred())
+})
+
+var _ = BeforeEach(func() {
+	if matches, _ := CurrentSpecReport().MatchesLabelFilter("!no-browser"); matches && browser == nil {
+		Fail("the label filter ruled out Chrome, but this spec needs it: label a spec no-browser only if it never touches browser")
+	}
+})
+
+var _ = ReportAfterEach(func(report SpecReport) {
+	if browser == nil && report.State.Is(types.SpecStatePanicked) {
+		fmt.Fprintln(GinkgoWriter, "Chrome was skipped by the label filter, so browser is nil: a spec labelled no-browser that touches browser panics like this.  Drop the label from the spec.")
+	}
 })
 
 var _ = AfterSuite(func() {

@@ -40,7 +40,20 @@ var fixtureServer string
 var crossOriginFixtureServer string
 var failures []string
 
+// chromeNotNeeded reports whether the configured label filter rules out every spec that needs a
+// browser, in which case the suite neither resolves, installs, starts nor connects to Chrome.
+//
+// This relies on `no-browser` being the only Ginkgo label any spec in this suite carries: a filter
+// that rejects an unlabelled spec therefore rejects every browser spec, and only browser-free specs
+// can run.  It must be revisited if browser specs ever get a label of their own.
+func chromeNotNeeded() bool {
+	return !Labels{}.MatchesLabelFilter(GinkgoLabelFilter())
+}
+
 var _ = SynchronizedBeforeSuite(func() {
+	if chromeNotNeeded() {
+		return
+	}
 	// Biloba's own suite runs in the default (pragmatic) chrome-headless-shell mode and
 	// auto-installs the binary so a fresh checkout / CI runs zero-config. Setting
 	// BILOBA_TEST_HIGH_FIDELITY exercises the full ("new") headless Chrome path instead
@@ -66,9 +79,12 @@ var _ = SynchronizedBeforeSuite(func() {
 	// inline-imgcat specs assert against. Specs that exercise automation mode opt in locally via
 	// biloba.SetAutomationDetectedForTest.
 	biloba.SetAutomationDetectedForTest(func() bool { return false })
-	b = biloba.ConnectToChrome(gt) //, biloba.BilobaConfigDebugLogging())
-	Ω(gt.failures).Should(BeEmpty(), "ConnectToChrome failed during suite setup")
-	Ω(b).ShouldNot(BeNil())
+	// Under a label filter that rules out browser specs there is no Chrome to connect to, and b stays nil.
+	if !chromeNotNeeded() {
+		b = biloba.ConnectToChrome(gt) //, biloba.BilobaConfigDebugLogging())
+		Ω(gt.failures).Should(BeEmpty(), "ConnectToChrome failed during suite setup")
+		Ω(b).ShouldNot(BeNil())
+	}
 	ServeFixtures()
 
 	// Gomega's 1s default is too tight for this suite. Every bare Eventually here is guarding a
@@ -88,6 +104,9 @@ var _ = SynchronizedBeforeSuite(func() {
 var _ = BeforeEach(func() {
 	gt.reset()
 	if matches, _ := CurrentSpecReport().MatchesLabelFilter("!no-browser"); matches {
+		if b == nil {
+			Fail("the label filter ruled out Chrome, but this spec needs it: label a spec no-browser only if it never touches b")
+		}
 		b.Prepare()
 	}
 }, OncePerOrdered)
@@ -110,6 +129,9 @@ var leakedSpec struct {
 }
 
 var _ = ReportAfterEach(func(report SpecReport) {
+	if b == nil && report.State.Is(types.SpecStatePanicked) {
+		fmt.Fprintln(GinkgoWriter, "Chrome was skipped by the label filter, so b is nil: a spec labelled no-browser that touches b, or ConnectToChrome, panics like this.  Drop the label from the spec.")
+	}
 	for _, progressReport := range report.ProgressReports {
 		// Ginkgo's own wording for a node that did not exit within its grace period
 		if strings.Contains(progressReport.Message, "failed to exit in time") {

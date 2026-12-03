@@ -52,7 +52,7 @@ Repo-specific testing conventions (see `biloba_suite_test.go`):
 - A shared `b` is set up in `SynchronizedBeforeSuite` (spin up Chrome on process 1, connect on all). `b.Prepare()` runs in a `BeforeEach` with `OncePerOrdered`.
 - Specs serve HTML from `./fixtures/*.html` via a `ghttp` server at `fixtureServer`. Add a fixture file when you need new DOM to test against.
 - Biloba is wired to a custom `*bilobaT` (`gt`) that **captures** `Fatal`/`Fatalf` into `gt.failures` instead of aborting. To assert that a Biloba call *should* fail the test, call it and then `ExpectFailures(<string or matcher>...)`. An `AfterEach` guards that every expected failure was asserted.
-- Use the `no-browser` label for specs that must skip `b.Prepare()`.
+- Use the `no-browser` label only for specs that never touch the browser. Under a `no-browser` label filter the root and engine suites start no Chrome, so `b` (and engine's `browser`) is nil: a labelled spec must not touch `b`, `ConnectToChrome` or `browser`. `make test-no-browser` (or `--label-filter=no-browser`) is the fast, Chrome-free loop.
 - Typical spec shape: `b.Navigate(fixtureServer + "/dom.html")`, then `Eventually("#anchor").Should(b.Exist())` to confirm the page is ready, then exercise behavior.
 
 ## Where things live

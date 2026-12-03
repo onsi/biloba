@@ -55,6 +55,9 @@ jobs:
         go get github.com/chromedp/chromedp@latest github.com/chromedp/cdproto@latest && go mod tidy
         go list -m github.com/chromedp/chromedp github.com/chromedp/cdproto
     - run: go vet ./...
+    # Browser-free specs first, with Chrome made unreachable: proves they (and the suites' label-filter
+    # skip of Chrome) never need one, and fails fast before the full lane installs and starts Chrome.
+    - run: BILOBA_CHROME_HEADLESS_SHELL=/nonexistent make test-no-browser
     # Ubuntu 23.10+ (the ubuntu-latest runner) restricts unprivileged user namespaces via
     # AppArmor, which Chrome's sandbox needs to start. Biloba itself now auto-adds --no-sandbox
     # on a restricted host, but relaxing this here keeps this lane covering the sandbox-ON path -
