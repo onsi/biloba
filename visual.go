@@ -409,38 +409,43 @@ func (m *screenshotMatcher) lastFailure() (string, *screenshotDiff, []byte) {
 	return m.scheme, m.diff, m.actual
 }
 
-// settleState tracks one colour scheme through update's settle rounds.
+// settleState tracks one colour scheme through update's attempts.
 type settleState struct {
 	scheme, label, path string
-	baseline            []byte // the existing baseline; nil when there is none to keep
+	baseline            []byte // the existing baseline; nil when there is none
 	readErr             error
-	previous            []byte
-	streak              int
-	settled, unchanged  bool
+	// target is what a capture has to match for the attempt to go on to the next scheme: the existing
+	// baseline, until a run of captures that do not match it settles and replaces it.
+	target   []byte
+	replaced bool
+	// previous, streak and run describe the current run of captures that did not match target.  A
+	// capture that matches ends the run.
+	previous    []byte
+	streak, run int
+	unsettled   bool
 }
-
-func (st *settleState) done() bool { return st.settled || st.unchanged }
 
 // update is the BILOBA_UPDATE_SCREENSHOTS path.  Every other path through this matcher is settled by
 // the caller's Eventually - the first attempt that matches the baseline is by construction a settled
 // one - but update mode passes on the first attempt no matter what it saw, so a baseline written while
 // a web font was still loading would bake in that transient frame and every later run would poll
-// forever for a state that never comes back.  So it captures in rounds until every scheme has either
-// matched its existing baseline or settled: screenshotSettleStreak captures in a row that compare
-// equal.  See the note on screenshotSettleStreak for why it takes three and why the gaps grow.
+// forever for a state that never comes back.
 //
-// Each round captures every scheme in order, exactly as one assertion attempt does, even a scheme that
-// is already done.  What Chrome paints can depend on what it painted just before: an edge can
-// rasterize a level or two differently right after a colour-scheme switch than it does once the page
-// has sat in one scheme for a while.  Settling one scheme at a time would write the rendering that
-// only back-to-back captures produce, which the assertion - alternating schemes on every attempt -
-// never sees again.
+// So it runs the assertion's own attempts, in the assertion's own order, and only rewrites what those
+// attempts keep failing on.  Each attempt captures the schemes in order and stops at the first one
+// that does not match, exactly as match does.  The order matters because what Chrome paints can depend
+// on what it painted just before: an edge can rasterize a level or two differently right after a
+// colour-scheme switch than after a capture in the same scheme.  The assertion retries a failing light
+// capture back to back and only captures dark right after a light that passed, so those are the
+// renderings its baselines have to hold, and any other sequence would write ones it never sees.
 //
-// A capture that matches the existing baseline under the configured tolerance leaves that baseline
-// alone: the assertion would accept it, so rewriting the file would only churn it.  The comparisons
-// use the configured tolerance so ordinary antialiasing noise cannot keep the page from ever counting
-// as settled, and they run on the images captureForComparison already masked: a clock that has been
-// masked out must not be what stops the page from settling.
+// A scheme that does not match its baseline starts a run.  Once screenshotSettleStreak captures in a
+// row compare equal it has settled: that capture becomes what later attempts compare against and is
+// what gets written.  See the note on screenshotSettleStreak for why it takes three and why the gaps
+// grow.  An attempt that gets through every scheme ends the update, and a baseline that attempt
+// matched is left untouched - the assertion would accept it, so rewriting the file would only churn
+// it.  The comparisons use the configured tolerance and run on the images captureForComparison already
+// masked: a clock that has been masked out must not be what stops the page from settling.
 func (m *screenshotMatcher) update(tab *Biloba, selector any) (bool, error) {
 	states := make([]*settleState, len(m.cfg.colorSchemes))
 	for i, scheme := range m.cfg.colorSchemes {
@@ -453,16 +458,23 @@ func (m *screenshotMatcher) update(tab *Biloba, selector any) (bool, error) {
 		if st.readErr != nil {
 			st.baseline = nil
 		}
+		st.target = st.baseline
 		states[i] = st
 	}
 
 	start := time.Now()
-	for attempt := range screenshotSettleAttempts {
+	// Each scheme gets at most screenshotSettleAttempts captures in a run, but an attempt can also fail
+	// on a scheme that has already settled (the assertion would retry it, so update does too).  This
+	// bounds the whole thing should that keep happening.
+	limit := 2 * screenshotSettleAttempts * len(states)
+	passed, gap := false, 0
+	var blocking *settleState
+	for attempt := 0; attempt < limit && !passed; attempt++ {
 		if attempt > 0 {
-			time.Sleep(screenshotSettleGap(attempt - 1))
+			time.Sleep(screenshotSettleGap(gap))
 		}
 		m.captures = map[string][]byte{}
-		allDone := true
+		passed = true
 		for _, st := range states {
 			img, clippedNote, err := tab.captureForComparison(selector, m.cfg, st.scheme)
 			m.warnClipped(clippedNote)
@@ -470,14 +482,16 @@ func (m *screenshotMatcher) update(tab *Biloba, selector any) (bool, error) {
 				return false, m.refuseToWrite(st.label, err)
 			}
 			m.noteCapture(st.scheme, img)
-			if st.done() {
-				continue
-			}
-			if st.baseline != nil {
-				if diff, err := compareScreenshots(st.baseline, img, m.cfg.tolerance); err == nil && diff.Match {
-					st.unchanged = true
+			if st.target != nil {
+				if diff, err := compareScreenshots(st.target, img, m.cfg.tolerance); err == nil && diff.Match {
+					st.previous, st.streak, st.run = nil, 0, 0
 					continue
 				}
+			}
+			passed, blocking = false, st
+			if st.replaced {
+				gap = 0 // it settled already; this is the assertion retrying it, not a new run
+				break
 			}
 			repeated := false
 			if st.previous != nil {
@@ -490,26 +504,41 @@ func (m *screenshotMatcher) update(tab *Biloba, selector any) (bool, error) {
 				st.streak = 1 // a lone capture is a run of one; it takes screenshotSettleStreak of them to settle
 			}
 			st.previous = img
-			st.settled = st.streak >= screenshotSettleStreak
-			allDone = allDone && st.done()
-		}
-		if allDone {
+			st.run++
+			if st.streak >= screenshotSettleStreak || st.run >= screenshotSettleAttempts {
+				st.unsettled = st.streak < screenshotSettleStreak
+				st.target, st.replaced = img, true
+				passed = true
+				continue
+			}
+			gap = st.run - 1
 			break
 		}
 	}
 
+	if !passed {
+		m.b.gt.Printf("The screenshot for %s never let an attempt through: across %d attempts over %s, no attempt matched every colour scheme.\nBiloba wrote the schemes that settled and left the rest alone, but the assertion is likely to fail the same way.\n",
+			blocking.label, limit, time.Since(start).Round(100*time.Millisecond))
+	}
 	for _, st := range states {
-		if st.unchanged {
-			continue
+		img := st.target
+		if !st.replaced {
+			if st.baseline != nil {
+				continue
+			}
+			if st.previous == nil {
+				return false, gomega.StopTrying(fmt.Sprintf("Did not write a screenshot baseline for %s: no attempt got as far as capturing it.", st.label))
+			}
+			img, st.unsettled = st.previous, true
 		}
-		if !st.settled {
+		if st.unsettled {
 			// Not a failure: the next normal run will fail on its own and that is the right place to
 			// enforce this.  What that run cannot tell you is that the baseline it is comparing against
 			// was never settled in the first place, so say so here, loudly.
 			m.b.gt.Printf("The screenshot for %s never settled: no %d captures in a row matched, across %d captures over %s.\nBiloba wrote the last one, but a baseline captured from a page that is still changing will fail on every later run.\nMask the changing region with b.Mask(...), or track down what is still moving.\n",
-				st.label, screenshotSettleStreak, screenshotSettleAttempts, time.Since(start).Round(100*time.Millisecond))
+				st.label, screenshotSettleStreak, st.run, time.Since(start).Round(100*time.Millisecond))
 		}
-		if pass, err := m.updateBaseline(st.path, st.baseline, st.readErr, st.previous, st.label); !pass {
+		if pass, err := m.updateBaseline(st.path, st.baseline, st.readErr, img, st.label); !pass {
 			return pass, err
 		}
 	}

@@ -312,6 +312,23 @@ var _ = Describe("Visual assertions", func() {
 			Eventually("#subject").WithTimeout(2 * time.Second).Should(b.HaveScreenshot("history", b.InColorSchemes("light", "dark")))
 		})
 
+		It("leaves baselines alone that the assertion accepts, even when only its retries reach them", func() {
+			// The assertion stops at the first scheme that fails, so it retries light back to back
+			// and only captures dark right after a light that passed.  These are the two renderings
+			// that sequence settles on.
+			b.Run("paintAsIf(false, true)")
+			generate("#subject", "accepted", b.InColorSchemes("light", "dark"))
+			light, dark := readPNG(baseline("accepted-light")), readPNG(baseline("accepted-dark"))
+
+			b.Run("paintByHistory()")
+			Eventually("#subject").WithTimeout(2 * time.Second).Should(b.HaveScreenshot("accepted", b.InColorSchemes("light", "dark")))
+
+			generate("#subject", "accepted", b.InColorSchemes("light", "dark"))
+			Ω(readPNG(baseline("accepted-light"))).Should(Equal(light))
+			Ω(readPNG(baseline("accepted-dark"))).Should(Equal(dark))
+			Ω(printed()).ShouldNot(ContainSubstring("Updated the screenshot baseline"))
+		})
+
 		It("leaves the baseline untouched when a capture matches it within the configured tolerance", func() {
 			generate("#subject", "nudged", b.ChannelTolerance(3))
 			before := readPNG(baseline("nudged"))

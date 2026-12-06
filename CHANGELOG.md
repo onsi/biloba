@@ -4,6 +4,8 @@
 
 ### Fixes
 
+- Go: screenshot update mode now runs the same attempts as the assertion, in the same order, and only rewrites a baseline those attempts keep failing on. With several color schemes, 0.24.0 captured light right after dark on every round, while the assertion retries a failing light back to back. Light baselines the assertion accepted could still be rewritten on an unchanged tree.
+
 ## 0.24.0
 
 ### Breaking Changes

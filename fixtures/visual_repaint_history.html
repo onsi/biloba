@@ -40,14 +40,19 @@
         // capture that follows one in the same scheme paints another.  An assertion over two schemes
         // alternates them on every attempt, so it only ever sees the first colour.
         //
+        // paintAsIf(lightAfterSwitch, darkAfterSwitch): paints each scheme the way paintByHistory()
+        // would after (or not after) a switch, whatever the history, so a spec can write exactly the
+        // baselines it wants.
+        //
         // alternateOnCapture(): captures alternate between a different colour and the page's own,
         // starting with the different one.
         //
         // nudge(): shifts the colour by two levels on one channel, a change a ChannelTolerance of 3
         // absorbs.
-        var mode = "static", lastScheme = null, captures = 0, wasFrozen = false
+        var mode = "static", lastScheme = null, captures = 0, wasFrozen = false, fixedSwitch = {}
         var subject = document.getElementById("subject")
         window.paintByHistory = function () { mode = "history" }
+        window.paintAsIf = function (light, dark) { mode = "fixed"; fixedSwitch = { light: light, dark: dark } }
         window.alternateOnCapture = function () { mode = "alternate"; captures = 0 }
         window.nudge = function () { subject.style.backgroundColor = "rgb(40, 100, 162)" }
 
@@ -58,8 +63,8 @@
             if (!frozen) return
             captures++
             var scheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
-            if (mode === "history") {
-                var afterSwitch = scheme !== lastScheme
+            if (mode === "history" || mode === "fixed") {
+                var afterSwitch = mode === "fixed" ? fixedSwitch[scheme] : scheme !== lastScheme
                 var shade = afterSwitch ? 60 : 160
                 subject.style.backgroundColor = scheme === "dark" ? `rgb(${shade}, 20, 20)` : `rgb(20, ${shade}, 20)`
             }
