@@ -53,7 +53,7 @@ A baseline is a golden master. The workflow exists so that a human approves it o
 
 **Three operational facts**
 
-- **Update mode is suite-wide.** It rewrites every baseline the run touches, not just the one you were looking at. Scope an intentional update with `ginkgo --focus="…"` or a label instead of rewriting everything.
+- **Update mode is suite-wide.** It rewrites every baseline the run touches that no longer matches, not just the one you were looking at. A baseline that a capture still matches (under the assertion's tolerance) is left alone, so an update on an unchanged tree leaves `git status` clean. Scope an intentional update with `ginkgo --focus="…"` or a label instead of rewriting everything.
 - **Never set `BILOBA_UPDATE_SCREENSHOTS` in CI.** With it set every visual assertion captures and passes, so the whole visual suite goes green without comparing anything. → `flaky-specs` §7
 - **Nothing prunes orphaned baselines.** Biloba reads and writes baselines by name and never deletes one. A removed spec leaves its PNG in the repo forever, and a rename produces a *second* baseline rather than moving the first. Delete the old file by hand.
 
@@ -64,6 +64,8 @@ A baseline is a golden master. The workflow exists so that a human approves it o
 ### Update mode settles first
 
 Ordinary assertions settle because the `Eventually` polls. Update mode has no `Eventually` behind it — it passes on the first attempt — so it does its own settling: it captures repeatedly until **three captures in a row compare equal** (under the configured tolerance) and writes that one. Otherwise a baseline caught mid font-load gets baked in, and every later run polls for a rendering that never returns.
+
+With `b.InColorSchemes`, each round captures every scheme in turn, the order an assertion attempt uses. Chrome can rasterize an edge a level or two differently right after a scheme switch than after several captures in one scheme, so settling one scheme at a time could write a rendering the assertion never sees. A capture that matches the existing baseline ends that scheme's loop without rewriting the file.
 
 The pauses between captures grow and are all different lengths (100ms, 140, 200, 280, 380, 500, 640), bounded at 8 captures. A *fixed* cadence is the problem: sample a 160ms animation every 160ms and every pair matches. Same "consecutive equal reads" rule Biloba uses to decide an element has stopped moving in realistic mode.
 

@@ -294,6 +294,46 @@ var _ = Describe("Visual assertions", func() {
 		})
 	})
 
+	// visual_repaint_history.html repaints on every capture according to what it painted before - see
+	// the note in the fixture - which stands in for Chrome rasterizing an edge differently right after
+	// a colour-scheme switch.
+	Describe("update mode against an existing baseline", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/visual_repaint_history.html")
+			Eventually("#subject").Should(b.Exist())
+		})
+
+		printed := func() string { return string(gt.buffer.Contents()) }
+
+		It("captures the schemes in the order an assertion does, so it writes the rendering the assertion sees", func() {
+			b.Run("paintByHistory()")
+			generate("#subject", "history", b.InColorSchemes("light", "dark"))
+			Ω(printed()).ShouldNot(ContainSubstring("never settled"))
+			Eventually("#subject").WithTimeout(2 * time.Second).Should(b.HaveScreenshot("history", b.InColorSchemes("light", "dark")))
+		})
+
+		It("leaves the baseline untouched when a capture matches it within the configured tolerance", func() {
+			generate("#subject", "nudged", b.ChannelTolerance(3))
+			before := readPNG(baseline("nudged"))
+			b.Run("nudge()")
+			Ω("#subject").ShouldNot(b.HaveScreenshot("nudged"), "the nudge is a real, if tiny, change")
+
+			generate("#subject", "nudged", b.ChannelTolerance(3))
+			Ω(readPNG(baseline("nudged"))).Should(Equal(before))
+			Ω(printed()).ShouldNot(ContainSubstring("Updated the screenshot baseline"))
+		})
+
+		It("leaves the baseline untouched when any capture matches it, even one the page does not settle on", func() {
+			generate("#subject", "flapping")
+			before := readPNG(baseline("flapping"))
+			b.Run("alternateOnCapture()")
+
+			generate("#subject", "flapping")
+			Ω(readPNG(baseline("flapping"))).Should(Equal(before))
+			Ω(printed()).ShouldNot(ContainSubstring("never settled"))
+		})
+	})
+
 	Describe("a real mismatch", func() {
 		BeforeEach(func() {
 			b.Navigate(fixtureServer + "/visual.html")

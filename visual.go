@@ -197,8 +197,9 @@ Baselines live in ./biloba-baselines (see [BilobaConfigScreenshotBaselinesDir]) 
 may contain "/" to organise them into subdirectories.  A MISSING baseline fails loudly rather than
 being written and passed - a spec that has never compared anything would otherwise read green in CI -
 and says to re-run with BILOBA_UPDATE_SCREENSHOTS=1, which (re)writes baselines from a settled
-rendering and reports in words what changed.  A failing comparison writes the captured image and a
-rendered diff next to the failure screenshots and says what moved, where, and by how much.  When a
+rendering and reports in words what changed; a baseline that a capture still matches is left
+untouched.  A failing comparison writes the captured image and a rendered diff next to the failure
+screenshots and says what moved, where, and by how much.  When a
 human is driving a terminal that can render images, the diff is also drawn inline underneath that
 diagnosis (see [BilobaConfigInlineScreenshots]); the words are printed either way.
 
@@ -269,6 +270,10 @@ func (m *screenshotMatcher) match(actual any) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if m.b.root.updateScreenshots {
+		// Update mode has no Eventually behind it, so it has to do its own settling - see update.
+		return m.update(tab, selector)
+	}
 	m.record("", nil, nil)
 	m.captures = map[string][]byte{}
 	for _, scheme := range m.cfg.colorSchemes {
@@ -302,18 +307,6 @@ func (m *screenshotMatcher) matchScheme(tab *Biloba, selector any, scheme string
 	baselinePath, err := m.baselinePath(scheme)
 	if err != nil {
 		return false, gomega.StopTrying(err.Error())
-	}
-
-	if m.b.root.updateScreenshots {
-		// Update mode has no Eventually behind it, so it has to do its own settling - see
-		// captureSettled.
-		img, err := m.captureSettled(tab, selector, scheme, label)
-		if err != nil {
-			return false, m.refuseToWrite(label, err)
-		}
-		m.noteCapture(scheme, img)
-		baseline, readErr := os.ReadFile(baselinePath)
-		return m.updateBaseline(baselinePath, baseline, readErr, img, label)
 	}
 
 	img, clippedNote, err := tab.captureForComparison(selector, m.cfg, scheme)
@@ -416,59 +409,126 @@ func (m *screenshotMatcher) lastFailure() (string, *screenshotDiff, []byte) {
 	return m.scheme, m.diff, m.actual
 }
 
-// captureSettled captures until screenshotSettleStreak captures in a row compare equal under the
-// configured tolerance, and returns the last of them.  Every other path through this matcher is
-// settled by the caller's Eventually - the first attempt that matches the baseline is by construction
-// a settled one - but update mode passes on the first attempt no matter what it saw, so a baseline
-// written while a web font was still loading would bake in that transient frame and every later run
-// would poll forever for a state that never comes back.  See the note on screenshotSettleStreak for
-// why it takes three captures and why the gaps between them grow.
+// settleState tracks one colour scheme through update's settle rounds.
+type settleState struct {
+	scheme, label, path string
+	baseline            []byte // the existing baseline; nil when there is none to keep
+	readErr             error
+	previous            []byte
+	streak              int
+	settled, unchanged  bool
+}
+
+func (st *settleState) done() bool { return st.settled || st.unchanged }
+
+// update is the BILOBA_UPDATE_SCREENSHOTS path.  Every other path through this matcher is settled by
+// the caller's Eventually - the first attempt that matches the baseline is by construction a settled
+// one - but update mode passes on the first attempt no matter what it saw, so a baseline written while
+// a web font was still loading would bake in that transient frame and every later run would poll
+// forever for a state that never comes back.  So it captures in rounds until every scheme has either
+// matched its existing baseline or settled: screenshotSettleStreak captures in a row that compare
+// equal.  See the note on screenshotSettleStreak for why it takes three and why the gaps grow.
 //
-// The comparison uses the configured tolerance so ordinary antialiasing noise cannot keep the page
-// from ever counting as settled, and it runs on the images captureForComparison already masked: a
-// clock that has been masked out must not be what stops the page from settling.
-func (m *screenshotMatcher) captureSettled(tab *Biloba, selector any, scheme string, label string) ([]byte, error) {
+// Each round captures every scheme in order, exactly as one assertion attempt does, even a scheme that
+// is already done.  What Chrome paints can depend on what it painted just before: an edge can
+// rasterize a level or two differently right after a colour-scheme switch than it does once the page
+// has sat in one scheme for a while.  Settling one scheme at a time would write the rendering that
+// only back-to-back captures produce, which the assertion - alternating schemes on every attempt -
+// never sees again.
+//
+// A capture that matches the existing baseline under the configured tolerance leaves that baseline
+// alone: the assertion would accept it, so rewriting the file would only churn it.  The comparisons
+// use the configured tolerance so ordinary antialiasing noise cannot keep the page from ever counting
+// as settled, and they run on the images captureForComparison already masked: a clock that has been
+// masked out must not be what stops the page from settling.
+func (m *screenshotMatcher) update(tab *Biloba, selector any) (bool, error) {
+	states := make([]*settleState, len(m.cfg.colorSchemes))
+	for i, scheme := range m.cfg.colorSchemes {
+		path, err := m.baselinePath(scheme)
+		if err != nil {
+			return false, gomega.StopTrying(err.Error())
+		}
+		st := &settleState{scheme: scheme, label: m.label(scheme), path: path}
+		st.baseline, st.readErr = os.ReadFile(path)
+		if st.readErr != nil {
+			st.baseline = nil
+		}
+		states[i] = st
+	}
+
 	start := time.Now()
-	var previous []byte
-	streak := 1 // a lone capture is a run of one; it takes screenshotSettleStreak of them to settle
 	for attempt := range screenshotSettleAttempts {
 		if attempt > 0 {
 			time.Sleep(screenshotSettleGap(attempt - 1))
 		}
-		current, clippedNote, err := tab.captureForComparison(selector, m.cfg, scheme)
-		m.warnClipped(clippedNote)
-		if err != nil {
-			return nil, err
-		}
-		if previous != nil {
-			if diff, err := compareScreenshots(previous, current, m.cfg.tolerance); err == nil && diff.Match {
-				streak++
-				if streak >= screenshotSettleStreak {
-					return current, nil
-				}
-			} else {
-				streak = 1
+		m.captures = map[string][]byte{}
+		allDone := true
+		for _, st := range states {
+			img, clippedNote, err := tab.captureForComparison(selector, m.cfg, st.scheme)
+			m.warnClipped(clippedNote)
+			if err != nil {
+				return false, m.refuseToWrite(st.label, err)
 			}
+			m.noteCapture(st.scheme, img)
+			if st.done() {
+				continue
+			}
+			if st.baseline != nil {
+				if diff, err := compareScreenshots(st.baseline, img, m.cfg.tolerance); err == nil && diff.Match {
+					st.unchanged = true
+					continue
+				}
+			}
+			repeated := false
+			if st.previous != nil {
+				diff, err := compareScreenshots(st.previous, img, m.cfg.tolerance)
+				repeated = err == nil && diff.Match
+			}
+			if repeated {
+				st.streak++
+			} else {
+				st.streak = 1 // a lone capture is a run of one; it takes screenshotSettleStreak of them to settle
+			}
+			st.previous = img
+			st.settled = st.streak >= screenshotSettleStreak
+			allDone = allDone && st.done()
 		}
-		previous = current
+		if allDone {
+			break
+		}
 	}
-	// Not a failure: the next normal run will fail on its own and that is the right place to enforce
-	// this.  What that run cannot tell you is that the baseline it is comparing against was never
-	// settled in the first place, so say so here, loudly.
-	m.b.gt.Printf("The screenshot for %s never settled: no %d captures in a row matched, across %d captures over %s.\nBiloba wrote the last one, but a baseline captured from a page that is still changing will fail on every later run.\nMask the changing region with b.Mask(...), or track down what is still moving.\n",
-		label, screenshotSettleStreak, screenshotSettleAttempts, time.Since(start).Round(100*time.Millisecond))
-	return previous, nil
+
+	for _, st := range states {
+		if st.unchanged {
+			continue
+		}
+		if !st.settled {
+			// Not a failure: the next normal run will fail on its own and that is the right place to
+			// enforce this.  What that run cannot tell you is that the baseline it is comparing against
+			// was never settled in the first place, so say so here, loudly.
+			m.b.gt.Printf("The screenshot for %s never settled: no %d captures in a row matched, across %d captures over %s.\nBiloba wrote the last one, but a baseline captured from a page that is still changing will fail on every later run.\nMask the changing region with b.Mask(...), or track down what is still moving.\n",
+				st.label, screenshotSettleStreak, screenshotSettleAttempts, time.Since(start).Round(100*time.Millisecond))
+		}
+		if pass, err := m.updateBaseline(st.path, st.baseline, st.readErr, st.previous, st.label); !pass {
+			return pass, err
+		}
+	}
+	return true, nil
 }
 
-// updateBaseline is the BILOBA_UPDATE_SCREENSHOTS path: settle, write, pass.  When a baseline was
-// already there and the capture differs from it, the difference is printed to the test output - an
-// updated baseline is otherwise a binary blob in a diff that nobody can review.
+// updateBaseline writes one settled capture.  When a baseline was already there the difference is
+// printed to the test output - an updated baseline is otherwise a binary blob in a diff that nobody can
+// review - and a capture that matches it within tolerance leaves the file untouched.
 func (m *screenshotMatcher) updateBaseline(path string, previous []byte, readErr error, img []byte, label string) (bool, error) {
 	switch {
 	case readErr != nil:
 		m.b.gt.Printf("Wrote a new screenshot baseline for %s:\n  %s\n", label, path)
 	default:
-		if diff, err := compareScreenshots(previous, img, m.cfg.tolerance); err == nil && !diff.Match {
+		diff, err := compareScreenshots(previous, img, m.cfg.tolerance)
+		if err == nil && diff.Match {
+			return true, nil
+		}
+		if err == nil {
 			m.b.gt.Printf("Updated the screenshot baseline for %s:\n  %s\n%s\n", label, path, diff.summary(label))
 		}
 	}

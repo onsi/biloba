@@ -330,6 +330,72 @@ var _ = Describe("runner-neutral visual comparison", func() {
 		Expect(updated.Schemes[0].UpdateSummary).To(And(ContainSubstring("100 of 100 pixels changed"), ContainSubstring("one box")))
 	})
 
+	// repaintHistoryPage stands in for Chrome rasterizing an edge differently right after a colour-scheme
+	// switch (see fixtures/visual_repaint_history.html in the root suite): in history mode a capture
+	// that follows one in the other scheme paints one colour and a capture that follows one in the same
+	// scheme paints another, and nudge() shifts the colour by two levels on one channel.
+	const repaintHistoryPage = `<style>body{margin:0}.box{width:10px;height:10px;background:rgb(40,100,160)}</style><div class=box></div><script>
+var byHistory = false, lastScheme = null, wasFrozen = false, box = document.querySelector('.box')
+window.nudge = function () { box.style.background = 'rgb(40,100,162)' }
+window.paintByHistory = function () { byHistory = true }
+new MutationObserver(function () {
+	var frozen = !!document.getElementById('_biloba-freeze')
+	if (frozen === wasFrozen) return
+	wasFrozen = frozen
+	if (!frozen) return
+	var scheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+	var shade = scheme !== lastScheme ? 60 : 160
+	if (byHistory) box.style.background = scheme === 'dark' ? 'rgb(' + shade + ',20,20)' : 'rgb(20,' + shade + ',20)'
+	lastScheme = scheme
+}).observe(document.head, {childList: true})
+</script>`
+
+	It("captures the schemes in the order a comparison does, so update mode writes the rendering the comparison sees", func(ctx SpecContext) {
+		session, err := browser.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		Expect(session.Navigate(ctx, "data:text/html,"+url.PathEscape(repaintHistoryPage))).To(Succeed())
+		_, err = session.Evaluate(ctx, `paintByHistory()`)
+		Expect(err).NotTo(HaveOccurred())
+		opts := engine.VisualOptions{
+			BaselineDir: GinkgoT().TempDir(), ArtifactDir: GinkgoT().TempDir(), Update: true,
+			ColorSchemes: []string{"light", "dark"}, SettleInterval: time.Millisecond,
+		}
+
+		updated, err := session.CompareScreenshot(ctx, "history", engine.ElementScreenshotTarget(engine.CSS(".box")), opts)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(updated.Warnings).NotTo(ContainElement(ContainSubstring("never settled")))
+
+		opts.Update = false
+		compared, err := session.CompareScreenshot(ctx, "history", engine.ElementScreenshotTarget(engine.CSS(".box")), opts)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(compared.Match).To(BeTrue())
+	})
+
+	It("leaves a baseline untouched when a capture matches it within the configured tolerance", func(ctx SpecContext) {
+		session, err := browser.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		Expect(session.Navigate(ctx, "data:text/html,"+url.PathEscape(repaintHistoryPage))).To(Succeed())
+		opts := engine.VisualOptions{
+			BaselineDir: GinkgoT().TempDir(), ArtifactDir: GinkgoT().TempDir(), Update: true,
+			Tolerance: engine.ScreenshotTolerance{ChannelDelta: 3}, SettleInterval: time.Millisecond,
+		}
+		created, err := session.CompareScreenshot(ctx, "nudged", engine.ElementScreenshotTarget(engine.CSS(".box")), opts)
+		Expect(err).NotTo(HaveOccurred())
+		before, err := os.ReadFile(created.Schemes[0].BaselinePath)
+		Expect(err).NotTo(HaveOccurred())
+
+		_, err = session.Evaluate(ctx, `nudge()`)
+		Expect(err).NotTo(HaveOccurred())
+		unchanged, err := session.CompareScreenshot(ctx, "nudged", engine.ElementScreenshotTarget(engine.CSS(".box")), opts)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(unchanged.Updated).To(BeFalse())
+		Expect(unchanged.Schemes[0].UpdateDisposition).To(Equal(engine.ScreenshotUnchanged))
+		Expect(unchanged.Schemes[0].PreviousDiff.Match).To(BeTrue())
+		Expect(os.ReadFile(created.Schemes[0].BaselinePath)).To(Equal(before))
+	})
+
 	It("preserves the scheme and warning when viewport expansion removes a visual subject", func(ctx SpecContext) {
 		session, err := browser.OpenSession(ctx)
 		Expect(err).NotTo(HaveOccurred())

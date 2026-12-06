@@ -338,6 +338,9 @@ func (s *Session) compareScreenshot(ctx context.Context, name string, target Scr
 	if len(schemes) == 0 {
 		schemes = []string{""}
 	}
+	if options.Update {
+		return s.updateScreenshots(ctx, name, target, schemes, options)
+	}
 	result := VisualResult{Match: true}
 	captures := map[string][]byte{}
 	for _, scheme := range schemes {
@@ -348,13 +351,7 @@ func (s *Session) compareScreenshot(ctx context.Context, name string, target Scr
 		baselinePath := filepath.Join(options.BaselineDir, relative)
 		entry := VisualSchemeResult{Scheme: scheme, BaselinePath: absolutePath(baselinePath)}
 		captureOptions := ScreenshotCaptureOptions{Masks: options.Masks, Frozen: !options.Animated, ColorScheme: scheme, MaxBytes: options.MaxBytes, comparison: true}
-		var shot Screenshot
-		settled := true
-		if options.Update {
-			shot, settled, err = s.captureSettled(ctx, target.selector, captureOptions, options)
-		} else {
-			shot, err = s.captureScreenshot(ctx, target.selector, captureOptions)
-		}
+		shot, err := s.captureScreenshot(ctx, target.selector, captureOptions)
 		if err != nil {
 			return result, err
 		}
@@ -362,45 +359,15 @@ func (s *Session) compareScreenshot(ctx context.Context, name string, target Scr
 			entry.Warning = shot.Warning
 			result.Warnings = append(result.Warnings, shot.Warning)
 		}
-		if shot.FullyClipped {
-			result.Match = false
-			result.Schemes = append(result.Schemes, entry)
-			message := shot.Warning
-			if options.Update {
-				message = "refusing to write a screenshot baseline: " + message
-				return result, Fatal(fmt.Errorf("%s", message))
-			}
-			return result, fmt.Errorf("%s", message)
-		}
-		if shot.Vanished {
+		if shot.FullyClipped || shot.Vanished {
 			result.Match = false
 			result.Schemes = append(result.Schemes, entry)
 			return result, fmt.Errorf("%s", shot.Warning)
 		}
-		if options.Update && !settled {
-			result.Warnings = append(result.Warnings, fmt.Sprintf("the screenshot for %s never settled: no %d captures in a row matched across %d captures; writing the last frame", visualLabel(name, scheme), resolvedSettleStreak(options), resolvedSettleAttempts(options)))
-		}
-		for previousScheme, previous := range captures {
-			if bytes.Equal(previous, shot.PNG) {
-				result.Warnings = append(result.Warnings, fmt.Sprintf("%q captured byte-identical images under prefers-color-scheme %q and %q; only one rendering may have been exercised", name, previousScheme, scheme))
-				break
-			}
+		if warning := identicalSchemesWarning(name, scheme, shot.PNG, captures); warning != "" {
+			result.Warnings = append(result.Warnings, warning)
 		}
 		captures[scheme] = append([]byte(nil), shot.PNG...)
-		if options.Update {
-			disposition, previousDiff, summary, updateErr := updateScreenshotBaseline(baselinePath, shot.PNG, options.MaxBytes, options.Tolerance, visualLabel(name, scheme))
-			if updateErr != nil {
-				return result, Fatal(updateErr)
-			}
-			entry.UpdateDisposition = disposition
-			entry.PreviousDiff = previousDiff
-			entry.UpdateSummary = summary
-			entry.Match = true
-			entry.Updated = disposition == ScreenshotCreated || disposition == ScreenshotUpdated
-			result.Updated = result.Updated || entry.Updated
-			result.Schemes = append(result.Schemes, entry)
-			continue
-		}
 		baseline, readErr := readScreenshotFile(baselinePath)
 		if os.IsNotExist(readErr) {
 			entry.ActualPath, err = s.writeVisualArtifact(options.ArtifactDir, name, scheme, "actual", shot.PNG, options.MaxBytes)
@@ -443,42 +410,149 @@ func (s *Session) compareScreenshot(ctx context.Context, name string, target Scr
 	return result, nil
 }
 
-func (s *Session) captureSettled(ctx context.Context, selector *Selector, captureOptions ScreenshotCaptureOptions, options VisualOptions) (Screenshot, bool, error) {
+func identicalSchemesWarning(name, scheme string, png []byte, captures map[string][]byte) string {
+	for previousScheme, previous := range captures {
+		if bytes.Equal(previous, png) {
+			return fmt.Sprintf("%q captured byte-identical images under prefers-color-scheme %q and %q; only one rendering may have been exercised", name, previousScheme, scheme)
+		}
+	}
+	return ""
+}
+
+// settleState tracks one colour scheme through updateScreenshots' settle rounds.
+type settleState struct {
+	entry              VisualSchemeResult
+	path, label        string
+	baseline           []byte // the existing baseline; nil when there is none to keep
+	previous           []byte
+	streak             int
+	settled, unchanged bool
+	baselineDiff       *ScreenshotDiff
+}
+
+func (st *settleState) done() bool { return st.settled || st.unchanged }
+
+// updateScreenshots is update mode: it captures in rounds until every scheme has either matched its
+// existing baseline or settled (SettleStreak captures in a row that compare equal), then writes what
+// settled.  Each round captures every scheme in order, exactly as one comparison attempt does, even a
+// scheme that is already done: what Chrome paints can depend on what it painted just before, so
+// settling one scheme at a time would write a rendering that only back-to-back captures produce and
+// that the alternating comparison never sees again.  A capture that matches the existing baseline
+// within tolerance leaves that baseline untouched, because the comparison would accept it.
+func (s *Session) updateScreenshots(ctx context.Context, name string, target ScreenshotTarget, schemes []string, options VisualOptions) (VisualResult, error) {
+	result := VisualResult{Match: true}
+	states := make([]*settleState, len(schemes))
+	for i, scheme := range schemes {
+		relative, err := ScreenshotBaselinePath(name, scheme)
+		if err != nil {
+			return result, Fatal(err)
+		}
+		path := filepath.Join(options.BaselineDir, relative)
+		st := &settleState{entry: VisualSchemeResult{Scheme: scheme, BaselinePath: absolutePath(path)}, path: path, label: visualLabel(name, scheme)}
+		existing, readErr := readScreenshotFile(path)
+		if readErr != nil && !os.IsNotExist(readErr) {
+			return result, Fatal(fmt.Errorf("read screenshot baseline %s: %w", path, readErr))
+		}
+		if readErr == nil {
+			st.baseline = existing
+		}
+		states[i] = st
+	}
+	warned := map[string]bool{}
+	warn := func(warning string) {
+		if warning != "" && !warned[warning] {
+			warned[warning] = true
+			result.Warnings = append(result.Warnings, warning)
+		}
+	}
+
 	attempts, streakTarget, interval := resolvedSettleAttempts(options), resolvedSettleStreak(options), options.SettleInterval
 	if interval <= 0 {
 		interval = 100 * time.Millisecond
 	}
-	var previous, current Screenshot
-	streak := 1
 	for attempt := 0; attempt < attempts; attempt++ {
 		if attempt > 0 {
 			timer := time.NewTimer(screenshotSettleGap(interval, attempt-1))
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				return Screenshot{}, false, ctx.Err()
+				return result, ctx.Err()
 			case <-timer.C:
 			}
 		}
-		var err error
-		current, err = s.captureScreenshot(ctx, selector, captureOptions)
-		if err != nil {
-			return Screenshot{}, false, err
-		}
-		if previous.PNG != nil {
-			diff, _, compareErr := CompareScreenshotPNGs(previous.PNG, current.PNG, options.Tolerance)
-			if compareErr == nil && diff.Match {
-				streak++
+		captures := map[string][]byte{}
+		allDone := true
+		for i, scheme := range schemes {
+			st := states[i]
+			captureOptions := ScreenshotCaptureOptions{Masks: options.Masks, Frozen: !options.Animated, ColorScheme: scheme, MaxBytes: options.MaxBytes, comparison: true}
+			shot, err := s.captureScreenshot(ctx, target.selector, captureOptions)
+			if err != nil {
+				return result, err
+			}
+			if shot.Warning != "" {
+				st.entry.Warning = shot.Warning
+				warn(shot.Warning)
+			}
+			if shot.FullyClipped {
+				result.Match = false
+				result.Schemes = append(result.Schemes, st.entry)
+				return result, Fatal(fmt.Errorf("refusing to write a screenshot baseline: %s", shot.Warning))
+			}
+			if shot.Vanished {
+				result.Match = false
+				result.Schemes = append(result.Schemes, st.entry)
+				return result, fmt.Errorf("%s", shot.Warning)
+			}
+			warn(identicalSchemesWarning(name, scheme, shot.PNG, captures))
+			captures[scheme] = shot.PNG
+			if st.done() {
+				continue
+			}
+			if st.baseline != nil {
+				if diff, _, err := CompareScreenshotPNGs(st.baseline, shot.PNG, options.Tolerance); err == nil && diff.Match {
+					st.unchanged, st.baselineDiff = true, &diff
+					continue
+				}
+			}
+			repeated := false
+			if st.previous != nil {
+				diff, _, err := CompareScreenshotPNGs(st.previous, shot.PNG, options.Tolerance)
+				repeated = err == nil && diff.Match
+			}
+			if repeated {
+				st.streak++
 			} else {
-				streak = 1
+				st.streak = 1
 			}
-			if streak >= streakTarget {
-				return current, true, nil
-			}
+			st.previous = shot.PNG
+			st.settled = st.streak >= streakTarget
+			allDone = allDone && st.done()
 		}
-		previous = current
+		if allDone {
+			break
+		}
 	}
-	return current, false, nil
+
+	for _, st := range states {
+		entry := st.entry
+		entry.Match = true
+		if st.unchanged {
+			entry.UpdateDisposition, entry.PreviousDiff, entry.UpdateSummary = ScreenshotUnchanged, st.baselineDiff, st.baselineDiff.Summary(st.label)
+		} else {
+			if !st.settled {
+				warn(fmt.Sprintf("the screenshot for %s never settled: no %d captures in a row matched across %d captures; writing the last frame", st.label, streakTarget, attempts))
+			}
+			disposition, previousDiff, summary, err := updateScreenshotBaseline(st.path, st.previous, options.MaxBytes, options.Tolerance, st.label)
+			if err != nil {
+				return result, Fatal(err)
+			}
+			entry.UpdateDisposition, entry.PreviousDiff, entry.UpdateSummary = disposition, previousDiff, summary
+			entry.Updated = disposition == ScreenshotCreated || disposition == ScreenshotUpdated
+		}
+		result.Updated = result.Updated || entry.Updated
+		result.Schemes = append(result.Schemes, entry)
+	}
+	return result, nil
 }
 
 func screenshotSettleGap(base time.Duration, followup int) time.Duration {
@@ -554,12 +628,12 @@ func updateScreenshotBaseline(path string, data []byte, maxBytes int, tolerance 
 			return "", nil, "", fmt.Errorf("compare existing screenshot baseline %s: %w", path, err)
 		}
 		previousDiff = &diff
-		if diff.Match {
-			disposition = ScreenshotUnchanged
-		} else {
-			disposition = ScreenshotUpdated
-		}
 		summary = diff.Summary(label)
+		if diff.Match {
+			// The comparison would accept this capture, so rewriting the file would only churn it.
+			return ScreenshotUnchanged, previousDiff, summary, nil
+		}
+		disposition = ScreenshotUpdated
 	}
 	if err := writeScreenshotPNGUnlocked(path, data, maxBytes); err != nil {
 		return "", previousDiff, summary, fmt.Errorf("write screenshot baseline: %w", err)
