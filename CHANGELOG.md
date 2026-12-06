@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Features
+
+### Fixes
+
+## 0.24.0
+
 ### Breaking Changes
 
 - Go: Biloba requires chromedp v0.24.3 or later.
