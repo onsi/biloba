@@ -6,7 +6,7 @@
 GINKGO := go run github.com/onsi/ginkgo/v2/ginkgo
 BILOBA_VERSION := $(shell sed -n 's/^const BILOBA_VERSION = "\([^"]*\)"/\1/p' biloba.go)
 
-.PHONY: test test-no-browser test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions
+.PHONY: test test-no-browser test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions deps deps-check deps-update
 
 ## check-plugins: validate plugin manifests, versions, namespaces, skill names, and client separation.
 check-plugins:
@@ -108,3 +108,18 @@ stress-test:
 	status=$$?; \
 	pkill -P $$stress_pid 2>/dev/null; kill $$stress_pid 2>/dev/null; \
 	exit $$status
+
+## deps-check: read-only report on what needs attention: newer direct Go dependencies, the go directive
+## against the oldest supported Go release, govulncheck, GitHub Actions behind their latest major, and
+## outdated or vulnerable pnpm packages. Exits non-zero if anything needs attention. Needs network.
+deps-check:
+	./scripts/deps.sh check
+
+## deps-update: set the go directive, update Go modules, pnpm packages and GitHub Actions.
+## Never commits, tests or pushes; review the diff. Exclusions live in scripts/deps.sh.
+deps-update:
+	./scripts/deps.sh update
+
+## deps: the weekly refresh - deps-update, then deps-check, then the full gates. Does not commit or push.
+deps:
+	./scripts/deps.sh all

@@ -120,3 +120,24 @@ so run it in a throwaway clone whose `origin` is a local bare repository, not in
 
 `make packaging-check` packs the npm packages, installs them into an empty project, and runs a Vitest
 spec against them, as CI does. `make packaging-check VITEST=vitest@3` picks the Vitest version.
+
+## Maintaining dependencies
+
+Once a week, run `make deps`, review the diff, commit, and push when green. `scripts/deps.sh` (its
+top holds the exclusion lists, each entry with a reason) does the work:
+
+- `make deps-check` is a read-only report that exits non-zero if anything needs attention: direct Go
+  dependencies with newer versions, the `go` directive, `govulncheck`, GitHub Actions whose major
+  version is behind the latest (needs `gh`; skipped with a note otherwise), and outdated or
+  vulnerable pnpm packages in `typescript/` (`pnpm outdated`, `pnpm audit`).
+- `make deps-update` sets the `go` directive, runs `go get -u ./... && go get -u -t ./... && go mod tidy`,
+  runs `pnpm update --latest` (keeping `pnpm-lock.yaml` committed) and bumps each action's `@vN` to its
+  latest major. It never commits, tests or pushes.
+- `make deps` runs `deps-update`, `deps-check`, then the full gates (`make test-all driver-test
+  driver-parity driver-e2e packaging-check check-plugins`).
+
+The support rule: Go supports its two newest releases, and the `go` directive is the older one's
+`1.N.0` (`go 1.26.0` while 1.27 and 1.26 are supported), so Biloba builds on every supported Go.
+Chrome is not pinned in the repository: `chrome-tracking.yml` runs the suite daily against the
+newest Chrome and `chromedp-tracking.yml` against the newest chromedp and cdproto, so `deps-update`
+leaves Chrome alone. `@types/node` is held to the Node major CI builds on.
