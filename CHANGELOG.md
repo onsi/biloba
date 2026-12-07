@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Breaking Changes
+
+- Go: Biloba requires chromedp v0.24.6 or later, cdproto v0.161.2 or later, Ginkgo v2.35.0 or later and Gomega v1.44.0 or later, and its `go` directive is `go 1.26.0`, the oldest Go release still supported.
+
 ### Features
 
 ### Fixes
