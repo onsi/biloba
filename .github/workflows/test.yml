@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     name: Check modules
     steps:
-    - uses: actions/checkout@v5
-    - uses: actions/setup-go@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
     - run: go mod tidy && git diff --exit-code go.mod go.sum
@@ -34,7 +34,7 @@ jobs:
     env:
       BUNDLE_GEMFILE: ${{ github.workspace }}/docs/Gemfile
     steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
     - uses: ruby/setup-ruby@v1
       with:
         ruby-version: '3.2'
@@ -45,8 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     name: Test (default chrome-headless-shell)
     steps:
-    - uses: actions/checkout@v5
-    - uses: actions/setup-go@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
     - name: Upgrade chromedp and cdproto
@@ -79,8 +79,8 @@ jobs:
       # fidelity modes stay green
       BILOBA_TEST_HIGH_FIDELITY: "true"
     steps:
-    - uses: actions/checkout@v5
-    - uses: actions/setup-go@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
     - name: Upgrade chromedp and cdproto
@@ -103,8 +103,8 @@ jobs:
     runs-on: ubuntu-latest
     name: Test (TypeScript driver + daemon)
     steps:
-    - uses: actions/checkout@v5
-    - uses: actions/setup-go@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
     - name: Upgrade chromedp and cdproto
@@ -112,10 +112,10 @@ jobs:
       run: |
         go get github.com/chromedp/chromedp@latest github.com/chromedp/cdproto@latest && go mod tidy
         go list -m github.com/chromedp/chromedp github.com/chromedp/cdproto
-    - uses: pnpm/action-setup@v4
+    - uses: pnpm/action-setup@v6
       with:
         package_json_file: typescript/package.json
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
         cache: pnpm
@@ -151,8 +151,8 @@ jobs:
         - {node: 24, vitest: vitest@4}
         - {node: 22, vitest: vitest@latest}
     steps:
-    - uses: actions/checkout@v5
-    - uses: actions/setup-go@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
     - name: Upgrade chromedp and cdproto
@@ -160,17 +160,17 @@ jobs:
       run: |
         go get github.com/chromedp/chromedp@latest github.com/chromedp/cdproto@latest && go mod tidy
         go list -m github.com/chromedp/chromedp github.com/chromedp/cdproto
-    - uses: pnpm/action-setup@v4
+    - uses: pnpm/action-setup@v6
       with:
         package_json_file: typescript/package.json
     # pnpm 11 needs Node >= 22.13 to build the packages; the matrix Node only installs and runs them.
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
         cache: pnpm
         cache-dependency-path: typescript/pnpm-lock.yaml
     - run: make npm-pack
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@v7
       with:
         node-version: ${{ matrix.node }}
     # Installs biloba plus this runner's platform package into an empty project the way a user

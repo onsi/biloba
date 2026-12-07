@@ -31,8 +31,8 @@ jobs:
       chromedp: ${{ steps.versions.outputs.chromedp }}
       cdproto: ${{ steps.versions.outputs.cdproto }}
     steps:
-    - uses: actions/checkout@v5
-    - uses: actions/setup-go@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
     - id: versions
@@ -67,7 +67,7 @@ jobs:
     permissions:
       issues: write
     steps:
-    - uses: actions/github-script@v7
+    - uses: actions/github-script@v9
       env:
         CHROMEDP_VERSION: ${{ needs.check.outputs.chromedp }}
         CDPROTO_VERSION: ${{ needs.check.outputs.cdproto }}
@@ -120,7 +120,7 @@ jobs:
     permissions:
       issues: write
     steps:
-    - uses: actions/github-script@v7
+    - uses: actions/github-script@v9
       env:
         CHROMEDP_VERSION: ${{ needs.check.outputs.chromedp }}
         CDPROTO_VERSION: ${{ needs.check.outputs.cdproto }}

@@ -33,8 +33,8 @@ jobs:
     env:
       BILOBA_TEST_HIGH_FIDELITY: ${{ matrix.high_fidelity }}
     steps:
-    - uses: actions/checkout@v5
-    - uses: actions/setup-go@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
     # The high-fidelity lane launches the full Chrome that BILOBA_CHROME names, so the lane tests the
@@ -78,7 +78,7 @@ jobs:
     permissions:
       issues: write
     steps:
-    - uses: actions/github-script@v7
+    - uses: actions/github-script@v9
       with:
         script: |
           const marker = 'chrome-tracking CI is failing';
@@ -125,7 +125,7 @@ jobs:
     steps:
     - id: chrome
       run: echo "version=$(curl -s https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json | python3 -c 'import sys,json;print(json.load(sys.stdin)["channels"]["Stable"]["version"])')" >> "$GITHUB_OUTPUT"
-    - uses: actions/github-script@v7
+    - uses: actions/github-script@v9
       env:
         CHROME_VERSION: ${{ steps.chrome.outputs.version }}
       with:
