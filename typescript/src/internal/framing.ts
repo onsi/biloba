@@ -15,7 +15,7 @@ export function encodeFrame(value: unknown): Buffer {
 }
 
 export class FrameDecoder extends Transform {
-  #pending = Buffer.alloc(0);
+  #pending: Buffer = Buffer.alloc(0);
 
   constructor() {
     super({readableObjectMode: true});
