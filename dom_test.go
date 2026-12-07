@@ -1195,6 +1195,16 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			Expect("#widget").NotTo(b.HaveJSONAttribute("data-widget-state", HaveKeyWithValue("open", false)))
 		})
 
+		It("says the attribute was never set when every attempt found it absent", func() {
+			// The sub-matcher never runs, and Gomega's composites crash rendering a FailureMessage for a
+			// Match they never saw.
+			failure := ""
+			g := NewGomega(func(message string, callerSkip ...int) { failure = message })
+			g.Eventually("#widget").WithTimeout(150 * time.Millisecond).Should(b.HaveJSONAttribute("data-not-there", SatisfyAll(HaveKey("open"))))
+			Ω(failure).ShouldNot(ContainSubstring("Failed to render failure message"))
+			Ω(failure).Should(ContainSubstring(`#widget had no "data-not-there" attribute`))
+		})
+
 		It("times out (poll-by-default) when the element never exists", func() {
 			var m map[string]any
 			b.WithTimeout(time.Millisecond*60).GetJSONAttribute("#non-existing", "data-widget-state", &m)

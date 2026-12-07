@@ -140,13 +140,15 @@ func (b *Biloba) HaveBoundingBox(matcher types.GomegaMatcher) *ValueMatcher {
 			return false, r.Error()
 		}
 		if !r.Success {
+			data["Unread"] = notLaidOut(selector)
 			return false, nil
 		}
+		delete(data, "Unread")
 		box := newBox(r.Result)
 		data["Result"] = box
 		b.recordProbe(probeKey("HaveBoundingBox", selector), box)
 		return matcher.Match(box)
-	}).WithTemplate("HaveBoundingBox for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
+	}).WithTemplate(subMatcherTemplate("HaveBoundingBox for {{.Actual}}"), data)), data)
 }
 
 /*
@@ -306,13 +308,15 @@ func (b *Biloba) haveOffsetWithin(name, axis string, container any, expected ...
 			return false, r.Error()
 		}
 		if !r.Success {
+			data["Unread"] = notLaidOut(selector)
 			return false, nil
 		}
+		delete(data, "Unread")
 		value := toFloat64(r.Result.(map[string]any)[axis])
 		data["Result"] = value
 		b.recordProbe(probeKey(name, selector), value)
 		return matcher.Match(value)
-	}).WithTemplate("{{.Data.Name}} for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
+	}).WithTemplate(subMatcherTemplate("{{.Data.Name}} for {{.Actual}}"), data)), data)
 }
 
 /*
@@ -582,16 +586,20 @@ func (b *Biloba) HaveGapBetween(otherSelector any, expected ...any) *ValueMatche
 		pass := false
 		var matchErr error
 		ok, err := b.relativeBoxes(selector, otherSelector, func(a, o Box) {
+			delete(data, "Unread")
 			delta := newBoxDelta(a, o)
 			data["Result"] = delta
 			b.recordProbe(probeKey("HaveGapBetween", selector), delta)
 			pass, matchErr = matcher.Match(delta)
 		})
 		if !ok {
+			if err == nil {
+				data["Unread"] = fmt.Sprintf("On the last attempt %v and %v were both present, but at least one had no layout box (zero width or height), so there was no gap to hand the matcher.", selector, otherSelector)
+			}
 			return false, err
 		}
 		return pass, matchErr
-	}).WithTemplate("HaveGapBetween {{.Data.Other}} for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
+	}).WithTemplate(subMatcherTemplate("HaveGapBetween {{.Data.Other}} for {{.Actual}}"), data)), data)
 }
 
 // viewportConfig is the resolved configuration behind BeInViewport.

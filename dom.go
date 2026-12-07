@@ -264,6 +264,21 @@ func (b *Biloba) BeEnabled() types.GomegaMatcher {
 // correctly makes the assertion wait for the elements to appear.
 const eachEmptyTemplate = "Expected at least one element to match {{.Actual}}, but none did"
 
+// subMatcherTemplate renders the failure of a matcher that reads a value off the page and hands it to
+// the caller's sub-matcher, for the matchers whose attempt can end without reading anything (an element
+// present but not laid out, an attribute not set yet) and keep polling.  When the last attempt ended
+// that way the sub-matcher has nothing to describe, and asking it anyway is worse than unhelpful:
+// Gomega's composites (SatisfyAll, Or, ...) render from state their own Match sets, so they crash.  Such
+// an attempt records why in data["Unread"] and an attempt that reads a value deletes it.
+func subMatcherTemplate(header string) string {
+	return header + ":\n{{if .Data.Unread}}{{.Data.Unread}}{{else if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}"
+}
+
+// notLaidOut is the Unread reason when the element was there but had no layout box to measure.
+func notLaidOut(selector any) string {
+	return fmt.Sprintf("On the last attempt %v was present but had no layout box (zero width or height), so there was nothing to hand the matcher.", selector)
+}
+
 /*
 EachBeVisible() is a Gomega matcher that passes if there is at least one element matching selector and every such element is visible.  It fails when no elements match.
 
@@ -638,8 +653,10 @@ func (b *Biloba) HaveJSONAttribute(attribute string, matcher types.GomegaMatcher
 		}
 		raw, ok := r.Result.(string)
 		if !ok {
+			data["Unread"] = fmt.Sprintf("On the last attempt %v had no %q attribute, so there was nothing to hand the matcher.", selector, attribute)
 			return false, nil // attribute absent -> retry / fail
 		}
+		delete(data, "Unread")
 		var decoded any
 		if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
 			return false, fmt.Errorf("attribute %q is not valid JSON: %w", attribute, err)
@@ -647,7 +664,7 @@ func (b *Biloba) HaveJSONAttribute(attribute string, matcher types.GomegaMatcher
 		data["Result"] = decoded
 		b.recordProbe(probeKey("HaveJSONAttribute:"+attribute, selector), decoded)
 		return matcher.Match(decoded)
-	}).WithTemplate("HaveJSONAttribute \"{{.Data.Attribute}}\" for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
+	}).WithTemplate(subMatcherTemplate("HaveJSONAttribute \"{{.Data.Attribute}}\" for {{.Actual}}"), data)), data)
 }
 
 /*

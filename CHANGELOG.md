@@ -4,6 +4,8 @@
 
 ### Fixes
 
+- Go: `HaveGapBetween`, `HaveBoundingBox`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin` and `HaveJSONAttribute` no longer fail to render their failure message when the last attempt read nothing (an element present but not laid out, or an attribute not set). They now say what the last attempt saw. Before, the message handed nothing to the sub-matcher, which crashed composites such as `SatisfyAll` and gave a misleading message otherwise.
+
 ## 0.24.1
 
 ### Fixes

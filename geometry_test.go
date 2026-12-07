@@ -515,6 +515,52 @@ var _ = Describe("Geometry getters and matchers", func() {
 		})
 	})
 
+	Describe("a failure after every attempt found the element present but not laid out", func() {
+		// #late is in the DOM with zero height, so every attempt is a silent retry and the sub-matcher
+		// never runs.  Gomega's composites read state their own Match sets, so a message that hands the
+		// unread value to SatisfyAll's FailureMessage used to crash rendering instead of saying why.
+		var failure string
+		var g Gomega
+
+		BeforeEach(func() {
+			failure = ""
+			g = NewGomega(func(message string, callerSkip ...int) { failure = message })
+		})
+
+		expectNotLaidOut := func(selector any, m types.GomegaMatcher, says string) {
+			GinkgoHelper()
+			failure = ""
+			g.Eventually(selector).WithTimeout(150 * time.Millisecond).Should(m)
+			Ω(failure).ShouldNot(ContainSubstring("Failed to render failure message"))
+			Ω(failure).Should(ContainSubstring(says))
+		}
+		composite := SatisfyAll(HaveField("Top", BeNumerically(">=", 0)), HaveField("Left", BeNumerically(">=", 0)))
+
+		It("HaveBoundingBox says the element has no layout box", func() {
+			expectNotLaidOut("#late", b.HaveBoundingBox(SatisfyAll(HaveField("Height", BeNumerically(">", 0)))), "#late was present but had no layout box")
+		})
+
+		It("HaveOffsetTopWithin / HaveOffsetLeftWithin say the element has no layout box", func() {
+			expectNotLaidOut("#late", b.HaveOffsetTopWithin(".scroller", SatisfyAll(BeNumerically(">=", 0))), "#late was present but had no layout box")
+			expectNotLaidOut("#late", b.HaveOffsetLeftWithin(".scroller", SatisfyAll(BeNumerically(">=", 0))), "#late was present but had no layout box")
+		})
+
+		It("HaveGapBetween says one of the two elements has no layout box", func() {
+			expectNotLaidOut("#late", b.HaveGapBetween("#card", composite), "#late and #card were both present, but at least one had no layout box")
+			expectNotLaidOut("#span", b.HaveGapBetween("#late", composite), "#span and #late were both present, but at least one had no layout box")
+		})
+
+		It("describes the last attempt, not an earlier one that measured something", func() {
+			b.Run("layoutLate()")
+			m := b.HaveGapBetween("#card", composite)
+			_, err := m.Match("#late") // measures a gap: whether the composite passes on it does not matter
+			Ω(err).ShouldNot(HaveOccurred())
+			Ω(m.FailureMessage("#late")).Should(ContainSubstring("Value for field"))
+			b.Run(`document.querySelector("#late").style.height = "0px"`)
+			expectNotLaidOut("#late", m, "at least one had no layout box")
+		})
+	})
+
 	Describe("capturing values off the geometry matchers", func() {
 		It("captures the Box that satisfied HaveBoundingBox", func() {
 			var box biloba.Box
