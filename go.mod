@@ -1,6 +1,6 @@
 module github.com/onsi/biloba
 
-go 1.26
+go 1.26.0
 
 require (
 	github.com/BourgeoisBear/rasterm v1.1.2
