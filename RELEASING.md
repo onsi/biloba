@@ -135,6 +135,11 @@ top holds the exclusion lists, each entry with a reason) does the work:
   latest major. It never commits, tests or pushes.
 - `make deps` runs `deps-update`, `deps-check`, then the full gates (`make test-all driver-test
   driver-parity driver-e2e packaging-check check-plugins`).
+- `make deps-audit` is run after committing the refresh. It lists every file that differs from
+  `origin/master` (`BASE=<ref>` picks another base), committed or not, and exits non-zero unless the
+  change is nothing but dependency versions: `go.mod` and `go.sum`, the refs of pinned actions in the
+  workflows, lines added to `CHANGELOG.md`, the dependency versions in `typescript/package.json` and
+  `typescript/pnpm-lock.yaml`. Its exit status decides whether the refresh may go to master without the owner.
 
 There is one exit-code contract.  `make deps` runs `scripts/deps.sh all`: update (a failure stops the run), then check, then the gates, and it always shows the check and gate results.  It exits non-zero if any of the three failed, so a zero exit means everything passed.  A lookup that fails never reads as clean: a missing or unauthenticated `gh`, a `gh api` failure such as a rate limit, a latest release tag that is not `vN`, or `govulncheck` failing to run are all reported as needing attention.  `DEPS_SKIP_ACTIONS=1` skips the GitHub Actions section on purpose, with a note.
 

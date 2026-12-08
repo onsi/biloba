@@ -6,7 +6,7 @@
 GINKGO := go run github.com/onsi/ginkgo/v2/ginkgo
 BILOBA_VERSION := $(shell sed -n 's/^const BILOBA_VERSION = "\([^"]*\)"/\1/p' biloba.go)
 
-.PHONY: test test-no-browser test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions deps deps-check deps-update
+.PHONY: test test-no-browser test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions deps deps-check deps-update deps-audit
 
 ## check-plugins: validate plugin manifests, versions, namespaces, skill names, and client separation.
 check-plugins:
@@ -124,3 +124,8 @@ deps-update:
 ## deps: the weekly refresh - deps-update, then deps-check, then the full gates. Does not commit or push.
 deps:
 	./scripts/deps.sh all
+
+## deps-audit: exits non-zero unless everything that differs from BASE (default origin/master), committed or not,
+## is nothing but dependency versions. Run it after committing the refresh.
+deps-audit:
+	./scripts/deps.sh audit $(BASE)
