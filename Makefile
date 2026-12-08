@@ -110,8 +110,9 @@ stress-test:
 	exit $$status
 
 ## deps-check: read-only report on what needs attention: newer direct Go dependencies, the go directive
-## against the oldest supported Go release, govulncheck, GitHub Actions behind their latest major, and
-## outdated or vulnerable pnpm packages. Exits non-zero if anything needs attention. Needs network.
+## against the oldest supported Go minor (any patch), govulncheck, GitHub Actions behind their latest
+## major, and outdated or vulnerable pnpm packages. Exits non-zero if anything needs attention. Needs
+## network.
 deps-check:
 	./scripts/deps.sh check
 

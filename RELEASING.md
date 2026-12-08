@@ -140,8 +140,9 @@ There is one exit-code contract.  `make deps` runs `scripts/deps.sh all`: update
 
 Modules held in `HELD` in `scripts/deps.sh` (and packages held in `JS_EXCLUDE`), and the "can drop the hold" reports, need a decision each week: keep the hold, or drop it and update.
 
-The support rule: Go supports its two newest releases, and the `go` directive is the older one's
-`1.N.0` (`go 1.26.0` while 1.27 and 1.26 are supported), so Biloba builds on every supported Go.
+The support rule: Go supports its two newest releases, and the `go` directive is the older one, at
+the lowest patch release the dependencies need (`go 1.26.x` while 1.27 and 1.26 are supported), so
+Biloba builds on every supported Go.
 Chrome is not pinned in the repository: `chrome-tracking.yml` runs the suite daily against the
 newest Chrome and `chromedp-tracking.yml` against the newest chromedp and cdproto, so `deps-update`
 leaves Chrome alone. `@types/node` is held to the Node major CI builds on.
