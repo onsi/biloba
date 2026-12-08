@@ -128,13 +128,17 @@ top holds the exclusion lists, each entry with a reason) does the work:
 
 - `make deps-check` is a read-only report that exits non-zero if anything needs attention: direct Go
   dependencies with newer versions, the `go` directive, `govulncheck`, GitHub Actions whose major
-  version is behind the latest (needs `gh`; skipped with a note otherwise), and outdated or
+  version is behind the latest (needs an authenticated `gh`; see `DEPS_SKIP_ACTIONS` below), and outdated or
   vulnerable pnpm packages in `typescript/` (`pnpm outdated`, `pnpm audit`).
 - `make deps-update` sets the `go` directive, runs `go get -u ./... && go get -u -t ./... && go mod tidy`,
   runs `pnpm update --latest` (keeping `pnpm-lock.yaml` committed) and bumps each action's `@vN` to its
   latest major. It never commits, tests or pushes.
 - `make deps` runs `deps-update`, `deps-check`, then the full gates (`make test-all driver-test
   driver-parity driver-e2e packaging-check check-plugins`).
+
+There is one exit-code contract.  `make deps` runs `scripts/deps.sh all`: update (a failure stops the run), then check, then the gates, and it always shows the check and gate results.  It exits non-zero if any of the three failed, so a zero exit means everything passed.  A lookup that fails never reads as clean: a missing or unauthenticated `gh`, a `gh api` failure such as a rate limit, a latest release tag that is not `vN`, or `govulncheck` failing to run are all reported as needing attention.  `DEPS_SKIP_ACTIONS=1` skips the GitHub Actions section on purpose, with a note.
+
+Modules held in `HELD` in `scripts/deps.sh` (and packages held in `JS_EXCLUDE`), and the "can drop the hold" reports, need a decision each week: keep the hold, or drop it and update.
 
 The support rule: Go supports its two newest releases, and the `go` directive is the older one's
 `1.N.0` (`go 1.26.0` while 1.27 and 1.26 are supported), so Biloba builds on every supported Go.

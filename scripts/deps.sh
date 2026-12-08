@@ -38,6 +38,7 @@ GATE_CMD='make test-all driver-test driver-parity driver-e2e packaging-check che
 # major (newest release within it is allowed); deps-check does not report newer majors.
 JS_EXCLUDE=(
   "@types/node|22|tracks the Node the project builds on (CI builds on Node 22; engines is >=20)"
+  "vite|8|a peer of vitest that pnpm installs automatically; vitest 5 accepts vite 6.4, 7 or 8, so a newer major would fall outside it"
 )
 
 js_pkg_dirs() {
@@ -53,53 +54,69 @@ js_pkg_dirs() {
   done < <(cd "$ROOT" && find . -name package.json -not -path '*/node_modules/*' -not -path './.release/*' | sort)
 }
 
-js_excluded_name() { local e; for e in "${JS_EXCLUDE[@]}"; do [ "${e%%|*}" = "$1" ] && return 0; done; return 1; }
+js_excluded_name() { listed "$1" ${JS_EXCLUDE[@]+"${JS_EXCLUDE[@]}"}; }
 js_excluded_major() { local e r; for e in "${JS_EXCLUDE[@]}"; do [ "${e%%|*}" = "$1" ] && { r=${e#*|}; echo "${r%%|*}"; return; }; done; }
+js_newest_in_major() { (cd "$ROOT/$1" && npm view "$2@$(js_excluded_major "$2")" version 2>/dev/null | tail -1 | awk '{print $NF}' | tr -d "'"); }
+
+# A fresh clone has no node_modules; pnpm outdated and pnpm audit need the installed tree.
+js_prepare() {
+  [ -d "$ROOT/$1/node_modules" ] && return 0
+  echo "  no node_modules in $1; running pnpm install --frozen-lockfile"
+  (cd "$ROOT/$1" && pnpm install --frozen-lockfile) || { problem "pnpm install failed in $1"; return 1; }
+}
 
 extra_check_js() {
-  local d
+  local d n e
   for d in $(js_pkg_dirs | tr ' ' '\001'); do
     d=$(echo "$d" | tr '\001' ' ')
     case $d in '!'*) problem "${d#!}"; continue;; esac
     section "JS dependencies: $d"
-    local out
-    out=$(cd "$ROOT/$d" && pnpm outdated --format json 2>/dev/null)
-    local rows
-    rows=$(printf '%s' "${out:-{\}}" | node -e '
-      const o = JSON.parse(require("fs").readFileSync(0, "utf8") || "{}");
-      for (const [n, v] of Object.entries(o)) console.log([n, v.wanted, v.latest].join(" "));')
-    local n cur lat major any=0
+    js_prepare "$d" || continue
+    for e in "${JS_EXCLUDE[@]}"; do
+      n=${e%%|*}
+      grep -q "\"$n\"" "$ROOT/$d/package.json" || problem "JS_EXCLUDE entry $n is not in $d/package.json"
+    done
+    local out prc rows nrc
+    out=$(cd "$ROOT/$d" && pnpm outdated --format json 2>/dev/null); prc=$?
+    if [ -z "$out" ]; then
+      [ "$prc" = 0 ] || { problem "pnpm outdated failed in $d (exit $prc)"; continue; }
+      out='{}'
+    fi
+    rows=$(printf '%s' "$out" | node -e '
+      const o = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      for (const [n, v] of Object.entries(o)) console.log([n, v.current || v.wanted, v.latest].join(" "));'); nrc=$?
+    if [ "$nrc" != 0 ]; then problem "pnpm outdated printed output that is not valid JSON in $d (node exit $nrc)"; continue; fi
+    local cur lat major any=0
     while read -r n cur lat; do
       [ -z "$n" ] && continue
-      if js_excluded_name "$n"; then
-        major=$(js_excluded_major "$n")
-        lat=$(cd "$ROOT/$d" && npm view "$n@$major" version 2>/dev/null | tail -1 | awk '{print $NF}' | tr -d "'")
-        [ "$lat" = "$cur" ] || [ -z "$lat" ] && continue
-      fi
+      if js_excluded_name "$n"; then lat=$(js_newest_in_major "$d" "$n"); fi
+      [ -z "$lat" ] && { problem "could not read the newest $n in its held major"; continue; }
+      [ "$cur" = "$lat" ] && continue
       echo "  $n $cur -> $lat"; any=1
     done <<<"$rows"
-    [ "$any" = 1 ] && problem "$d has outdated packages" || echo "  all current"
+    if [ "$any" = 1 ]; then problem "$d has outdated packages"; else echo "  all current"; fi
     echo "-- pnpm audit"
     (cd "$ROOT/$d" && pnpm audit) || problem "pnpm audit reports vulnerabilities in $d"
   done
 }
 
 extra_update_js() {
-  local d e n
+  local d e n v
   for d in $(js_pkg_dirs | tr ' ' '\001'); do
     d=$(echo "$d" | tr '\001' ' ')
     case $d in '!'*) problem "${d#!}"; continue;; esac
     section "Updating JS dependencies: $d"
+    js_prepare "$d" || continue
     local skip=()
     for e in "${JS_EXCLUDE[@]}"; do
       n=${e%%|*}; skip+=("!$n")
-      echo "  holding $n to major $(js_excluded_major "$n"): ${e##*|}"
+      echo "  holding $n to major $(js_excluded_major "$n"): ${e#*|*|}"
     done
     (cd "$ROOT/$d" && pnpm update --latest "${skip[@]}") || problem "pnpm update failed in $d"
     for e in "${JS_EXCLUDE[@]}"; do
       n=${e%%|*}
       # pnpm will not move an exact pin to a newer release in the major by itself, so name the version.
-      local v; v=$(cd "$ROOT/$d" && npm view "$n@$(js_excluded_major "$n")" version 2>/dev/null | tail -1 | awk '{print $NF}' | tr -d "'")
+      v=$(js_newest_in_major "$d" "$n")
       [ -n "$v" ] && { (cd "$ROOT/$d" && pnpm add -D --save-exact "$n@$v") || problem "pnpm add $n@$v failed in $d"; }
     done
   done
@@ -134,7 +151,9 @@ go_modules() {
   done < <(find . -name go.mod -not -path './.git/*' -not -path '*/node_modules/*' | sort)
 }
 
-go_directive() { (cd "$ROOT/$1" && go mod edit -json | sed -n 's/.*"Go": *"\(.*\)".*/\1/p'); }
+gomod_go() { sed -n 's/^go[[:space:]]\{1,\}\([0-9.]*\).*/\1/p' "$1" | head -1; }
+go_directive() { gomod_go "$ROOT/$1/go.mod"; }
+go_le() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }
 
 # HELD entries are "module@version  reason"; sets HELD_VERSION and HELD_REASON, fails if not held.
 held_lookup() {
@@ -153,8 +172,9 @@ held_lookup() {
 held_modules() { local e spec; for e in ${HELD[@]+"${HELD[@]}"}; do spec=${e%%[[:space:]]*}; echo "${spec%@*}"; done; }
 
 # Prints "<newest> <oldest>": the two newest Go minor versions, which are the supported ones.
-supported_go() {
-  local dir rc; dir=$(mktemp -d)
+supported_go() (
+  dir=$(mktemp -d) || exit 1
+  trap 'rm -rf "$dir"' EXIT
   cat >"$dir/supported.go" <<'GOEOF'
 //go:build ignore
 
@@ -168,15 +188,21 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func main() {
-	resp, err := http.Get("https://go.dev/dl/?mode=json")
+	client := http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Get("https://go.dev/dl/?mode=json")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "go.dev/dl returned", resp.Status)
+		os.Exit(1)
+	}
 	var releases []struct{ Version string }
 	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -202,14 +228,18 @@ func main() {
 	fmt.Printf("1.%d 1.%d\n", minors[0], minors[1])
 }
 GOEOF
-  (cd "$dir" && go run supported.go)
-  rc=$?; rm -rf "$dir"; return $rc
-}
+  cd "$dir" && go run supported.go
+)
 
 # Prints "owner/repo[/path] N" for every action pinned as @vN in the workflows.
 action_refs() {
   grep -rhoE 'uses:[[:space:]]*[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@v[0-9]+([[:space:]#]|$)' "$ROOT/.github/workflows" 2>/dev/null |
     sed -E 's/uses:[[:space:]]*//; s/@v([0-9]+).*/ \1/' | sort -u
+}
+# Prints every other pinned action reference (a SHA, a full semver, a quoted ref): these are not managed.
+unmanaged_action_refs() {
+  grep -rhoE "uses:[[:space:]]*[\"']?[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[^[:space:]#]+" "$ROOT/.github/workflows" 2>/dev/null |
+    sed -E 's/uses:[[:space:]]*//' | grep -vE '^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@v[0-9]+$' | sort -u
 }
 have_gh() { command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; }
 latest_action_major() { # owner/repo; returns 1 if the lookup fails, 2 if the tag is not vN
@@ -218,9 +248,13 @@ latest_action_major() { # owner/repo; returns 1 if the lookup fails, 2 if the ta
   [[ "$tag" =~ ^v([0-9]+)(\..*)?$ ]] || return 2
   echo "${BASH_REMATCH[1]}"
 }
-# Calls "handler path current latest" for every pinned action whose latest major is known.
+# Calls "handler path current latest" for every pinned action whose latest major is known. A lookup
+# that fails is a problem; DEPS_SKIP_ACTIONS=1 skips the whole section on purpose.
 scan_actions() {
-  have_gh || { note "gh is missing or not authenticated; skipping GitHub Actions"; return 0; }
+  local ref
+  while read -r ref; do [ -n "$ref" ] && note "$ref: not managed (pinned other than @vN)"; done < <(unmanaged_action_refs)
+  if [ "${DEPS_SKIP_ACTIONS:-}" = 1 ]; then note "DEPS_SKIP_ACTIONS=1: skipping GitHub Actions"; return 0; fi
+  have_gh || { problem "gh is missing or not authenticated, so GitHub Actions were not checked (DEPS_SKIP_ACTIONS=1 skips them on purpose)"; return 0; }
   local path cur repo lat rc
   while read -r path cur; do
     [ -z "$path" ] && continue
@@ -229,8 +263,8 @@ scan_actions() {
     lat=$(latest_action_major "$repo"); rc=$?
     case $rc in
       0) "$1" "$path" "$cur" "$lat" ;;
-      2) note "$path: latest release tag is not vN; skipped" ;;
-      *) note "$path: could not read the latest release; skipped" ;;
+      2) problem "$path: the latest release tag is not vN, so it was not checked" ;;
+      *) problem "$path: could not read the latest release (gh api failed; rate limit?)" ;;
     esac
   done < <(action_refs)
 }
@@ -243,22 +277,76 @@ bump_action() {
   local f p=${1//./\\.}
   for f in "$ROOT"/.github/workflows/*.y*ml; do
     [ -f "$f" ] || continue
-    sed -i.bak -E "s#(uses:[[:space:]]*${p}@)v$2([[:space:]#]|\$)#\1v$3\2#" "$f" && rm -f "$f.bak"
+    sed -i.bak -E "s#(uses:[[:space:]]*${p}@)v$2([[:space:]#]|\$)#\1v$3\2#" "$f"
+    rm -f "${f:?}.bak"
   done
 }
 
-# The shared core is everything from the marker line to the end of the file. Ginkgo's copy is canonical.
+# The canonical shared core is Ginkgo's published scripts/deps.sh, or $DEPS_CORE_SOURCE. The core is
+# everything from the marker line to the end of the file.
 core_text() { sed -n '/^# ---- shared core: /,$p' "$1"; }
+CANONICAL_URL=https://raw.githubusercontent.com/onsi/ginkgo/master/scripts/deps.sh
 check_core_drift() {
-  local src=${DEPS_CORE_SOURCE:-$ROOT/../ginkgo/scripts/deps.sh}
-  if [ ! -f "$src" ]; then note "no canonical copy (../ginkgo/scripts/deps.sh or \$DEPS_CORE_SOURCE); skipping the drift check"; return; fi
-  if [ -z "$(core_text "$src")" ]; then problem "$src has no shared core marker"; return; fi
-  if diff <(core_text "$SELF") <(core_text "$src") >/dev/null; then echo "  matches $src"
-  else problem "the shared core differs from $src; sync it from there"; fi
+  local canon code remote
+  canon=$(mktemp) || { problem "mktemp failed"; return; }
+  if [ -n "${DEPS_CORE_SOURCE:-}" ]; then
+    cp "$DEPS_CORE_SOURCE" "$canon" 2>/dev/null || { problem "DEPS_CORE_SOURCE=$DEPS_CORE_SOURCE is not readable"; rm -f "${canon:?}"; return; }
+  else
+    remote=$(git -C "$ROOT" remote get-url origin 2>/dev/null)
+    if [[ "$remote" =~ onsi/ginkgo(\.git)?$ ]]; then
+      git -C "$ROOT" show origin/master:scripts/deps.sh >"$canon" 2>/dev/null || { note "no origin/master:scripts/deps.sh to compare against; skipping the drift check"; rm -f "${canon:?}"; return; }
+    else
+      code=$(curl -sS --max-time 20 -o "$canon" -w '%{http_code}' "$CANONICAL_URL") || { problem "could not fetch the canonical core from $CANONICAL_URL"; rm -f "${canon:?}"; return; }
+      case $code in
+        200) ;;
+        404) note "canonical copy not published yet ($CANONICAL_URL is a 404); skipping the drift check"; rm -f "${canon:?}"; return ;;
+        *) problem "fetching the canonical core returned HTTP $code"; rm -f "${canon:?}"; return ;;
+      esac
+    fi
+  fi
+  if [ -z "$(core_text "$canon")" ]; then
+    note "canonical copy not published yet (it has no shared core marker); skipping the drift check"
+  elif diff <(core_text "$SELF") <(core_text "$canon") >/dev/null; then echo "  matches the canonical core"
+  else problem "the shared core differs from the canonical copy (Ginkgo's scripts/deps.sh); sync it from there"; fi
+  rm -f "${canon:?}"
+}
+
+# Every configured exclusion and hold must match something, or it has silently stopped working.
+check_config() {
+  local e p m found refs ok=1
+  section "Configuration"
+  for e in ${MODULE_EXCLUDE[@]+"${MODULE_EXCLUDE[@]}"}; do
+    [ -f "$ROOT/${e%%|*}/go.mod" ] || { problem "MODULE_EXCLUDE entry ${e%%|*} matches no go.mod"; ok=0; }
+  done
+  for p in $(held_modules); do
+    found=0
+    for m in $(go_modules); do (cd "$ROOT/$m" && go list -m "$p" >/dev/null 2>&1) && found=1; done
+    [ "$found" = 1 ] || { problem "HELD entry $p is in no module's build list"; ok=0; }
+  done
+  refs=$(action_refs | cut -d' ' -f1 | cut -d/ -f1,2)
+  for e in ${ACTION_EXCLUDE[@]+"${ACTION_EXCLUDE[@]}"}; do
+    echo "$refs" | grep -qxF "${e%%|*}" || { problem "ACTION_EXCLUDE entry ${e%%|*} matches no pinned action"; ok=0; }
+  done
+  [ "$ok" = 1 ] && echo "  every configured entry matches something"
+}
+
+# Reports a held module in a module's build list, direct or not, and flags a hold that is no longer needed.
+check_held() { # check_held dir module want
+  local dir=$1 p=$2 want=$3 out cur lat need gomod
+  held_lookup "$p" || return 0
+  out=$(cd "$ROOT/$dir" && go list -m -u -f '{{.Version}} {{if .Update}}{{.Update.Version}}{{end}}' "$p" 2>/dev/null) || return 0
+  read -r cur lat <<<"$out"
+  if [ "$cur" != "$HELD_VERSION" ]; then problem "$dir: $p is at $cur but is held at $HELD_VERSION"; return 0; fi
+  if [ -z "$lat" ]; then problem "$p is held at $cur, which is the latest release: can drop the hold"; return 0; fi
+  gomod=$(cd "$ROOT/$dir" && go list -m -f '{{.GoMod}}' "$p@$lat" 2>/dev/null)
+  need=""; [ -n "$gomod" ] && need=$(gomod_go "$gomod")
+  if [ -z "$need" ] || [ -z "$want" ]; then problem "could not tell whether $p@$lat fits go $want"
+  elif go_le "$need" "$want"; then problem "can drop the hold on $p: $lat needs go $need, which fits go $want"
+  else echo "  held: $p $cur (latest $lat needs go $need, above go $want): $HELD_REASON"; fi
 }
 
 cmd_check() {
-  local want m e sup
+  local want m e sup rc
   section "Go directive"
   if sup=$(supported_go); then
     want="$(echo "$sup" | cut -d' ' -f2).0"
@@ -275,25 +363,28 @@ cmd_check() {
   section "Go module dependencies"
   for m in $(go_modules); do
     echo "-- $m"
-    local rows any=0 path cur lat
+    local rows any=0 path cur lat p
     if ! rows=$(cd "$ROOT/$m" && go list -m -u -f '{{if and (not .Main) (not .Indirect) .Update}}{{.Path}} {{.Version}} {{.Update.Version}}{{end}}' all); then
       problem "go list failed in $m"; continue
     fi
     while read -r path cur lat; do
       [ -z "$path" ] && continue
-      if held_lookup "$path" && [ "$cur" = "$HELD_VERSION" ]; then
-        echo "  held: $path $cur (latest $lat): $HELD_REASON"
-      else
-        echo "  $path $cur -> $lat"; any=1
-      fi
+      held_lookup "$path" && continue
+      echo "  $path $cur -> $lat"; any=1
     done <<<"$rows"
     if [ "$any" = 1 ]; then problem "$m has direct dependencies with newer versions"; else echo "  all current"; fi
+    for p in $(held_modules); do check_held "$m" "$p" "$want"; done
   done
 
   section "govulncheck"
   for m in $(go_modules); do
     echo "-- $m"
-    (cd "$ROOT/$m" && go run golang.org/x/vuln/cmd/govulncheck@latest ./...) || problem "govulncheck reports problems in $m"
+    (cd "$ROOT/$m" && go run golang.org/x/vuln/cmd/govulncheck@latest ./...); rc=$?
+    case $rc in
+      0) ;;
+      3) problem "govulncheck reports vulnerabilities in $m" ;;
+      *) problem "govulncheck could not run in $m (exit $rc): it failed to download or run, so $m was not checked" ;;
+    esac
   done
 
   section "GitHub Actions"
@@ -301,6 +392,8 @@ cmd_check() {
 
   local x
   for x in ${EXTRAS[@]+"${EXTRAS[@]}"}; do "extra_check_$x"; done
+
+  check_config
 
   section "Shared core"
   check_core_drift
@@ -315,15 +408,21 @@ go_offenders() {
   local path gomod need
   while read -r path gomod; do
     [ -f "$gomod" ] || continue
-    need=$(sed -n 's/^go[[:space:]]\{1,\}\([0-9.]*\).*/\1/p' "$gomod" | head -1)
-    [ -n "$need" ] && [ "$(printf '%s\n%s\n' "$need" "$2" | sort -V | tail -1)" != "$2" ] && echo "    $path needs go $need"
+    need=$(gomod_go "$gomod")
+    [ -n "$need" ] && ! go_le "$need" "$2" && echo "    $path needs go $need"
   done < <(cd "$ROOT/$1" && go list -m -f '{{if not .Main}}{{.Path}} {{.GoMod}}{{end}}' all)
+}
+
+restore_module() { # restore_module dir savedir
+  cp "$2/go.mod" "$ROOT/$1/"
+  if [ -f "$2/go.sum" ]; then cp "$2/go.sum" "$ROOT/$1/"; else rm -f "${ROOT:?}/$1/go.sum"; fi
 }
 
 update_module() { # update_module dir want
   local dir=$1 want=$2 p keep have
   section "Updating Go module: $dir (go $want)"
-  keep=$(mktemp -d); cp "$ROOT/$dir/go.mod" "$keep/"; [ -f "$ROOT/$dir/go.sum" ] && cp "$ROOT/$dir/go.sum" "$keep/"
+  keep=$(mktemp -d) || { problem "mktemp failed"; return 1; }
+  cp "$ROOT/$dir/go.mod" "$keep/"; [ -f "$ROOT/$dir/go.sum" ] && cp "$ROOT/$dir/go.sum" "$keep/"
   (
     cd "$ROOT/$dir" || exit 1
     go mod edit -go="$want" || exit 1
@@ -336,15 +435,15 @@ update_module() { # update_module dir want
       go get "$p@$HELD_VERSION" || exit 1
     done
     go mod edit -go="$want" && go mod tidy
-  ) || { problem "updating $dir failed"; rm -rf "$keep"; return 1; }
+  ) || { restore_module "$dir" "$keep"; rm -rf "${keep:?}"; problem "updating $dir failed; its go.mod and go.sum are restored"; return 1; }
   have=$(go_directive "$dir")
   if [ "$have" != "$want" ]; then
     problem "$dir/go.mod would need go $have, not go $want; its original go.mod and go.sum are restored. Modules that require more than go $want:"
     go_offenders "$dir" "$want"
     echo "  Hold the offender below its latest release in HELD."
-    cp "$keep/go.mod" "$ROOT/$dir/"; [ -f "$keep/go.sum" ] && cp "$keep/go.sum" "$ROOT/$dir/"
+    restore_module "$dir" "$keep"
   fi
-  rm -rf "$keep"
+  rm -rf "${keep:?}"
 }
 
 cmd_update() {
@@ -385,14 +484,22 @@ cmd_gates() {
   else note "no gates configured"; fi
 }
 
+# One exit-code contract: 0 only if update, check and gates all passed. A failed update stops the run;
+# otherwise check and the gates both run, so their results are always visible.
+cmd_all() {
+  local rc=0
+  cmd_update || { echo "deps: update failed; not running check or gates" >&2; return 1; }
+  FAILED=0
+  cmd_check || { echo "deps: check needs attention" >&2; rc=1; }
+  cmd_gates || { echo "deps: gates failed" >&2; rc=1; }
+  [ "$rc" = 0 ] && echo "deps: update, check and gates all passed"
+  return "$rc"
+}
+
 case "${1:-}" in
   check) cmd_check ;;
   update) cmd_update ;;
   gates) cmd_gates ;;
-  all)
-    cmd_update || exit 1
-    FAILED=0
-    cmd_check || echo "deps-check still reports items; the gates run anyway" >&2
-    cmd_gates ;;
+  all) cmd_all ;;
   *) echo "usage: $0 check|update|gates|all" >&2; exit 2 ;;
 esac
