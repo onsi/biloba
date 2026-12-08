@@ -32,7 +32,7 @@ jobs:
         fetch-depth: 0
     - uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        go-version: 'stable'
     - uses: pnpm/action-setup@v6
       with:
         package_json_file: typescript/package.json

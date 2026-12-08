@@ -36,7 +36,7 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        go-version: 'stable'
     # The high-fidelity lane launches the full Chrome that BILOBA_CHROME names, so the lane tests the
     # freshly installed Chrome rather than whatever the runner image has on PATH.
     - name: Install latest stable Chrome

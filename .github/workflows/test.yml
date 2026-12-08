@@ -22,7 +22,7 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        go-version: 'oldstable'
     - run: go mod tidy && git diff --exit-code go.mod go.sum
     - run: make check-plugins
 
@@ -48,7 +48,7 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        go-version: 'oldstable'
     - name: Upgrade chromedp and cdproto
       if: inputs.chromedp == 'latest'
       run: |
@@ -82,7 +82,7 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        go-version: 'oldstable'
     - name: Upgrade chromedp and cdproto
       if: inputs.chromedp == 'latest'
       run: |
@@ -106,7 +106,7 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        go-version: 'oldstable'
     - name: Upgrade chromedp and cdproto
       if: inputs.chromedp == 'latest'
       run: |
@@ -154,7 +154,7 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        go-version: 'oldstable'
     - name: Upgrade chromedp and cdproto
       if: inputs.chromedp == 'latest'
       run: |
