@@ -47,7 +47,6 @@ export type PermissionName =
   | "speaker-selection"
   | "storage-access"
   | "system-wake-lock"
-  | "top-level-storage-access"
   | "web-app-installation"
   | "window-management"
 ;

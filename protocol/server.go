@@ -44,7 +44,7 @@ var PermissionNames = []string{
 	"clipboard-read", "clipboard-write", "display-capture", "geolocation", "gyroscope", "idle-detection", "keyboard-lock",
 	"local-fonts", "local-network", "local-network-access", "loopback-network", "magnetometer", "microphone", "midi", "nfc",
 	"notifications", "payment-handler", "periodic-background-sync", "persistent-storage", "pointer-lock", "screen-wake-lock",
-	"speaker-selection", "storage-access", "system-wake-lock", "top-level-storage-access", "web-app-installation",
+	"speaker-selection", "storage-access", "system-wake-lock", "web-app-installation",
 	"window-management",
 }
 
