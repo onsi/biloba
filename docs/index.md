@@ -468,17 +468,14 @@ Good catch.  `SpinUpChrome` writes the connection information to a known file-lo
 
 #### Connecting to an externally managed Chrome
 
-If Chrome is already running somewhere else, you don't need `SpinUpChrome`.
-Pass the complete browser WebSocket URL to `ConnectToChrome` explicitly. For
-example, use an environment variable supplied by your runner (add `os` to your
-bootstrap file's imports):
+If Chrome is already running somewhere else - a hosted browser service, or a browser your CI provisions - you don't need `SpinUpChrome`.  Pass the browser's complete WebSocket URL to `ConnectToChrome` yourself.  Here it comes from an environment variable your runner supplies (add `os` to your bootstrap file's imports):
 
 ```go
 var b *biloba.Biloba
 
 var _ = BeforeSuite(func() {
-	endpoint := os.Getenv("BILOBA_HOSTED_CDP_URL")
-	Expect(endpoint != "").To(BeTrue(), "set BILOBA_HOSTED_CDP_URL")
+	endpoint := os.Getenv("CHROME_WEBSOCKET_URL")
+	Expect(endpoint).NotTo(BeEmpty(), "set CHROME_WEBSOCKET_URL")
 	b = biloba.ConnectToChrome(GinkgoT(),
 		biloba.BilobaConfigWithChromeConnection(biloba.ChromeConnection{WebSocketURL: endpoint}),
 	)
@@ -489,16 +486,17 @@ var _ = BeforeEach(func() {
 }, OncePerOrdered)
 ```
 
-Use the provider-issued browser-level endpoint as-is, including its path and
-query string (for example, see
-[Cloudbrowser's connection guide](https://cloudbrowser.tv/docs/connections)).
-Treat the endpoint as a credential; don't check it into source or print it.
+Use the browser-level endpoint your provider issues as is, including its path and query string.  Treat it as a credential: don't check it in or print it (Biloba leaves the user, query and fragment out of its own error messages).
 
-Biloba still creates its own isolated root tab in this browser. It does not select
-an existing tab from the browser's saved profile. Use a dedicated test browser
-and follow your provider's lifecycle and concurrency rules. A Ginkgo suite
-ending releases Biloba's attachment and its test resources, not necessarily the
-externally managed browser itself -- stop or release that browser separately.
+`SpinUpChrome` only launches Chrome and tells `ConnectToChrome` where to find it; everything that sets up `b` happens in `ConnectToChrome`, so nothing is lost by skipping it.  Biloba still creates its own isolated root tab in this browser rather than using a tab that is already open.  When the suite ends Biloba closes its own tabs and connection but leaves the browser running: stopping or releasing it is up to you and your provider.  Use a browser dedicated to testing, and mind your provider's limits on concurrent connections if you run with `ginkgo -p` (each parallel process connects separately).
+
+A browser on another machine changes a few things:
+
+- the page under test has to be reachable from that machine - a fixture server listening on `127.0.0.1` on your test machine won't be;
+- [downloads](#managing-downloads) are saved on the browser's machine, so `Download.Content()` can't read them back;
+- `SetUpload` hands Chrome paths on your test machine, which a remote browser can't open.
+
+If the provider runs full headless Chrome (rather than chrome-headless-shell), you can opt into the viewport correction `SpinUpChrome` applies under `HighFidelityHeadless` by setting `HighFidelity: true` along with the `WindowWidth` and `WindowHeight` you want on the `ChromeConnection`.
 
 #### When Chrome stops responding
 
