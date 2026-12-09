@@ -466,6 +466,40 @@ Of course you can mix and match both of these approaches and have the combinatio
 
 Good catch.  `SpinUpChrome` writes the connection information to a known file-location on disk that `ConnectToChrome` reads from.  This avoids us having to write some boilerplate code to connect the two `SynchronizedBeforeSuite` functions and is an example of how Biloba tries to integrate deeply with Ginkgo and Gomega to help your tests be concise and focused on... well... _testing_.
 
+#### Connecting to an externally managed Chrome
+
+If Chrome is already running somewhere else, you don't need `SpinUpChrome`.
+Pass the complete browser WebSocket URL to `ConnectToChrome` explicitly. For
+example, use an environment variable supplied by your runner (add `os` to your
+bootstrap file's imports):
+
+```go
+var b *biloba.Biloba
+
+var _ = BeforeSuite(func() {
+	endpoint := os.Getenv("BILOBA_HOSTED_CDP_URL")
+	Expect(endpoint != "").To(BeTrue(), "set BILOBA_HOSTED_CDP_URL")
+	b = biloba.ConnectToChrome(GinkgoT(),
+		biloba.BilobaConfigWithChromeConnection(biloba.ChromeConnection{WebSocketURL: endpoint}),
+	)
+})
+
+var _ = BeforeEach(func() {
+	b.Prepare()
+}, OncePerOrdered)
+```
+
+Use the provider-issued browser-level endpoint as-is, including its path and
+query string (for example, see
+[Cloudbrowser's connection guide](https://cloudbrowser.tv/docs/connections)).
+Treat the endpoint as a credential; don't check it into source or print it.
+
+Biloba still creates its own isolated root tab in this browser. It does not select
+an existing tab from the browser's saved profile. Use a dedicated test browser
+and follow your provider's lifecycle and concurrency rules. A Ginkgo suite
+ending releases Biloba's attachment and its test resources, not necessarily the
+externally managed browser itself -- stop or release that browser separately.
+
 #### When Chrome stops responding
 
 All of the above assumes Chrome answers.  Sometimes it doesn't: a renderer crashes, the browser process gets killed, or a tab wedges under load and never replies to a command.
