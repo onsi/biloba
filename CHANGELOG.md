@@ -2,8 +2,6 @@
 
 ### Breaking Changes
 
-- Go: Biloba requires chromedp v0.24.8 or later, cdproto v0.161.4 or later, Ginkgo v2.35.0 or later and Gomega v1.44.0 or later, and its `go` directive is `go 1.26.0`, the oldest Go release still supported.
-- Go: the `go` directive's minimum is now `go 1.26.7`, the lowest patch release the updated dependencies need, with Ginkgo v2.37.0 and Gomega v1.45.0 as the minimums.
 - TypeScript: `Permission` no longer includes `top-level-storage-access`, and `setPermissions` rejects it, because Chrome 159 no longer accepts it.
 
 ### Features
@@ -11,6 +9,10 @@
 ### Fixes
 
 - Go: `HaveGapBetween`, `HaveBoundingBox`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin` and `HaveJSONAttribute` no longer fail to render their failure message when the last attempt read nothing (an element present but not laid out, or an attribute not set). They now say what the last attempt saw. Before, the message handed nothing to the sub-matcher, which crashed composites such as `SatisfyAll` and gave a misleading message otherwise.
+
+### Maintenance
+
+- Go: Biloba requires chromedp v0.24.8 or later, cdproto v0.161.7 or later, Ginkgo v2.37.0 or later and Gomega v1.45.0 or later, and its `go` directive is `go 1.26.7`, a patch release of the oldest supported Go.
 
 ## 0.24.1
 
