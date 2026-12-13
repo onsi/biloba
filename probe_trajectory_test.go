@@ -27,7 +27,8 @@ var _ = Describe("The poll trajectory failure artifact", func() {
 	Describe("recording DOM value reads", func() {
 		It("records the trajectory of a value matcher that times out", func() {
 			seed(`<div id="probe-x">pending</div>`)
-			g.Eventually("#probe-x").WithTimeout(200 * time.Millisecond).WithPolling(20 * time.Millisecond).Should(b.HaveTextContent("Saved"))
+			// "flat" needs at least two samples, so the window has to outlast one slow read under load
+			g.Eventually("#probe-x").WithTimeout(time.Second).WithPolling(20 * time.Millisecond).Should(b.HaveTextContent("Saved"))
 			ExpectFailures(ContainSubstring("Timed out"))
 
 			trajectory := b.PollTrajectoryForTest()
