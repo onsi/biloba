@@ -63,7 +63,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       if (request.url === "/slow-download") { response.setHeader("content-disposition", "attachment; filename=slow.bin"); response.write(Buffer.alloc(1024)); const timer = setInterval(() => { if (response.destroyed) { clearInterval(timer); return; } response.write(Buffer.alloc(1024)); }, 50); setTimeout(() => { clearInterval(timer); response.end(); }, 1_000); return; }
       if (request.url === "/echo-request") { const chunks: Buffer[] = []; request.on("data", (chunk: Buffer) => chunks.push(chunk)); request.on("end", () => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify({method: request.method, header: request.headers["x-modified"], body: Buffer.concat(chunks).toString("utf8")})); }); return; }
       if (request.url?.startsWith("/network-json") || request.url?.startsWith("/callback")) { response.setHeader("content-type", "text/plain"); response.setHeader("x-duplicate", ["first", "second"]); response.end(request.url.startsWith("/callback") ? "callback" : "network"); return; }
-      if (request.url === "/pointer.html" || request.url === "/screencast.html" || request.url === "/clock.html") { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
+      if (request.url === "/pointer.html" || request.url === "/screencast.html" || request.url === "/clock.html" || request.url === "/key_events.html") { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
       if (request.url === "/released") { pointerReleases++; response.end(); return; }
       if (request.url === "/user-agent") { response.setHeader("content-type", "text/plain"); response.end(request.headers["user-agent"] ?? ""); return; }
       if (request.url === "/empty") { response.statusCode = 202; response.end(); return; }
@@ -503,6 +503,33 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await p.down();
       await p.up();
       expect(await pointerLog(tab)).toEqual([event("pointerdown", "mouse", 1, 0, 0), event("pointerup", "mouse", 0, 0, 0)]);
+    });
+  });
+
+  describe("typed keys", () => {
+    // fixtures/key_events.html, the page keyboard_test.go types into
+    const events = async (on: Session) => await on.evaluate<string[]>(`[...document.querySelectorAll("#events li")].map(li => li.innerText)`);
+    let tab: Session;
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => { await tab.navigate(`${baseUrl}/key_events.html`); });
+
+    it("types nothing, and fires no keypress or input, for a keydown the page cancels", async () => {
+      await tab.locator("#cancels-enter").type(Keys.Enter);
+      expect(await events(tab)).toEqual(["keydown:Enter", "keyup:Enter"]);
+      expect(await tab.locator("#cancels-enter").value()).toBe("");
+      await tab.locator("#cancels-every-key").type("a");
+      expect(await events(tab)).toEqual(["keydown:Enter", "keyup:Enter", "keydown:a", "keyup:a"]);
+      expect(await tab.locator("#cancels-every-key").value()).toBe("");
+    });
+
+    it("types Enter into a page that leaves the keydown alone", async () => {
+      await tab.locator("#plain-textarea").type(Keys.Enter);
+      expect(await events(tab)).toEqual(["keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "input:insertLineBreak", "keyup:Enter"]);
+      expect(await tab.locator("#plain-textarea").value()).toBe("\n");
+      await tab.locator("#solo-input").type(Keys.Enter);
+      expect((await events(tab)).slice(5)).toEqual(["keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "submit", "keyup:Enter"]);
     });
   });
 

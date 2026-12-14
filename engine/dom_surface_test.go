@@ -2,6 +2,8 @@ package engine_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -187,6 +189,30 @@ var _ = Describe("typed DOM engine surface", func() {
 		Entry("Meta types nothing", engine.MetaModifier, "", []any{"keydown:a:falsefalsefalsetrue", "keyup:a:falsefalsefalsetrue"}),
 		Entry("Ctrl+Shift types nothing", engine.ControlModifier|engine.ShiftModifier, "", []any{"keydown:a:truetruefalsefalse", "keyup:a:truetruefalsefalse"}),
 		Entry("Shift alone still types", engine.ShiftModifier, "a", []any{"keydown:a:truefalsefalsefalse", "keypress:a:truefalsefalsefalse", "keyup:a:truefalsefalsefalse"}),
+	)
+
+	DescribeTable("the events a typed key produces",
+		func(ctx SpecContext, selector string, keys string, value string, events []any) {
+			fixtures := httptest.NewServer(http.FileServer(http.Dir("../fixtures")))
+			DeferCleanup(fixtures.Close)
+			session, err := browser.OpenSession(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(session.Close)
+			Expect(session.Navigate(ctx, fixtures.URL+"/key_events.html")).To(Succeed())
+
+			Expect(session.TypeWith(ctx, engine.CSS(selector), keys, engine.KeyboardOptions{Mode: engine.Fast})).To(Succeed())
+
+			Expect(session.Evaluate(ctx, `[...document.querySelectorAll("#events li")].map(li => li.innerText)`)).To(Equal(events))
+			typed, err := session.Value(ctx, engine.CSS(selector))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(typed.Value).To(Equal(value))
+		},
+		Entry("a cancelled Enter types nothing", "#cancels-enter", "\r", "", []any{"keydown:Enter", "keyup:Enter"}),
+		Entry("a cancelled printable key types nothing", "#cancels-every-key", "a", "", []any{"keydown:a", "keyup:a"}),
+		Entry("the key after a cancelled one still types", "#cancels-enter", "\ra", "a", []any{"keydown:Enter", "keyup:Enter", "keydown:a", "keypress:a", "beforeinput:insertText", "input:insertText", "keyup:a"}),
+		Entry("an uncancelled Enter types a newline", "#plain-textarea", "\r", "\n", []any{"keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "input:insertLineBreak", "keyup:Enter"}),
+		Entry("an uncancelled printable key types itself", "#plain-textarea", "a", "a", []any{"keydown:a", "keypress:a", "beforeinput:insertText", "input:insertText", "keyup:a"}),
+		Entry("Enter submits a single-input form", "#solo-input", "\r", "", []any{"keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "submit", "keyup:Enter"}),
 	)
 
 	It("rejects invalid typed options before dispatch", func(ctx SpecContext) {

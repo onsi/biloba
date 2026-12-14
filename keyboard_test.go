@@ -198,3 +198,52 @@ var _ = Describe("Keyboard input", func() {
 		})
 	})
 })
+
+var _ = Describe("Key events a typed key produces", func() {
+	BeforeEach(func() {
+		b.Navigate(fixtureServer + "/key_events.html")
+		Eventually("#hello").Should(b.Exist())
+	})
+
+	DescribeTable("a keydown the page cancels types nothing and fires no keypress or input",
+		func(selector string, key any, events ...string) {
+			b.Type(selector, key)
+			Eventually("#events li").Should(b.EachHaveInnerText(events))
+			Ω(selector).Should(b.HaveValue(""))
+		},
+		Entry("Enter", "#cancels-enter", biloba.Keys.Enter, "keydown:Enter", "keyup:Enter"),
+		Entry("a printable key", "#cancels-every-key", "a", "keydown:a", "keyup:a"),
+		Entry("a shifted printable key", "#cancels-every-key", "A", "keydown:A", "keyup:A"),
+		Entry("a key outside the US layout", "#cancels-every-key", "é", "keydown:Unidentified", "keyup:Unidentified"),
+	)
+
+	It("types the keys that follow a cancelled one", func() {
+		b.Type("#cancels-enter", biloba.Keys.Enter, "a")
+		Eventually("#events li").Should(b.EachHaveInnerText(
+			"keydown:Enter", "keyup:Enter",
+			"keydown:a", "keypress:a", "beforeinput:insertText", "input:insertText", "keyup:a"))
+		Ω("#cancels-enter").Should(b.HaveValue("a"))
+	})
+
+	Describe("a keydown the page leaves alone", func() {
+		It("types a newline into a textarea on Enter", func() {
+			b.Type("#plain-textarea", biloba.Keys.Enter)
+			Eventually("#events li").Should(b.EachHaveInnerText(
+				"keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "input:insertLineBreak", "keyup:Enter"))
+			Ω("#plain-textarea").Should(b.HaveValue("\n"))
+		})
+
+		It("types a printable key", func() {
+			b.Type("#plain-textarea", "a")
+			Eventually("#events li").Should(b.EachHaveInnerText(
+				"keydown:a", "keypress:a", "beforeinput:insertText", "input:insertText", "keyup:a"))
+			Ω("#plain-textarea").Should(b.HaveValue("a"))
+		})
+
+		It("submits a single-input form on Enter, after a keypress the input sees", func() {
+			b.Type("#solo-input", biloba.Keys.Enter)
+			Eventually("#events li").Should(b.EachHaveInnerText(
+				"keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "submit", "keyup:Enter"))
+		})
+	})
+})

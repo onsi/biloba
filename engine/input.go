@@ -38,24 +38,18 @@ func EmulateViewportMatchingScreenContext(ctx context.Context, width, height int
 
 // KeyEventContext dispatches keys as real keyboard events, so keydown/keypress/keyup all fire.
 //
-// A key sent with Ctrl, Alt, or Meta held dispatches keydown and keyup but no char event, so the
-// page sees no keypress and no text is typed, which is what a shortcut does in Chrome and what
-// chromedp.KeyEvent has done since v0.18.0.  Shift alone still gets its char event.  Alt is treated
-// the same on every platform: the key encoding is a fixed US layout and does not model the
-// characters Option produces on macOS, so to type one, send the resulting character.
+// A key sent with Ctrl, Alt, or Meta held carries no text, so the page sees keydown and keyup but
+// no keypress and nothing is typed, which is what a shortcut does in Chrome and what
+// chromedp.KeyEvent has done since v0.18.0.  Shift alone still types.  Alt is treated the same on
+// every platform: the key encoding is a fixed US layout and does not model the characters Option
+// produces on macOS, so to type one, send the resulting character.
 func KeyEventContext(ctx context.Context, keys string, opts ...chromedp.KeyOption) error {
 	if keys == "" {
 		return nil
 	}
 	return chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 		for _, r := range keys {
-			for _, key := range kb.Encode(r) {
-				for _, o := range opts {
-					o(key)
-				}
-				if key.Type == kb.KeyChar && key.Modifiers&^int64(chromedp.ModifierShift) != 0 {
-					continue
-				}
+			for _, key := range keyEvents(r, opts...) {
 				if _, err := cdp.Call(ctx, t, input.DispatchKeyEvent, *key); err != nil {
 					return err
 				}
@@ -63,6 +57,28 @@ func KeyEventContext(ctx context.Context, keys string, opts ...chromedp.KeyOptio
 		}
 		return nil
 	}))
+}
+
+func keyEvents(r rune, opts ...chromedp.KeyOption) []*input.DispatchKeyEventParams {
+	var events []*input.DispatchKeyEventParams
+	var keyDown *input.DispatchKeyEventParams
+	for _, key := range kb.Encode(r) {
+		for _, o := range opts {
+			o(key)
+		}
+		if key.Type == kb.KeyChar {
+			// the text rides on the keyDown so a cancelled keydown suppresses keypress and input, as on a real keyboard
+			if keyDown != nil && key.Modifiers&^int64(chromedp.ModifierShift) == 0 {
+				keyDown.Text, keyDown.UnmodifiedText = key.Text, key.UnmodifiedText
+			}
+			continue
+		}
+		if key.Type == kb.KeyDown {
+			keyDown = key
+		}
+		events = append(events, key)
+	}
+	return events
 }
 
 // MouseClickContext dispatches a press/release pair at a point, with modifiers held, repeated for

@@ -8,6 +8,7 @@
 
 ### Fixes
 
+- Go and TypeScript: a typed key whose `keydown` the page cancels no longer fires `keypress` and `input` anyway, so Enter into a handler that cancels it, such as xterm.js, arrives once rather than twice.
 - Go: `HaveGapBetween`, `HaveBoundingBox`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin` and `HaveJSONAttribute` no longer fail to render their failure message when the last attempt read nothing (an element present but not laid out, or an attribute not set). They now say what the last attempt saw. Before, the message handed nothing to the sub-matcher, which crashed composites such as `SatisfyAll` and gave a misleading message otherwise.
 
 ### Maintenance

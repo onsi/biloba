@@ -2548,7 +2548,7 @@ Eventually("#attachments").Should(b.SetUpload([]string{aPath, bPath}))
 
 #### Typing into an element with `b.Type`
 
-`b.Type` focuses an element and then sends genuine keystrokes - one `keydown`/`keypress`/`keyup` sequence per character.  It is the one keyboard method you reach for to drive a specific element: it takes plain text, named keys from the `biloba.Keys` namespace, and held modifiers, in any mix.
+`b.Type` focuses an element and then sends genuine keystrokes - one `keydown`/`keypress`/`keyup` sequence per character.  As on a real keyboard, a page that cancels a key's `keydown` (`preventDefault()`, as terminal emulators such as xterm.js do) sees no `keypress` and nothing is typed for that key.  It is the one keyboard method you reach for to drive a specific element: it takes plain text, named keys from the `biloba.Keys` namespace, and held modifiers, in any mix.
 
 ```go
 b.Type("input.search", "gophers")                    // type "gophers"

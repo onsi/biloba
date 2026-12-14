@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en-US">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Key Events Testpage</title>
+</head>
+
+<body>
+    <div id="hello">Hello Key Events!</div>
+
+    <!-- cancels the keydown for Enter, the way a terminal emulator does once it has handled the key -->
+    <textarea id="cancels-enter" data-log></textarea>
+
+    <!-- cancels every keydown, so no key may type anything -->
+    <input id="cancels-every-key" type="text" data-log />
+
+    <!-- cancels nothing: Enter types a newline, a letter types itself -->
+    <textarea id="plain-textarea" data-log></textarea>
+
+    <!-- a form with a single input submits when Enter is pressed in it -->
+    <form id="solo-form" action="javascript:void(0)">
+        <input id="solo-input" type="text" data-log />
+    </form>
+
+    <!-- every event a field sees, in order, as type:key (key events) or type:inputType (input events) -->
+    <ol id="events"></ol>
+
+    <script>
+        const events = document.getElementById("events")
+        const record = (entry) => {
+            const li = document.createElement("li")
+            li.innerText = entry
+            events.appendChild(li)
+        }
+
+        for (const field of document.querySelectorAll("[data-log]")) {
+            for (const type of ["keydown", "keypress", "keyup"]) {
+                field.addEventListener(type, (e) => record(`${type}:${e.key}`))
+            }
+            for (const type of ["beforeinput", "input"]) {
+                field.addEventListener(type, (e) => record(`${type}:${e.inputType}`))
+            }
+        }
+
+        document.getElementById("cancels-enter").addEventListener("keydown", (e) => {
+            if (e.key === "Enter") e.preventDefault()
+        })
+        document.getElementById("cancels-every-key").addEventListener("keydown", (e) => e.preventDefault())
+
+        document.getElementById("solo-form").addEventListener("submit", (e) => {
+            e.preventDefault()
+            record("submit")
+        })
+    </script>
+</body>
+
+</html>
