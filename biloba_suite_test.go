@@ -25,6 +25,7 @@ import (
 
 func TestBiloba(t *testing.T) {
 	gt = newBilobaT(GinkgoT())
+	gt.showAlways = true
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "Biloba Suite")
 }
@@ -167,7 +168,10 @@ type bilobaT struct {
 	failed        bool
 	reportEntries []string
 	// alwaysShown records the report entries Biloba asks Ginkgo to show whatever the verbosity.
+	// showAlways also passes them on to Ginkgo: only the suite's own gt sets it, so the notice
+	// SpinUpChrome gives is shown, while a throwaway bilobaT keeps its entries to itself.
 	alwaysShown []string
+	showAlways  bool
 	// onFailure records the callbacks Biloba registers with DeferOnFailure (they are also passed on
 	// to Ginkgo), so a spec can run one against a page it controls.
 	onFailure []func(context.Context)
@@ -237,7 +241,19 @@ func (b *bilobaT) AddReportEntryVisibilityFailureOrVerbose(name string, args ...
 }
 func (b *bilobaT) AddReportEntryVisibilityAlways(name string, args ...any) {
 	b.alwaysShown = append(b.alwaysShown, name)
+	if reporter, ok := b.ginkgoT.(interface {
+		AddReportEntryVisibilityAlways(name string, args ...any)
+	}); ok && b.showAlways {
+		reporter.AddReportEntryVisibilityAlways(name, args...)
+	}
 }
+
+// announceChrome only reaches Ginkgo's report if what GinkgoT() returns still has this method; without it
+// SpinUpChrome quietly falls back to the GinkgoWriter, which a passing suite-setup node hides.
+var _ interface {
+	AddReportEntryVisibilityAlways(name string, args ...any)
+} = FullGinkgoTInterface(nil)
+
 func (b *bilobaT) ParallelProcess() int {
 	return b.ginkgoT.ParallelProcess()
 }

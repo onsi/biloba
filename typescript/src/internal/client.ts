@@ -1978,7 +1978,7 @@ export function launchFromWire(value: import("../generated/protocol.js").LaunchM
   const size = {width, height}; const args = [...value.chromeArgs];
   if (value.attached && value.mode === undefined) return {attached: true, source: "external", chromeArgs: [], windowSize: size, autoInstalled: false};
   if (!["headless-shell", "headless", "headful"].includes(value.mode ?? "") || typeof value.executablePath !== "string" || value.executablePath.length === 0) return invalid("resolved launch fields are incomplete");
-  const product = value.chromeProduct ? {chromeProduct: value.chromeProduct} : {};
+  const product = {...(value.chromeProduct ? {chromeProduct: value.chromeProduct} : {}), ...(value.chromeExecutable ? {chromeExecutable: value.chromeExecutable} : {})};
   if (value.attached) return {mode: value.mode as import("../index.js").ChromeMode, executablePath: value.executablePath, chromeArgs: args, windowSize: size, autoInstalled: value.autoInstalled, ...product, attached: true, source: "shared-host"};
   return {mode: value.mode as import("../index.js").ChromeMode, executablePath: value.executablePath, chromeArgs: args, windowSize: size, autoInstalled: value.autoInstalled, ...product, attached: false};
 }

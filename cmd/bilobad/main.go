@@ -55,8 +55,9 @@ type hostLaunchMetadata struct {
 		Width  int `json:"width"`
 		Height int `json:"height"`
 	} `json:"windowSize"`
-	AutoInstalled bool   `json:"autoInstalled"`
-	ChromeProduct string `json:"chromeProduct,omitempty"`
+	AutoInstalled    bool   `json:"autoInstalled"`
+	ChromeProduct    string `json:"chromeProduct,omitempty"`
+	ChromeExecutable string `json:"chromeExecutable,omitempty"`
 }
 
 type stringList []string
@@ -117,7 +118,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stdin io.Reader) 
 		backend.visual.ArtifactDir = config.artifactDir
 	}
 	if config.attachedLaunch != nil {
-		backend.launch = *config.attachedLaunch
+		backend.launch = completeAttachedLaunch(*config.attachedLaunch, browser.LaunchMetadata())
 	}
 	server := protocol.NewServer(backend)
 	defer server.Close()
@@ -265,7 +266,7 @@ func runBrowserHost(ctx context.Context, args []string, stdout io.Writer, stdin 
 	}
 	defer browser.Close()
 	launch := browser.LaunchMetadata()
-	ready, err := json.Marshal(browserReady{WSURL: browser.WebSocketURL(), PID: os.Getpid(), Launch: launchMetadataForHost(launch), Notice: engine.ChromeNotice(launch.Mode, launch.Product, launch.ExecutablePath)})
+	ready, err := json.Marshal(browserReady{WSURL: browser.WebSocketURL(), PID: os.Getpid(), Launch: launchMetadataForHost(launch), Notice: engine.ChromeNotice(launch.Mode, launch.Product, launch.ReportedExecutable())})
 	if err != nil {
 		return fmt.Errorf("marshal browser ready message: %w", err)
 	}

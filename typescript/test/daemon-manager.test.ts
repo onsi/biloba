@@ -221,7 +221,7 @@ setInterval(() => {}, 1000);
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
     await writeFile(executable, `#!/usr/bin/env node
-console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: ["--enable-unsafe-swiftshader"], windowSize: {width: 1024, height: 768}, autoInstalled: false, chromeProduct: "HeadlessChrome/159.0.8154.59"}, notice: "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/chrome-headless-shell)"}));
+console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: ["--enable-unsafe-swiftshader"], windowSize: {width: 1024, height: 768}, autoInstalled: false, chromeProduct: "HeadlessChrome/159.0.8154.59", chromeExecutable: "/opt/real/chrome-headless-shell"}, notice: "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/real/chrome-headless-shell)"}));
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
@@ -231,8 +231,10 @@ setInterval(() => {}, 1000);
 
     browser = await startSharedBrowser({executable, output: (text) => notices.push(text)});
 
-    expect(notices).toEqual(["Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/chrome-headless-shell)\n"]);
+    expect(notices).toEqual(["Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/real/chrome-headless-shell)\n"]);
     expect(browser.connection.launch.chromeProduct).toBe("HeadlessChrome/159.0.8154.59");
+    expect(browser.connection.launch.chromeExecutable).toBe("/opt/real/chrome-headless-shell");
+    expect(browser.connection.launch.executablePath).toBe("/opt/chrome-headless-shell");
   });
 
   it("rejects and reaps a host that writes malformed ready metadata", async () => {

@@ -654,6 +654,9 @@ type WireLaunchMetadata struct {
 	AutoInstalled  bool     `json:"autoInstalled"`
 	// ChromeProduct is the browser's product string, such as "HeadlessChrome/159.0.8154.59".
 	ChromeProduct string `json:"chromeProduct,omitempty"`
+	// ChromeExecutable is the executable the browser reports running, which differs from
+	// ExecutablePath when that is a wrapper script.
+	ChromeExecutable string `json:"chromeExecutable,omitempty"`
 }
 
 type OpenSessionResponse struct {

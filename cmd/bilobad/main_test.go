@@ -19,6 +19,7 @@ import (
 	"github.com/onsi/biloba/protocol"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	. "github.com/onsi/gomega/gstruct"
 )
 
 func TestBilobad(t *testing.T) {
@@ -106,6 +107,39 @@ var _ = Describe("bilobad", func() {
 			Expect(string(encoded)).To(ContainSubstring(`"chromeArgs":[]`))
 		}
 	})
+	Describe("attached launch metadata", func() {
+		connected := engine.LaunchMetadata{Product: "HeadlessChrome/159.0.8154.59", Executable: "/opt/real/chrome-headless-shell"}
+
+		It("takes the product and executable the connection found when the host's metadata names neither", func() {
+			host := protocol.WireLaunchMetadata{Mode: "headless-shell", ExecutablePath: "/opt/wrapper", Attached: true}
+
+			completed := completeAttachedLaunch(host, connected)
+
+			Expect(completed.ChromeProduct).To(Equal("HeadlessChrome/159.0.8154.59"))
+			Expect(completed.ChromeExecutable).To(Equal("/opt/real/chrome-headless-shell"))
+			Expect(completed.ExecutablePath).To(Equal("/opt/wrapper"), "the configured path stays what the host said")
+		})
+
+		It("keeps what the host's metadata names", func() {
+			host := protocol.WireLaunchMetadata{Attached: true, ChromeProduct: "Chrome/158.0.1.2", ChromeExecutable: "/opt/host/chrome"}
+
+			completed := completeAttachedLaunch(host, connected)
+
+			Expect(completed.ChromeProduct).To(Equal("Chrome/158.0.1.2"))
+			Expect(completed.ChromeExecutable).To(Equal("/opt/host/chrome"))
+		})
+
+		It("reports the running executable on the wire and to the host beside the configured path", func() {
+			launch := engine.LaunchMetadata{ExecutablePath: "/opt/wrapper", Executable: "/opt/real/chrome", Product: "HeadlessChrome/159.0.8154.59"}
+
+			Expect(launchMetadataToWire(launch)).To(MatchFields(IgnoreExtras, Fields{"ExecutablePath": Equal("/opt/wrapper"), "ChromeExecutable": Equal("/opt/real/chrome")}))
+			Expect(launchMetadataForHost(launch)).To(MatchFields(IgnoreExtras, Fields{"ExecutablePath": Equal("/opt/wrapper"), "ChromeExecutable": Equal("/opt/real/chrome")}))
+			encoded, err := json.Marshal(launchMetadataToWire(engine.LaunchMetadata{}))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(encoded)).NotTo(ContainSubstring("chromeExecutable"), "an empty executable is left off the wire")
+		})
+	})
+
 	It("keeps browser debug delivery bounded and reports slow-listener loss", func() {
 		hub := newDebugHub()
 		subscription, err := hub.subscribe()

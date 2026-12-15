@@ -95,6 +95,7 @@ export interface LaunchMetadata {
   attached: boolean;
   autoInstalled: boolean;
   chromeProduct?: string;
+  chromeExecutable?: string;
 }
 
 export interface OpenSessionResponse {

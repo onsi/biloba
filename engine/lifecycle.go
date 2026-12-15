@@ -19,12 +19,6 @@ import (
 // connect or reset time, and because several are browser-scoped: they take a BrowserContextID and
 // must be dispatched on the Browser connection rather than the target's.
 
-// ChromeProductContext reports Chrome's product string, e.g. "HeadlessChrome/152.0.7977.64".
-func ChromeProductContext(ctx context.Context) (string, error) {
-	version, err := chromedp.Call(ctx, browser.GetVersion, cdp.Empty{})
-	return version.Product, err
-}
-
 // ViewportDimensionsContext reads the tab's current inner width and height in CSS pixels.
 func ViewportDimensionsContext(ctx context.Context) (width, height int64, err error) {
 	dims, err := chromedp.Run(ctx, chromedp.Evaluate[[]int64]("[window.innerWidth, window.innerHeight]"))

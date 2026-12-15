@@ -62,6 +62,18 @@ type LaunchMetadata struct {
 	// Product is the browser's own product string, such as "HeadlessChrome/159.0.8154.59". It is
 	// empty when Chrome did not answer the version query.
 	Product string
+	// Executable is argv[0] of the running Chrome, which differs from ExecutablePath when that is a
+	// wrapper script. It is empty when Chrome did not report its command line.
+	Executable string
+}
+
+// ReportedExecutable is the executable to name for this launch: the one Chrome reports running,
+// else the one it was asked to launch.
+func (m LaunchMetadata) ReportedExecutable() string {
+	if m.Executable != "" {
+		return m.Executable
+	}
+	return m.ExecutablePath
 }
 
 // ChromeMode selects the Chrome process variant without coupling callers to chromedp flags.
@@ -211,13 +223,13 @@ func StartBrowser(ctx context.Context, config BrowserConfig) (*Browser, error) {
 		cancel()
 		return nil, typedError(CodeBrowserStart, "read browser websocket URL", err)
 	}
-	product, _ := BrowserIdentity(browserCtx)
+	product, executable := BrowserIdentity(browserCtx)
 	browser := &Browser{
 		ctx: browserCtx, cancel: cancel, artifactDir: config.ArtifactDir,
 		sessions: map[*Session]struct{}{}, webSocketURL: wsURL,
 		mode: mode, windowWidth: width, windowHeight: height,
 		debug:  debug,
-		launch: LaunchMetadata{Mode: mode, ExecutablePath: executablePath, Arguments: reportedArguments, WindowWidth: width, WindowHeight: height, AutoInstalled: autoInstalled, Product: product},
+		launch: LaunchMetadata{Mode: mode, ExecutablePath: executablePath, Arguments: reportedArguments, WindowWidth: width, WindowHeight: height, AutoInstalled: autoInstalled, Product: product, Executable: executable},
 	}
 	if err := browser.listenForDestroyedTargets(); err != nil {
 		_ = browser.Close()
@@ -276,13 +288,13 @@ func connectBrowser(ctx context.Context, config BrowserConfig) (*Browser, error)
 		cancel()
 		return nil, typedError(CodeBrowserStart, "connect browser", err)
 	}
-	product, _ := BrowserIdentity(browserCtx)
+	product, executable := BrowserIdentity(browserCtx)
 	browser := &Browser{
 		ctx: browserCtx, cancel: cancel, artifactDir: config.ArtifactDir,
 		sessions: map[*Session]struct{}{}, webSocketURL: config.WebSocketURL,
 		mode: config.Mode, windowWidth: config.WindowWidth, windowHeight: config.WindowHeight,
 		debug:  debug,
-		launch: LaunchMetadata{Attached: true, Product: product},
+		launch: LaunchMetadata{Attached: true, Product: product, Executable: executable},
 	}
 	if err := browser.listenForDestroyedTargets(); err != nil {
 		_ = browser.Close()

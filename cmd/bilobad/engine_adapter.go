@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -494,15 +495,23 @@ func (b *engineBackend) SubscribeDebug() (protocol.EventSubscription, error) {
 func launchMetadataToWire(value engine.LaunchMetadata) protocol.WireLaunchMetadata {
 	arguments := make([]string, len(value.Arguments))
 	copy(arguments, value.Arguments)
-	return protocol.WireLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, Arguments: arguments, Width: value.WindowWidth, Height: value.WindowHeight, Attached: value.Attached, AutoInstalled: value.AutoInstalled, ChromeProduct: value.Product}
+	return protocol.WireLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, Arguments: arguments, Width: value.WindowWidth, Height: value.WindowHeight, Attached: value.Attached, AutoInstalled: value.AutoInstalled, ChromeProduct: value.Product, ChromeExecutable: value.Executable}
 }
 
 func launchMetadataForHost(value engine.LaunchMetadata) hostLaunchMetadata {
 	arguments := make([]string, len(value.Arguments))
 	copy(arguments, value.Arguments)
-	result := hostLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, ChromeArgs: arguments, AutoInstalled: value.AutoInstalled, ChromeProduct: value.Product}
+	result := hostLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, ChromeArgs: arguments, AutoInstalled: value.AutoInstalled, ChromeProduct: value.Product, ChromeExecutable: value.Executable}
 	result.WindowSize.Width, result.WindowSize.Height = value.WindowWidth, value.WindowHeight
 	return result
+}
+
+// completeAttachedLaunch fills in what the host's launch metadata leaves out - a host that predates
+// these fields, or metadata assembled by hand - from what connecting to the browser found.
+func completeAttachedLaunch(attached protocol.WireLaunchMetadata, connected engine.LaunchMetadata) protocol.WireLaunchMetadata {
+	attached.ChromeProduct = cmp.Or(attached.ChromeProduct, connected.Product)
+	attached.ChromeExecutable = cmp.Or(attached.ChromeExecutable, connected.Executable)
+	return attached
 }
 
 func (b *engineBackend) LaunchMetadata() protocol.WireLaunchMetadata {
@@ -525,7 +534,7 @@ func (b *engineBackend) OpenSession(ctx context.Context) (protocol.Session, erro
 
 func (b *engineBackend) wrap(session *engine.Session, frameURL string) *engineSession {
 	launch := b.LaunchMetadata()
-	return &engineSession{session: session, frameURL: frameURL, visual: b.visual, maxScreenshotBytes: b.maxScreenshotBytes, chrome: engine.DescribeChrome(launch.ChromeProduct, launch.ExecutablePath)}
+	return &engineSession{session: session, frameURL: frameURL, visual: b.visual, maxScreenshotBytes: b.maxScreenshotBytes, chrome: engine.DescribeChrome(launch.ChromeProduct, cmp.Or(launch.ChromeExecutable, launch.ExecutablePath))}
 }
 
 func (b *engineBackend) Close() error {

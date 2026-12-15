@@ -11,8 +11,7 @@ const UnsafeSwiftShaderFlag = "enable-unsafe-swiftshader"
 // Chrome, which has a real display and GPU.
 //
 // Chrome 159+ no longer falls back to SwiftShader for WebGL without the flag, so a GPU-less headless
-// Chrome has no WebGL without it. "Unsafe" is about SwiftShader's JIT as an attack surface for
-// hostile pages, which a test browser that loads only the suite's own pages does not face.
+// Chrome has no WebGL without it.
 func UnsafeSwiftShaderEnabled(mode ChromeMode, override *bool) bool {
 	if override != nil {
 		return *override
@@ -20,22 +19,22 @@ func UnsafeSwiftShaderEnabled(mode ChromeMode, override *bool) bool {
 	return mode == ChromeModeHeadlessShell || mode == ChromeModeHeadless
 }
 
-// GPUFlag is the Chrome switch that gives a headless Chrome the machine's GPU for WebGL.  Without
-// it chrome-headless-shell renders WebGL in software even where a GPU is present.
+// GPUFlag is the Chrome switch that gives a headless Chrome the machine's GPU for WebGL.  On macOS,
+// chrome-headless-shell renders WebGL in software without it even where a GPU is present.
 const GPUFlag = "enable-gpu"
 
 // GPUEnabled decides whether a launch passes --enable-gpu.
 //
 // override is the tri-state knob, off by default: nil and a pointer to false leave it off, a pointer
 // to true turns it on.  It sits beside --enable-unsafe-swiftshader rather than replacing it, so a
-// machine with no GPU still gets WebGL from SwiftShader.  Full headless Chrome already uses the GPU,
-// and headful Chrome always does.
+// machine with no GPU still gets WebGL from SwiftShader.  Full headless Chrome on macOS renders on the
+// GPU without it; elsewhere it may not.
 func GPUEnabled(override *bool) bool {
 	return override != nil && *override
 }
 
 // DescribeChrome renders the one line both clients put in failure output: the browser's product
-// string and the executable it was launched from, whichever of the two is known.
+// string and the executable it is running, whichever of the two is known.
 func DescribeChrome(product, executablePath string) string {
 	switch {
 	case product != "" && executablePath != "":
@@ -47,8 +46,12 @@ func DescribeChrome(product, executablePath string) string {
 	}
 }
 
-// ChromeNotice is the line both clients print once per run to say which Chrome they launched.
+// ChromeNotice is the line both clients print once per run to say which Chrome they launched.  It is
+// "" when neither the product nor the executable is known.
 func ChromeNotice(mode ChromeMode, product, executablePath string) string {
+	if DescribeChrome(product, executablePath) == "" {
+		return ""
+	}
 	kind := "chrome-headless-shell"
 	if mode != ChromeModeHeadlessShell {
 		kind = "full Chrome"

@@ -30,7 +30,7 @@ export interface SharedBrowserProcess {
   stop(): Promise<void>;
 }
 
-export interface ResolvedLaunchMetadata { readonly mode: "headless-shell" | "headless" | "headful"; readonly executablePath: string; readonly chromeArgs: readonly string[]; readonly windowSize: {readonly width: number; readonly height: number}; readonly autoInstalled: boolean; readonly chromeProduct?: string }
+export interface ResolvedLaunchMetadata { readonly mode: "headless-shell" | "headless" | "headful"; readonly executablePath: string; readonly chromeArgs: readonly string[]; readonly windowSize: {readonly width: number; readonly height: number}; readonly autoInstalled: boolean; readonly chromeProduct?: string; readonly chromeExecutable?: string }
 export interface SharedBrowserConnection { readonly wsURL: string; readonly launch: ResolvedLaunchMetadata }
 
 type BrowserChild = ChildProcessByStdio<Writable, Readable, Readable>;
@@ -128,8 +128,8 @@ function parseReady(value: unknown): {wsURL: string; pid: number; launch: Resolv
   if (typeof ready.wsURL !== "string" || !ready.wsURL.startsWith("ws://") || !Number.isInteger(ready.pid) || (ready.pid as number) <= 0 || !ready.launch || typeof ready.launch !== "object" || (ready.notice !== undefined && typeof ready.notice !== "string")) return undefined;
   const launch = ready.launch as Record<string, unknown>;
   const size = launch.windowSize as Record<string, unknown> | undefined;
-  if (!(["headless-shell", "headless", "headful"] as unknown[]).includes(launch.mode) || typeof launch.executablePath !== "string" || launch.executablePath.length === 0 || !Array.isArray(launch.chromeArgs) || !launch.chromeArgs.every((arg) => typeof arg === "string" && /^--[A-Za-z0-9][A-Za-z0-9-]*(=.*)?$/.test(arg)) || !size || !Number.isInteger(size.width) || (size.width as number) <= 0 || !Number.isInteger(size.height) || (size.height as number) <= 0 || typeof launch.autoInstalled !== "boolean" || (launch.chromeProduct !== undefined && typeof launch.chromeProduct !== "string")) return undefined;
-  return {wsURL: ready.wsURL, pid: ready.pid as number, ...(ready.notice ? {notice: ready.notice} : {}), launch: {mode: launch.mode as ResolvedLaunchMetadata["mode"], executablePath: launch.executablePath, chromeArgs: [...launch.chromeArgs] as string[], windowSize: {width: size.width as number, height: size.height as number}, autoInstalled: launch.autoInstalled, ...(launch.chromeProduct ? {chromeProduct: launch.chromeProduct} : {})}};
+  if (!(["headless-shell", "headless", "headful"] as unknown[]).includes(launch.mode) || typeof launch.executablePath !== "string" || launch.executablePath.length === 0 || !Array.isArray(launch.chromeArgs) || !launch.chromeArgs.every((arg) => typeof arg === "string" && /^--[A-Za-z0-9][A-Za-z0-9-]*(=.*)?$/.test(arg)) || !size || !Number.isInteger(size.width) || (size.width as number) <= 0 || !Number.isInteger(size.height) || (size.height as number) <= 0 || typeof launch.autoInstalled !== "boolean" || (launch.chromeProduct !== undefined && typeof launch.chromeProduct !== "string") || (launch.chromeExecutable !== undefined && typeof launch.chromeExecutable !== "string")) return undefined;
+  return {wsURL: ready.wsURL, pid: ready.pid as number, ...(ready.notice ? {notice: ready.notice} : {}), launch: {mode: launch.mode as ResolvedLaunchMetadata["mode"], executablePath: launch.executablePath, chromeArgs: [...launch.chromeArgs] as string[], windowSize: {width: size.width as number, height: size.height as number}, autoInstalled: launch.autoInstalled, ...(launch.chromeProduct ? {chromeProduct: launch.chromeProduct} : {}), ...(launch.chromeExecutable ? {chromeExecutable: launch.chromeExecutable} : {})}};
 }
 
 function createStop(child: BrowserChild): () => Promise<void> {

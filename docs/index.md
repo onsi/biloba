@@ -412,7 +412,7 @@ biloba.SpinUpChrome(GinkgoT(), biloba.ChromeSwiftShader(false)) // never pass --
 biloba.SpinUpChrome(GinkgoT(), biloba.ChromeSwiftShader(true))  // always pass it, headful included
 ```
 
-`ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false))` does the same - a flag set to `false` is removed.
+`ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false))` also turns it off - a flag set to `false` is removed - and wins over `ChromeSwiftShader(true)`.
 
 SwiftShader is a software renderer, so what it draws is stable from run to run on one machine and Chrome build, and far more portable than GPU output, which differs by GPU and driver - though it can still differ across CPU architectures and Chrome builds.  It is slow for heavy scenes.  The TypeScript client has the same default and an option for the same switch, described in [Biloba for Vitest](./vitest.html).
 
@@ -426,13 +426,13 @@ Biloba takes the newest cached `chrome-headless-shell`, so a Chrome release you 
 
 ##### Hardware (GPU) WebGL in headless Chrome
 
-SwiftShader renders on the CPU, so `chrome-headless-shell` draws WebGL in software even on a machine with a GPU.  `ChromeGPU(true)` opts in to the GPU by passing `--enable-gpu`:
+SwiftShader renders on the CPU, so `chrome-headless-shell` draws WebGL in software even on a machine with a GPU (as it does on macOS).  `ChromeGPU(true)` opts in to the GPU by passing `--enable-gpu`:
 
 ```go
 biloba.SpinUpChrome(GinkgoT(), biloba.ChromeGPU(true))
 ```
 
-SwiftShader stays on as the fallback, so a machine with no GPU - a Linux CI runner, say - still gets WebGL, just in software.  Full headless Chrome (`HighFidelityHeadless`) and headful Chrome already use the GPU, so the option changes nothing there.  It is off by default.  On one M1 Max a heavy fragment shader took about 1.3 ms per frame on the GPU against about 19.7 ms in SwiftShader, so it is worth turning on for a WebGL-heavy suite.
+SwiftShader stays on as the fallback, so a machine with no GPU - a Linux CI runner, say - still gets WebGL, just in software.  On macOS, full headless Chrome (`HighFidelityHeadless`) already uses the GPU without it; on other platforms it may not, and `ChromeGPU(true)` turns it on there.  Headful Chrome has a display and a GPU of its own.  It is off by default.  On one M1 Max a heavy fragment shader took about 1.3 ms per frame on the GPU against about 19.7 ms in SwiftShader, so it is worth turning on for a WebGL-heavy suite.  A suite that is not WebGL-bound gains little: a real ~5,800-spec end-to-end suite ran about 3% faster with the GPU for its non-visual specs, within noise, while its screenshot specs failed against baselines recorded in SwiftShader.
 
 The cost is reproducibility: GPU output differs from SwiftShader's, and from one GPU and driver to the next.  `b.HaveScreenshot` baselines recorded with `ChromeGPU(true)` will not match a machine without it, CI included.  Use it for suites that are WebGL-heavy and do not depend on pixel baselines of WebGL content.
 

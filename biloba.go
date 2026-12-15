@@ -89,10 +89,13 @@ func warnIfChromeUnsupported(ginkgoT GinkgoTInterface, product string, highFidel
 		major, minimumSupportedChromeMajor, upgrade)
 }
 
-// announceChrome says which Chrome SpinUpChrome launched.  Ginkgo hides a passing suite-setup node's
-// GinkgoWriter output, so the line goes in as a report entry that is always shown when the GinkgoT
-// can add one.
+// announceChrome says which Chrome SpinUpChrome launched, and nothing when the notice is empty.
+// Ginkgo hides a passing suite-setup node's GinkgoWriter output, so the line goes in as a report
+// entry that is always shown when the GinkgoT can add one.
 func announceChrome(ginkgoT GinkgoTInterface, notice string) {
+	if notice == "" {
+		return
+	}
 	if reporter, ok := ginkgoT.(interface {
 		AddReportEntryVisibilityAlways(name string, args ...any)
 	}); ok {
@@ -154,7 +157,7 @@ func (gc ChromeConnection) encode() []byte {
 }
 
 /*
-SpinUpOption configures how [SpinUpChrome] launches Chrome.  See [HighFidelityHeadless], [AutoInstallHeadlessShell], [HeadlessShellPath], [StartingWindowSize], [ChromeFlags], and [ChromeSandbox].
+SpinUpOption configures how [SpinUpChrome] launches Chrome.  See [HighFidelityHeadless], [AutoInstallHeadlessShell], [HeadlessShellPath], [StartingWindowSize], [ChromeFlags], [ChromeSandbox], [ChromeSwiftShader], and [ChromeGPU].
 */
 type SpinUpOption func(*spinUpConfig)
 
@@ -239,7 +242,7 @@ func ChromeSandbox(enabled bool) SpinUpOption {
 /*
 ChromeSwiftShader overrides SpinUpChrome's default for --enable-unsafe-swiftshader, the switch that gives a GPU-less headless Chrome WebGL.
 
-By default SpinUpChrome passes the switch in both headless modes (the default chrome-headless-shell, and HighFidelityHeadless) and leaves it off for headful Chrome.  ChromeSwiftShader(false) never passes it, so a headless Chrome with no GPU has no WebGL; ChromeSwiftShader(true) always passes it, on any mode.  ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false)) is an equivalent way to turn it off.
+By default SpinUpChrome passes the switch in both headless modes (the default chrome-headless-shell, and HighFidelityHeadless) and leaves it off for headful Chrome.  ChromeSwiftShader(false) never passes it, so a headless Chrome with no GPU has no WebGL; ChromeSwiftShader(true) passes it in any mode.  A raw [ChromeFlags] option still wins over both: ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false)) removes the flag even after ChromeSwiftShader(true).
 
 Read https://onsi.github.io/biloba/#webgl-in-headless-chrome to learn more
 */
@@ -250,7 +253,7 @@ func ChromeSwiftShader(enabled bool) SpinUpOption {
 /*
 ChromeGPU opts in to hardware (GPU) WebGL rendering in headless Chrome by passing --enable-gpu.
 
-It is off by default: chrome-headless-shell renders WebGL in software (SwiftShader) even on a machine with a GPU.  ChromeGPU(true) lets it use the GPU, which is far faster for heavy scenes.  SwiftShader stays on as the fallback, so a machine with no GPU still gets WebGL.  GPU output differs from SwiftShader's, and between GPUs and drivers, so b.HaveScreenshot baselines recorded with it on will not match a machine without it.  Full headless Chrome and headful Chrome already use the GPU.
+It is off by default: on macOS, chrome-headless-shell renders WebGL in software (SwiftShader) even on a machine with a GPU.  ChromeGPU(true) lets it use the GPU, which is far faster for heavy scenes.  SwiftShader stays on as the fallback, so a machine with no GPU still gets WebGL.  GPU output differs from SwiftShader's, and between GPUs and drivers, so b.HaveScreenshot baselines recorded with it on will not match a machine without it.  On macOS full headless Chrome already uses the GPU; on other platforms it may not, and ChromeGPU(true) turns it on.  A raw [ChromeFlags] option wins: ChromeFlags(chromedp.Flag("enable-gpu", false)) removes the flag even after ChromeGPU(true).
 
 Read https://onsi.github.io/biloba/#webgl-in-headless-chrome to learn more
 */
@@ -800,6 +803,15 @@ func ConnectToChrome(ginkgoT GinkgoTInterface, options ...BilobaConfigOption) *B
 	if err := b.applyFocusEmulation(); err != nil {
 		ginkgoT.Fatalf("failed to enable focus emulation: %s", err)
 		return nil
+	}
+
+	// A connection assembled by hand, such as a hosted browser's, does not say which Chrome it reaches.
+	if b.ChromeConnection.ChromeProduct == "" {
+		product, executable := engine.BrowserIdentity(b.Context)
+		b.ChromeConnection.ChromeProduct = product
+		if b.ChromeConnection.ChromePath == "" {
+			b.ChromeConnection.ChromePath = executable
+		}
 	}
 
 	b.downloadDir = b.gt.TempDir()

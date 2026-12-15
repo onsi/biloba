@@ -424,8 +424,9 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       }
     });
 
-    // Chrome 159 dropped the implicit SwiftShader fallback.  Full Chrome may have a hardware GPU to
-    // fall back on instead, and an older shell still falls back to SwiftShader.
+    // Chrome 159 dropped the implicit SwiftShader fallback.  Full headless Chrome can render on a
+    // hardware GPU instead (it does on macOS), which keeps WebGL without the flag, and an older shell
+    // still falls back to SwiftShader.
     it.skipIf(highFidelity)("has no context when chromeSwiftShader: false turns the flag off, on a Chrome with no GPU fallback", async (context) => {
       const major = Number(/\/(\d+)\./.exec(sharedBrowser.launch.chromeProduct ?? "")?.[1]);
       if (!(major >= 159)) context.skip();
@@ -442,7 +443,9 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       }
     });
 
-    // Only macOS is known to have a GPU here; Linux CI runners have none.
+    // Only macOS is known to have a GPU here; Linux CI runners have none.  The high-fidelity lane is
+    // skipped because its default browser is full headless Chrome, which renders on the GPU on macOS
+    // without being asked, so the "SwiftShader by default" half only holds for chrome-headless-shell.
     it.skipIf(process.platform !== "darwin" || highFidelity)("renders on the GPU, not in SwiftShader, when chromeGPU: true, and in SwiftShader by default", async () => {
       const rendererOf = async (host: Browser) => {
         const tab = await host.openSession();
@@ -458,7 +461,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       try {
         expect(accelerated.launch.chromeArgs).toContain("--enable-gpu");
         worker = await connect({daemonExecutable: daemonExecutable!, chromeConnection: accelerated.connection, artifactDir});
-        expect(await rendererOf(worker)).not.toContain("SwiftShader");
+        expect(await rendererOf(worker), "chromeGPU: true should render on this Mac's GPU; a SwiftShader renderer means Chrome could not use it (a VM, or a blocklisted GPU)").not.toContain("SwiftShader");
       } finally {
         await worker?.close();
         await accelerated.stop();
@@ -469,7 +472,8 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     it("names the Chrome in the failure diagnostics", async () => {
       expect(sharedBrowser.launch.chromeProduct).toMatch(/Chrome\/\d+\./);
       const diagnostics = await session.captureDiagnostics({purpose: "failure"});
-      expect(diagnostics.chrome).toBe(`${sharedBrowser.launch.chromeProduct} (${sharedBrowser.launch.executablePath})`);
+      expect(sharedBrowser.launch.chromeExecutable).toBeTruthy();
+      expect(diagnostics.chrome).toBe(`${sharedBrowser.launch.chromeProduct} (${sharedBrowser.launch.chromeExecutable})`);
     });
   });
 

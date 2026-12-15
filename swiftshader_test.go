@@ -1,6 +1,7 @@
 package biloba_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,6 +18,9 @@ import (
 
 const swiftShaderFlag = "--" + engine.UnsafeSwiftShaderFlag
 const gpuFlag = "--" + engine.GPUFlag
+
+// gpuUnused explains a SwiftShader renderer where this Mac's GPU was expected.
+const gpuUnused = "Chrome rendered WebGL in SwiftShader where this Mac's GPU was expected: it could not use the GPU, as in a VM or with a blocklisted GPU"
 
 var _ = Describe("SpinUpChrome and --enable-unsafe-swiftshader", Label("no-browser"), func() {
 	// launchedArguments launches a stand-in Chrome that records the arguments it was started with and
@@ -177,7 +181,7 @@ var _ = Describe("WebGL", func() {
 		It("renders WebGL on the GPU, not in SwiftShader", func() {
 			ok, renderer := readWebGL(tab)
 			Ω(ok).Should(BeTrue(), "the page could not create a WebGL context")
-			Ω(renderer).ShouldNot(ContainSubstring("SwiftShader"))
+			Ω(renderer).ShouldNot(ContainSubstring("SwiftShader"), gpuUnused+" even with ChromeGPU(true)")
 		})
 	})
 
@@ -186,10 +190,22 @@ var _ = Describe("WebGL", func() {
 			Skip("no GPU to leave unused: only macOS is known to have one here")
 		}
 		if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") != "" {
-			Skip("full Chrome uses the GPU without being asked")
+			Skip("the high-fidelity lane runs full headless Chrome, which renders on the GPU on macOS without being asked; this spec is about chrome-headless-shell")
 		}
 		_, renderer := readWebGL(b)
 		Ω(renderer).Should(ContainSubstring("SwiftShader"))
+	})
+
+	It("renders WebGL on the GPU by default in full headless Chrome on macOS, with no ChromeGPU", func() {
+		if runtime.GOOS != "darwin" {
+			Skip("full headless Chrome using the GPU unprompted is known only on macOS")
+		}
+		if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") == "" {
+			Skip("this suite runs chrome-headless-shell; set BILOBA_TEST_HIGH_FIDELITY to run full headless Chrome")
+		}
+		ok, renderer := readWebGL(b)
+		Ω(ok).Should(BeTrue(), "the page could not create a WebGL context")
+		Ω(renderer).ShouldNot(ContainSubstring("SwiftShader"), gpuUnused+", though ChromeGPU was not asked for")
 	})
 
 	Describe("in a Chrome launched with the flag turned off", Ordered, func() {
@@ -220,12 +236,20 @@ var _ = Describe("WebGL", func() {
 
 		It("names the Chrome it picked once, as a report entry Ginkgo always shows", func() {
 			Ω(spinUpT.alwaysShown).Should(ConsistOf(MatchRegexp(`^Biloba: using (chrome-headless-shell|full Chrome) \w*Chrome/\d+\.\d+\.\d+\.\d+ \(.+\)$`)))
-			Ω(spinUpT.alwaysShown[0]).Should(HaveSuffix("(" + tab.ChromeConnection.ChromePath + ")"))
+		})
+
+		It("keeps WebGL on the GPU in full headless Chrome on macOS, which does not need the flag", func() {
+			if runtime.GOOS != "darwin" || os.Getenv("BILOBA_TEST_HIGH_FIDELITY") == "" {
+				Skip("only full headless Chrome on macOS is known to render on the GPU unprompted")
+			}
+			ok, renderer := readWebGL(tab)
+			Ω(ok).Should(BeTrue(), "the page could not create a WebGL context")
+			Ω(renderer).ShouldNot(ContainSubstring("SwiftShader"), gpuUnused)
 		})
 
 		It("has no WebGL context, which is what the flag was for", func() {
 			if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") != "" {
-				Skip("full Chrome may have a hardware GPU to fall back on")
+				Skip("full headless Chrome can render on a hardware GPU instead, as it does on macOS, which keeps WebGL without the flag")
 			}
 			if major < 159 {
 				Skip("this Chrome still falls back to SwiftShader without the flag")
@@ -255,18 +279,72 @@ var _ = Describe("the notice naming the Chrome", func() {
 		Ω(string(inner.buffer.Contents())).Should(Equal("Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)\n"))
 	})
 
+	It("says nothing when the notice names no Chrome", Label("no-browser"), func() {
+		reporter := newBilobaT(GinkgoT())
+
+		biloba.AnnounceChromeForTest(reporter, engine.ChromeNotice(engine.ChromeModeHeadlessShell, "", ""))
+
+		Ω(reporter.alwaysShown).Should(BeEmpty())
+		Ω(reporter.buffer.Contents()).Should(BeEmpty())
+	})
+
 	It("names the executable Chrome is running, not the wrapper it was launched through", func() {
-		realShell, err := biloba.ResolveHeadlessShellForTest(newBilobaT(GinkgoT()), "", true)
-		Ω(err).ShouldNot(HaveOccurred())
+		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+			Skip("the wrapper is a shell script")
+		}
+		// The Chrome the suite is already running, launched again in the suite's own mode, so
+		// nothing is installed.
+		running := b.ChromeConnection.ChromePath
+		Ω(running).ShouldNot(BeEmpty(), "the suite's connection names the Chrome it runs")
 		wrapper := filepath.Join(GinkgoT().TempDir(), "wrapper-chrome")
-		Ω(os.WriteFile(wrapper, []byte("#!/bin/sh\nexec '"+realShell+"' \"$@\"\n"), 0o755)).Should(Succeed())
+		Ω(os.WriteFile(wrapper, []byte("#!/bin/sh\nexec '"+running+"' \"$@\"\n"), 0o755)).Should(Succeed())
+		options := []biloba.SpinUpOption{biloba.HeadlessShellPath(wrapper)}
+		if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") != "" {
+			options = []biloba.SpinUpOption{biloba.HighFidelityHeadless(), biloba.ChromeFlags(chromedp.NoSandbox, chromedp.ExecPath(wrapper))}
+		}
 
 		spinUpT := newBilobaT(GinkgoT())
-		connection := biloba.SpinUpChrome(isolatedProcessT{spinUpT}, biloba.HeadlessShellPath(wrapper))
+		connection := biloba.SpinUpChrome(isolatedProcessT{spinUpT}, options...)
 
 		Ω(spinUpT.failures).Should(BeEmpty())
-		Ω(connection.ChromePath).Should(Equal(realShell))
-		Ω(spinUpT.alwaysShown).Should(ConsistOf(HaveSuffix("(" + realShell + ")")))
+		Ω(connection.ChromePath).Should(Equal(running))
+		Ω(spinUpT.alwaysShown).Should(ConsistOf(HaveSuffix("(" + running + ")")))
+	})
+})
+
+var _ = Describe("ConnectToChrome with a connection assembled by hand", func() {
+	It("asks Chrome which one it reached, so failures can name it", func() {
+		handBuilt := biloba.ChromeConnection{
+			WebSocketURL: b.ChromeConnection.WebSocketURL, HighFidelity: b.ChromeConnection.HighFidelity,
+			WindowWidth: b.ChromeConnection.WindowWidth, WindowHeight: b.ChromeConnection.WindowHeight,
+		}
+		hostedT := newBilobaT(GinkgoT())
+
+		tab := biloba.ConnectToChrome(hostedT, biloba.BilobaConfigWithChromeConnection(handBuilt))
+
+		Ω(hostedT.failures).Should(BeEmpty())
+		Ω(tab.ChromeConnection.ChromeProduct).Should(Equal(b.ChromeConnection.ChromeProduct))
+		Ω(tab.ChromeConnection.ChromePath).Should(Equal(b.ChromeConnection.ChromePath))
+		hostedT.onFailure = nil
+		tab.Prepare()
+		Ω(hostedT.onFailure).ShouldNot(BeEmpty())
+		hostedT.onFailure[0](context.Background())
+		Ω(hostedT.reportEntries).Should(ContainElement(MatchRegexp(`^Chrome: \w*Chrome/\d+\.\d+\.\d+\.\d+ \(.+\)$`)))
+	})
+
+	It("leaves what the connection already says alone", func() {
+		told := biloba.ChromeConnection{
+			WebSocketURL: b.ChromeConnection.WebSocketURL, HighFidelity: b.ChromeConnection.HighFidelity,
+			WindowWidth: b.ChromeConnection.WindowWidth, WindowHeight: b.ChromeConnection.WindowHeight,
+			ChromeProduct: "HeadlessChrome/1.2.3.4", ChromePath: "/told/chrome",
+		}
+		toldT := newBilobaT(GinkgoT())
+
+		tab := biloba.ConnectToChrome(toldT, biloba.BilobaConfigWithChromeConnection(told))
+
+		Ω(toldT.failures).Should(BeEmpty())
+		Ω(tab.ChromeConnection.ChromeProduct).Should(Equal("HeadlessChrome/1.2.3.4"))
+		Ω(tab.ChromeConnection.ChromePath).Should(Equal("/told/chrome"))
 	})
 })
 

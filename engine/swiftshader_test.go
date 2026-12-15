@@ -68,6 +68,17 @@ var _ = Describe("ChromeNotice", Label("no-browser"), func() {
 		Entry("for full headless Chrome", engine.ChromeModeHeadless, "Biloba: using full Chrome HeadlessChrome/159.0.8154.59 (/opt/chrome)"),
 		Entry("for headful Chrome", engine.ChromeModeHeadful, "Biloba: using full Chrome HeadlessChrome/159.0.8154.59 (/opt/chrome)"),
 	)
+
+	It("is empty when neither the product nor the executable is known", func() {
+		Expect(engine.ChromeNotice(engine.ChromeModeHeadlessShell, "", "")).To(BeEmpty())
+	})
+})
+
+var _ = Describe("LaunchMetadata.ReportedExecutable", Label("no-browser"), func() {
+	It("is the executable Chrome reports running, else the one it was asked to launch", func() {
+		Expect(engine.LaunchMetadata{ExecutablePath: "/opt/wrapper", Executable: "/opt/real"}.ReportedExecutable()).To(Equal("/opt/real"))
+		Expect(engine.LaunchMetadata{ExecutablePath: "/opt/wrapper"}.ReportedExecutable()).To(Equal("/opt/wrapper"))
+	})
 })
 
 var _ = Describe("the browser product", func() {
@@ -77,6 +88,26 @@ var _ = Describe("the browser product", func() {
 		DeferCleanup(attached.Close)
 		Expect(attached.LaunchMetadata().Attached).To(BeTrue())
 		Expect(attached.LaunchMetadata().Product).To(Equal(browser.LaunchMetadata().Product))
+		Expect(attached.LaunchMetadata().Executable).To(Equal(browser.LaunchMetadata().Executable))
+		Expect(attached.LaunchMetadata().Executable).NotTo(BeEmpty())
+	})
+
+	It("names the executable Chrome is running, beside the wrapper it was launched through", func(ctx SpecContext) {
+		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+			Skip("the wrapper is a shell script")
+		}
+		shell := chromePath()
+		wrapper := filepath.Join(GinkgoT().TempDir(), "wrapper-chrome")
+		Expect(os.WriteFile(wrapper, []byte("#!/bin/sh\nexec '"+shell+"' \"$@\"\n"), 0o755)).To(Succeed())
+
+		wrapped, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: wrapper})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(wrapped.Close)
+
+		launch := wrapped.LaunchMetadata()
+		Expect(launch.ExecutablePath).To(Equal(wrapper))
+		Expect(launch.Executable).To(Equal(shell))
+		Expect(launch.ReportedExecutable()).To(Equal(shell))
 	})
 })
 
@@ -196,7 +227,7 @@ var _ = Describe("WebGL in the default headless browser", func() {
 		accelerated, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath(), GPU: &on})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(accelerated.Close)
-		Expect(rendererOf(accelerated)).NotTo(ContainSubstring("SwiftShader"))
+		Expect(rendererOf(accelerated)).NotTo(ContainSubstring("SwiftShader"), "Chrome rendered WebGL in SwiftShader where this Mac's GPU was expected even with GPU: true: it could not use the GPU, as in a VM or with a blocklisted GPU")
 		Expect(accelerated.LaunchMetadata().Arguments).To(ContainElement("--" + engine.GPUFlag))
 
 		plain, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath()})
