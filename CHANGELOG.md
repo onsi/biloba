@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Features
+
+### Fixes
+
+## 0.25.0
+
 ### Breaking Changes
 
 - TypeScript: `Permission` no longer includes `top-level-storage-access`, and `setPermissions` rejects it, because Chrome 159 no longer accepts it.
