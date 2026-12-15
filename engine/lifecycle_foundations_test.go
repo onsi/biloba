@@ -455,7 +455,7 @@ var _ = Describe("lifecycle engine foundations", func() {
 		Expect(metadata.WindowHeight).To(Equal(768))
 		Expect(metadata.Attached).To(BeFalse())
 		metadata.Arguments = append(metadata.Arguments, "--mutated")
-		Expect(launched.LaunchMetadata().Arguments).To(BeEmpty(), "metadata snapshots must not mutate browser state")
+		Expect(launched.LaunchMetadata().Arguments).NotTo(ContainElement("--mutated"), "metadata snapshots must not mutate browser state")
 	})
 
 	It("rejects malformed raw Chrome arguments before launching", func(ctx SpecContext) {

@@ -72,11 +72,7 @@ func chromeMajorVersion(product string) int {
 // warnIfChromeUnsupported reads the connected browser's version and, if it is older than
 // minimumSupportedChromeMajor, prints a one-time warning with upgrade instructions.  It is
 // best-effort: any probe/parse failure is silently ignored so a version check never breaks startup.
-func warnIfChromeUnsupported(ginkgoT GinkgoTInterface, browserCtx context.Context, highFidelity bool) {
-	product, err := engine.ChromeProductContext(browserCtx)
-	if err != nil {
-		return
-	}
+func warnIfChromeUnsupported(ginkgoT GinkgoTInterface, product string, highFidelity bool) {
 	major := chromeMajorVersion(product)
 	if major == 0 || major >= minimumSupportedChromeMajor {
 		return
@@ -131,6 +127,11 @@ type ChromeConnection struct {
 	// sets it and ConnectToChrome reads it to decide whether the new-headless viewport workaround
 	// is needed.
 	HighFidelity bool
+	// ChromeProduct is Chrome's product string (for example "HeadlessChrome/159.0.8154.59") and
+	// ChromePath the executable Biloba launched.  SpinUpChrome sets them for the failure output; a
+	// connection assembled by hand may leave them empty.
+	ChromeProduct string
+	ChromePath    string
 }
 
 func (gc ChromeConnection) encode() []byte {
@@ -196,7 +197,9 @@ ChromeFlags passes raw [chromedp.ExecAllocatorOption] flags through to the Chrom
 
 	biloba.SpinUpChrome(GinkgoT(), biloba.ChromeFlags(chromedp.Flag("lang", "es")))
 
-Read https://onsi.github.io/biloba/#configuration to learn more
+These come after Biloba's own flags and override them: chromedp.Flag("enable-unsafe-swiftshader", false) turns off the SwiftShader default that keeps WebGL working in headless Chrome.
+
+Read https://onsi.github.io/biloba/#configuration to learn more, and https://onsi.github.io/biloba/#webgl-in-headless-chrome for the flag
 */
 func ChromeFlags(options ...chromedp.ExecAllocatorOption) SpinUpOption {
 	return func(c *spinUpConfig) {
@@ -326,32 +329,40 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 		cfg.highFidelity = true
 	}
 
-	// engine.LaunchChrome adds the profile directory and the time Chrome gets to print its DevTools
-	// websocket URL.
-	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.WindowSize(1024, 768),
-	)
-	if cfg.highFidelity {
-		// Resolved here, not left to chromedp's own search, so this and the bilobad daemon pick the
-		// same binary: chromedp's search knows nothing of BILOBA_CHROME.  It precedes the caller's
-		// options so a chromedp.ExecPath passed through ChromeFlags still wins.
-		if fullChromePath := locateFullChrome(""); fullChromePath != "" {
-			opts = append(opts, chromedp.ExecPath(fullChromePath))
-		} else {
-			ginkgoT.Printf("Biloba: found no full Chrome (set %s=/path/to/chrome to choose one); chromedp will use its own search unless ChromeFlags names a binary.\n", engine.FullChromeEnvVar)
-		}
-	}
-	opts = append(opts, cfg.execAllocatorOptions...)
-	if interactive {
-		opts = append(opts, chromedp.Flag("headless", false))
-	}
-
 	mode := engine.ChromeModeHeadlessShell
 	switch {
 	case interactive:
 		mode = engine.ChromeModeHeadful
 	case cfg.highFidelity:
 		mode = engine.ChromeModeHeadless
+	}
+
+	// engine.LaunchChrome adds the profile directory and the time Chrome gets to print its DevTools
+	// websocket URL.
+	opts := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.WindowSize(1024, 768),
+	)
+	chromePath := ""
+	if cfg.highFidelity {
+		// Resolved here, not left to chromedp's own search, so this and the bilobad daemon pick the
+		// same binary: chromedp's search knows nothing of BILOBA_CHROME.  It precedes the caller's
+		// options so a chromedp.ExecPath passed through ChromeFlags still wins.
+		if fullChromePath := locateFullChrome(""); fullChromePath != "" {
+			chromePath = fullChromePath
+			opts = append(opts, chromedp.ExecPath(fullChromePath))
+		} else {
+			ginkgoT.Printf("Biloba: found no full Chrome (set %s=/path/to/chrome to choose one); chromedp will use its own search unless ChromeFlags names a binary.\n", engine.FullChromeEnvVar)
+		}
+	}
+	// Ahead of the caller's options, so ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false))
+	// turns it off.  Chrome 159+ gives a GPU-less headless Chrome no WebGL without it, and "unsafe"
+	// is SwiftShader's JIT as an attack surface for hostile pages, which a test browser does not face.
+	if engine.UnsafeSwiftShaderEnabled(mode, nil) {
+		opts = append(opts, chromedp.Flag(engine.UnsafeSwiftShaderFlag, true))
+	}
+	opts = append(opts, cfg.execAllocatorOptions...)
+	if interactive {
+		opts = append(opts, chromedp.Flag("headless", false))
 	}
 	if sandboxDisabled, sandboxReason := engine.ChromeSandboxDisabled(mode, cfg.sandbox); sandboxDisabled {
 		opts = append(opts, chromedp.NoSandbox)
@@ -366,9 +377,10 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 			return ChromeConnection{}
 		}
 		opts = append(opts, chromedp.ExecPath(shellPath))
+		chromePath = shellPath
 	}
 
-	cc := ChromeConnection{HighFidelity: cfg.highFidelity}
+	cc := ChromeConnection{HighFidelity: cfg.highFidelity, ChromePath: chromePath}
 
 	// NOTE: the first-contact probe below deliberately runs UNBOUNDED, unlike every command in cdp.go.
 	// chromedp allocates the browser (and its target) lazily, inside the first chromedp.Run on a
@@ -411,7 +423,14 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 	browserCtx := launched.Context
 
 	// We're connected; warn (once, here on the spin-up process) if this Chrome is too old.
-	warnIfChromeUnsupported(ginkgoT, browserCtx, cfg.highFidelity)
+	product, _ := engine.ChromeProductContext(browserCtx)
+	cc.ChromeProduct = product
+	warnIfChromeUnsupported(ginkgoT, product, cfg.highFidelity)
+	kind := "chrome-headless-shell"
+	if cfg.highFidelity {
+		kind = "full Chrome"
+	}
+	ginkgoT.Printf("Biloba: using %s %s\n", kind, engine.DescribeChrome(product, chromePath))
 
 	bs, err := os.ReadFile(filepath.Join(launched.Profile, "DevToolsActivePort"))
 	if err != nil {
@@ -1511,6 +1530,9 @@ func (b *Biloba) allTabsIn(ctx context.Context) (Tabs, error) {
 // is the callback's; every call into Chrome is tied to it, so a capture that runs out of time stops
 // instead of driving the browser while teardown runs.
 func (b *Biloba) captureFailureArtifacts(ctx context.Context) {
+	if chrome := engine.DescribeChrome(b.ChromeConnection.ChromeProduct, b.ChromeConnection.ChromePath); chrome != "" {
+		b.gt.AddReportEntryVisibilityFailureOrVerbose("Chrome: " + chrome)
+	}
 	tabs, err := b.allTabsIn(ctx)
 	if err != nil {
 		b.gt.AddReportEntryVisibilityFailureOrVerbose(fmt.Sprintf("Failed to list tabs for the failure artifacts: %s", err.Error()))

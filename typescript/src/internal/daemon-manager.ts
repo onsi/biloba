@@ -13,6 +13,7 @@ export interface StartDaemonOptions {
   chromeArgs?: readonly string[] | undefined;
   autoInstall?: boolean | undefined;
   chromeSandbox?: boolean | undefined;
+  chromeSwiftShader?: boolean | undefined;
   windowSize?: {readonly width: number; readonly height: number} | undefined;
   attachedLaunchMetadata?: string | undefined;
   debugLog?: boolean | undefined;
@@ -45,6 +46,7 @@ export async function startDaemon(options: StartDaemonOptions): Promise<ManagedD
     ...(options.chromeArgs ?? []).map((argument) => `--chrome-arg=${argument}`),
     ...(options.autoInstall !== undefined ? [`--auto-install=${String(options.autoInstall)}`] : []),
     ...(options.chromeSandbox !== undefined ? [`--chrome-sandbox=${String(options.chromeSandbox)}`] : []),
+    ...(options.chromeSwiftShader !== undefined ? [`--chrome-swiftshader=${String(options.chromeSwiftShader)}`] : []),
     ...(options.windowSize ? [`--window-width=${options.windowSize.width}`, `--window-height=${options.windowSize.height}`] : []),
     ...(options.attachedLaunchMetadata ? [`--attached-launch-metadata=${options.attachedLaunchMetadata}`] : []),
     ...(options.debugLog ? ["--debug-log"] : []),

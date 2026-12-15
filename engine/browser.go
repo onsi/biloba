@@ -37,6 +37,11 @@ type BrowserConfig struct {
 	// pointer to false forces it OFF. Only consulted when StartBrowser launches a process itself -
 	// attaching via WebSocketURL launches nothing, so it has no effect there.
 	Sandbox *bool
+	// SwiftShader is the tri-state override for --enable-unsafe-swiftshader (see
+	// UnsafeSwiftShaderEnabled): nil is on in the headless modes and off when headful, a pointer to
+	// true forces it on and a pointer to false forces it off. Like Sandbox, it only applies when
+	// StartBrowser launches a process itself.
+	SwiftShader *bool
 	// DebugSink receives bounded structured CDP traffic asynchronously. Nil disables debug work.
 	DebugSink func(DebugEntry)
 }
@@ -51,6 +56,9 @@ type LaunchMetadata struct {
 	WindowHeight   int
 	Attached       bool
 	AutoInstalled  bool
+	// Product is the browser's own product string, such as "HeadlessChrome/159.0.8154.59". It is
+	// empty for an attached browser and when Chrome did not answer the version query.
+	Product string
 }
 
 // ChromeMode selects the Chrome process variant without coupling callers to chromedp flags.
@@ -145,12 +153,18 @@ func StartBrowser(ctx context.Context, config BrowserConfig) (*Browser, error) {
 	case ChromeModeHeadful:
 		opts = append(opts, chromedp.Flag("headless", false))
 	}
+	reportedArguments := append([]string(nil), config.Arguments...)
+	// Before the caller's arguments, so a later --enable-unsafe-swiftshader is the one that stands.
+	// Without it a GPU-less headless Chrome 159+ has no WebGL; see UnsafeSwiftShaderEnabled.
+	if UnsafeSwiftShaderEnabled(mode, config.SwiftShader) {
+		opts = append(opts, chromedp.Flag(UnsafeSwiftShaderFlag, true))
+		reportedArguments = append(reportedArguments, "--"+UnsafeSwiftShaderFlag)
+	}
 	for _, argument := range arguments {
 		opts = append(opts, chromedp.Flag(argument.name, argument.value))
 	}
 	debug := newDebugDispatcher(config.DebugSink)
 	sandboxDisabled, sandboxReason := ChromeSandboxDisabled(mode, config.Sandbox)
-	reportedArguments := append([]string(nil), config.Arguments...)
 	if sandboxDisabled {
 		explicit := false
 		for _, argument := range arguments {
@@ -187,18 +201,33 @@ func StartBrowser(ctx context.Context, config BrowserConfig) (*Browser, error) {
 		cancel()
 		return nil, typedError(CodeBrowserStart, "read browser websocket URL", err)
 	}
+	product := browserProduct(browserCtx)
 	browser := &Browser{
 		ctx: browserCtx, cancel: cancel, artifactDir: config.ArtifactDir,
 		sessions: map[*Session]struct{}{}, webSocketURL: wsURL,
 		mode: mode, windowWidth: width, windowHeight: height,
 		debug:  debug,
-		launch: LaunchMetadata{Mode: mode, ExecutablePath: executablePath, Arguments: reportedArguments, WindowWidth: width, WindowHeight: height, AutoInstalled: autoInstalled},
+		launch: LaunchMetadata{Mode: mode, ExecutablePath: executablePath, Arguments: reportedArguments, WindowWidth: width, WindowHeight: height, AutoInstalled: autoInstalled, Product: product},
 	}
 	if err := browser.listenForDestroyedTargets(); err != nil {
 		_ = browser.Close()
 		return nil, typedError(CodeBrowserStart, "watch browser targets", err)
 	}
 	return browser, nil
+}
+
+// browserProduct asks Chrome for its product string, or returns "" when it does not answer.  It goes
+// straight to the Browser executor, like OpenSession: chromedp.Run and chromedp.Call would give the
+// browser context a tab of its own, and this browser is meant to stay tab-less.
+func browserProduct(browserCtx context.Context) string {
+	ctx, cancel := context.WithTimeout(browserCtx, 5*time.Second)
+	defer cancel()
+	executor := chromedp.FromContext(ctx).Browser
+	version, err := cdp.Call(ctx, executor, cdpbrowser.GetVersion, cdp.Empty{})
+	if err != nil {
+		return ""
+	}
+	return version.Product
 }
 
 func parseChromeArgument(argument string) (string, any, error) {

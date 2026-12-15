@@ -69,6 +69,10 @@ A frame handle is a document, not a tab: navigation, `prepare()`, emulation, coo
 
 Same-origin iframe and open-shadow-root piercing continues to use the `>>>` selector combinator.
 
+## WebGL in headless Chrome
+
+Headless Chrome 159+ has no WebGL without `--enable-unsafe-swiftshader`, so Biloba passes it by default in both headless modes; `chromeSwiftShader: false` turns it off. `startSharedBrowser` prints the Chrome it picked once per run, and failure output names it in one line. See the [docs](https://onsi.github.io/biloba/vitest.html).
+
 ## Read this instead
 
 The narrative documentation lives with the rest of Biloba's docs:

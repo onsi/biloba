@@ -94,6 +94,7 @@ export interface LaunchMetadata {
   height?: number;
   attached: boolean;
   autoInstalled: boolean;
+  chromeProduct?: string;
 }
 
 export interface OpenSessionResponse {
@@ -175,6 +176,7 @@ export interface TabDiagnosticsResponse {
 export interface ContextDiagnosticsResponse {
   purpose: string;
   artifactDir?: string;
+  chrome?: string;
   tabs: TabDiagnosticsResponse[];
 }
 

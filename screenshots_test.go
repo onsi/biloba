@@ -368,6 +368,12 @@ var _ = Describe("Screenshots", func() {
 			Ω(gt.reportEntries).Should(ContainElement(HavePrefix("DOM Outline for:")))
 		})
 
+		It("names the Chrome that ran the spec in one line", func() {
+			capture(context.Background())
+			Ω(gt.reportEntries).Should(ContainElement(MatchRegexp(`^Chrome: \w*Chrome/\d+\.\d+\.\d+\.\d+ \(.+\)$`)))
+			Ω(gt.reportEntries).Should(ContainElement(HaveSuffix("(" + tab.ChromeConnection.ChromePath + ")")))
+		})
+
 		It("stops calling Chrome once its context is cancelled", func() {
 			restore := biloba.SetWedgedCDPForTest(func() bool { return true })
 			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)

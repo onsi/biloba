@@ -181,6 +181,42 @@ setInterval(() => {}, 1000);
     expect(browser.connection.launch.chromeArgs).toEqual(["--no-sandbox"]);
   });
 
+  it("passes chromeSwiftShader through to the shared-browser host as --chrome-swiftshader", async () => {
+    directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
+    const executable = join(directory, "fake-bilobad");
+    const argumentsPath = join(directory, "arguments.json");
+    await writeFile(executable, `#!/usr/bin/env node
+const fs = require("node:fs");
+fs.writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
+console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: [], windowSize: {width: 1024, height: 768}, autoInstalled: false}}));
+process.stdin.resume();
+process.stdin.on("end", () => process.exit(0));
+setInterval(() => {}, 1000);
+`);
+    await chmod(executable, 0o755);
+
+    browser = await startSharedBrowser({executable, chromeSwiftShader: false, output: () => {}});
+    expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--chrome-swiftshader=false"]);
+  });
+
+  it("names the Chrome it launched once, with its product and path", async () => {
+    directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
+    const executable = join(directory, "fake-bilobad");
+    await writeFile(executable, `#!/usr/bin/env node
+console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: ["--enable-unsafe-swiftshader"], windowSize: {width: 1024, height: 768}, autoInstalled: false, chromeProduct: "HeadlessChrome/159.0.8154.59"}}));
+process.stdin.resume();
+process.stdin.on("end", () => process.exit(0));
+setInterval(() => {}, 1000);
+`);
+    await chmod(executable, 0o755);
+    const notices: string[] = [];
+
+    browser = await startSharedBrowser({executable, output: (text) => notices.push(text)});
+
+    expect(notices).toEqual(["Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/chrome-headless-shell)\n"]);
+    expect(browser.connection.launch.chromeProduct).toBe("HeadlessChrome/159.0.8154.59");
+  });
+
   it("rejects and reaps a host that writes malformed ready metadata", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");

@@ -63,7 +63,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       if (request.url === "/slow-download") { response.setHeader("content-disposition", "attachment; filename=slow.bin"); response.write(Buffer.alloc(1024)); const timer = setInterval(() => { if (response.destroyed) { clearInterval(timer); return; } response.write(Buffer.alloc(1024)); }, 50); setTimeout(() => { clearInterval(timer); response.end(); }, 1_000); return; }
       if (request.url === "/echo-request") { const chunks: Buffer[] = []; request.on("data", (chunk: Buffer) => chunks.push(chunk)); request.on("end", () => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify({method: request.method, header: request.headers["x-modified"], body: Buffer.concat(chunks).toString("utf8")})); }); return; }
       if (request.url?.startsWith("/network-json") || request.url?.startsWith("/callback")) { response.setHeader("content-type", "text/plain"); response.setHeader("x-duplicate", ["first", "second"]); response.end(request.url.startsWith("/callback") ? "callback" : "network"); return; }
-      if (request.url === "/pointer.html" || request.url === "/screencast.html" || request.url === "/clock.html" || request.url === "/key_events.html") { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
+      if (request.url === "/pointer.html" || request.url === "/screencast.html" || request.url === "/clock.html" || request.url === "/key_events.html" || request.url === "/webgl.html") { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
       if (request.url === "/released") { pointerReleases++; response.end(); return; }
       if (request.url === "/user-agent") { response.setHeader("content-type", "text/plain"); response.end(request.headers["user-agent"] ?? ""); return; }
       if (request.url === "/empty") { response.statusCode = 202; response.end(); return; }
@@ -120,7 +120,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
   });
 
   it("drives same-site cross-origin frames through the TypeScript client", async () => {
-    expect(browser.launch).toMatchObject({attached: true, source: "shared-host", chromeArgs: [], windowSize: {width: 1024, height: 768}});
+    expect(browser.launch).toMatchObject({attached: true, source: "shared-host", chromeArgs: ["--enable-unsafe-swiftshader"], windowSize: {width: 1024, height: 768}});
     const frameOwner = await browser.openSession();
     expect(frameOwner.contextId).not.toBe(session.contextId);
     await frameOwner.navigate(baseUrl);
@@ -398,6 +398,47 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     await expect(session.captureScreenshot({signal: controller.signal, timeoutMs: 2_000})).rejects.toMatchObject({code: "CANCELLED"});
     await session.navigate(baseUrl);
     expect(await session.evaluate("1 + 1")).toBe(2);
+  });
+
+  describe("WebGL", () => {
+    const highFidelity = process.env.BILOBA_TEST_HIGH_FIDELITY === "true";
+
+    it("creates a context in the default browser, which was launched with --enable-unsafe-swiftshader", async () => {
+      const tab = await browser.openSession();
+      await tab.navigate(`${baseUrl}/webgl.html`);
+
+      expect(await tab.evaluate("window.webglOK")).toBe(true);
+      expect(await tab.evaluate<string>("window.webglRenderer")).not.toBe("");
+      expect(sharedBrowser.launch.chromeArgs).toContain("--enable-unsafe-swiftshader");
+      await tab.close();
+    });
+
+    it("has no context when chromeSwiftShader: false turns the flag off, on a Chrome with no GPU fallback", async () => {
+      const notices: string[] = [];
+      const isolated = await startSharedBrowser({executable: daemonExecutable!, chromeSwiftShader: false, output: (text) => notices.push(text), ...(highFidelity && {mode: "headless" as const})});
+      let worker: Browser | undefined;
+      try {
+        expect(isolated.launch.chromeArgs).not.toContain("--enable-unsafe-swiftshader");
+        expect(notices).toEqual([expect.stringMatching(/^Biloba: using (chrome-headless-shell|Chrome) \w*Chrome\/\d+\.\d+\.\d+\.\d+ \(.+\)\n$/)]);
+        // Chrome 159 dropped the implicit SwiftShader fallback.  Full Chrome may have a hardware GPU
+        // to fall back on instead, and an older shell still falls back to SwiftShader.
+        const major = Number(/\/(\d+)\./.exec(isolated.launch.chromeProduct ?? "")?.[1]);
+        if (highFidelity || !(major >= 159)) return;
+        worker = await connect({daemonExecutable: daemonExecutable!, chromeConnection: isolated.connection, artifactDir});
+        const tab = await worker.openSession();
+        await tab.navigate(`${baseUrl}/webgl.html`);
+        expect(await tab.evaluate("window.webglOK")).toBe(false);
+      } finally {
+        await worker?.close();
+        await isolated.stop();
+      }
+    });
+
+    it("names the Chrome in the failure diagnostics", async () => {
+      expect(sharedBrowser.launch.chromeProduct).toMatch(/Chrome\/\d+\./);
+      const diagnostics = await session.captureDiagnostics({purpose: "failure"});
+      expect(diagnostics.chrome).toBe(`${sharedBrowser.launch.chromeProduct} (${sharedBrowser.launch.executablePath})`);
+    });
   });
 
   describe("the pointer", () => {

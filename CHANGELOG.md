@@ -6,8 +6,12 @@
 
 ### Features
 
+- Go and TypeScript: Biloba names the Chrome it chose. `SpinUpChrome` prints the `chrome-headless-shell` (or full Chrome) version and path once per run, TypeScript's `startSharedBrowser` does the same (`browser.launch.chromeProduct` carries the version), and every failure begins with a one-line `Chrome:` entry naming the version and executable. Biloba takes the newest cached shell, so a download you had forgotten about can be the one that runs.
+- TypeScript: `chromeSwiftShader` on `startSharedBrowser` and `connect` (and `--chrome-swiftshader` on `bilobad`) forces `--enable-unsafe-swiftshader` on or off.
+
 ### Fixes
 
+- Go and TypeScript: WebGL works again on `chrome-headless-shell` 159 and later, and in headless Chrome without a GPU. Chrome 159 stopped falling back to SwiftShader for WebGL on its own, so `getContext('webgl')` returned `null`; Biloba now passes `--enable-unsafe-swiftshader` in both headless modes (not headful). To opt out, pass `biloba.ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false))` in Go or `chromeSwiftShader: false` in TypeScript.
 - Go and TypeScript: a typed key whose `keydown` the page cancels no longer fires `keypress` and `input` anyway, so Enter into a handler that cancels it, such as xterm.js, arrives once rather than twice.
 - Go: `HaveGapBetween`, `HaveBoundingBox`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin` and `HaveJSONAttribute` no longer fail to render their failure message when the last attempt read nothing (an element present but not laid out, or an attribute not set). They now say what the last attempt saw. Before, the message handed nothing to the sub-matcher, which crashed composites such as `SatisfyAll` and gave a misleading message otherwise.
 

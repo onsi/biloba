@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>WebGL Fixture</title>
+</head>
+<body>
+  <canvas id="canvas" width="64" height="64"></canvas>
+  <div id="status">pending</div>
+  <script>
+    // Records whether this browser can create a WebGL context at all, and which renderer backs it.
+    const canvas = document.getElementById("canvas");
+    const gl = canvas.getContext("webgl");
+    window.webglOK = gl !== null;
+    window.webglRenderer = "";
+    if (gl) {
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      window.webglRenderer = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+      gl.clearColor(1, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    document.getElementById("status").textContent = window.webglOK ? "webgl ok" : "webgl unavailable";
+  </script>
+</body>
+</html>

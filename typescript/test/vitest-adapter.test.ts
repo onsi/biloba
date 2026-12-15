@@ -136,6 +136,13 @@ describe("diagnostics formatting", () => {
     const diagnostics = [{purpose: "failure", tabs: [{targetId: "tab", title: "", screenshotPath: "/tmp/failure.png", outlinePath: "/tmp/failure.txt", errors: [{artifact: "screenshot", code: "IO_ERROR", message: "disk full"}]}]}] as ContextDiagnostics[];
     expect(formatDiagnostics(diagnostics, {})).toBe("screenshot: /tmp/failure.png\noutline: /tmp/failure.txt\ndiagnostic screenshot failed: disk full\n");
   });
+
+  it("names the Chrome in one line at the top of a failure, and not in a progress report", () => {
+    const tabs = [{targetId: "tab", title: "", screenshotPath: "/tmp/failure.png", errors: []}];
+    const chrome = "HeadlessChrome/159.0.8154.59 (/opt/chrome-headless-shell)";
+    expect(formatDiagnostics([{purpose: "failure", chrome, tabs}] as ContextDiagnostics[], {})).toBe(`Chrome: ${chrome}\nscreenshot: /tmp/failure.png\n`);
+    expect(formatDiagnostics([{purpose: "progress", chrome, tabs}] as ContextDiagnostics[], {})).toBe("screenshot: /tmp/failure.png\n");
+  });
 });
 
 function fakeSession(contextId: string, requested: unknown[], wait?: Promise<void>): Session {

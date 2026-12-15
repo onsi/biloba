@@ -464,7 +464,7 @@ export interface TabQuery {
 }
 export interface WindowSize {readonly width: number; readonly height: number}
 export type ChromeMode = "headless-shell" | "headless" | "headful";
-export interface ChromeLaunchOptions {mode?: ChromeMode | undefined; chromePath?: string | undefined; autoInstall?: boolean | undefined; chromeArgs?: readonly string[] | undefined; windowSize?: WindowSize | undefined; chromeSandbox?: boolean | undefined}
+export interface ChromeLaunchOptions {mode?: ChromeMode | undefined; chromePath?: string | undefined; autoInstall?: boolean | undefined; chromeArgs?: readonly string[] | undefined; windowSize?: WindowSize | undefined; chromeSandbox?: boolean | undefined; chromeSwiftShader?: boolean | undefined}
 export type LaunchMetadata = (ResolvedLaunchMetadata & {readonly attached: false}) | (ResolvedLaunchMetadata & {readonly attached: true; readonly source: "shared-host"}) | {readonly attached: true; readonly source: "external"; readonly chromeArgs: readonly []; readonly windowSize: WindowSize; readonly autoInstalled: false};
 export type DiagnosticsPurpose = "failure" | "progress" | "on-demand";
 export interface DriverDebugEntry {readonly timestamp: string; readonly direction: "send" | "receive" | "internal"; readonly message: string; readonly truncated?: boolean}
@@ -475,7 +475,7 @@ export type DiagnosticsArtifact = "tab" | "title" | "outline" | "outline-write" 
 export type DiagnosticsArtifactErrorCode = BilobaErrorCode | "IO_ERROR" | "ACTION_FAILED" | "DEADLINE_EXCEEDED";
 export interface DiagnosticsArtifactError {readonly artifact: DiagnosticsArtifact; readonly code: DiagnosticsArtifactErrorCode; readonly message: string}
 export interface TabDiagnostics {readonly sessionId?: string; readonly targetId: string; readonly title: string; readonly screenshotPath?: string; readonly screenshot?: Uint8Array; readonly outlinePath?: string; readonly domOutline?: string; readonly errors: readonly DiagnosticsArtifactError[]}
-export interface ContextDiagnostics {readonly purpose: DiagnosticsPurpose; readonly artifactDir?: string; readonly tabs: readonly TabDiagnostics[]}
+export interface ContextDiagnostics {readonly purpose: DiagnosticsPurpose; readonly artifactDir?: string; readonly chrome?: string; readonly tabs: readonly TabDiagnostics[]}
 /** One frame of a page stack trace.  line and column are zero-based, as Chrome reports them. */
 export interface ConsoleStackFrame {readonly url: string; readonly functionName: string; readonly line: number; readonly column: number}
 /**
@@ -941,12 +941,13 @@ export async function connect(options: ConnectOptions = {}): Promise<Browser> {
   });
   const daemon = await spawnDaemon({
     executable,
-    ...(options.chromeConnection ? {chromeWsUrl: options.chromeConnection.wsURL, attachedLaunchMetadata: Buffer.from(JSON.stringify({mode: options.chromeConnection.launch.mode, executablePath: options.chromeConnection.launch.executablePath, chromeArgs: options.chromeConnection.launch.chromeArgs, width: options.chromeConnection.launch.windowSize.width, height: options.chromeConnection.launch.windowSize.height, attached: true, autoInstalled: options.chromeConnection.launch.autoInstalled})).toString("base64")} : options.chromeWsUrl ? {chromeWsUrl: options.chromeWsUrl} : {}),
+    ...(options.chromeConnection ? {chromeWsUrl: options.chromeConnection.wsURL, attachedLaunchMetadata: Buffer.from(JSON.stringify({mode: options.chromeConnection.launch.mode, executablePath: options.chromeConnection.launch.executablePath, chromeArgs: options.chromeConnection.launch.chromeArgs, width: options.chromeConnection.launch.windowSize.width, height: options.chromeConnection.launch.windowSize.height, attached: true, autoInstalled: options.chromeConnection.launch.autoInstalled, ...(options.chromeConnection.launch.chromeProduct && {chromeProduct: options.chromeConnection.launch.chromeProduct})})).toString("base64")} : options.chromeWsUrl ? {chromeWsUrl: options.chromeWsUrl} : {}),
     ...(options.chromePath && {chromePath: options.chromePath}),
     ...(launchMode && {mode: launchMode}),
     ...(options.chromeArgs && {chromeArgs: options.chromeArgs}),
     ...(options.autoInstall !== undefined && {autoInstall: options.autoInstall}),
     ...(options.chromeSandbox !== undefined && {chromeSandbox: options.chromeSandbox}),
+    ...(options.chromeSwiftShader !== undefined && {chromeSwiftShader: options.chromeSwiftShader}),
     ...(options.windowSize && {windowSize: options.windowSize}),
     ...(options.debugLog && {debugLog: true}),
     ...(diagnostics.artifactDir && {artifactDir: diagnostics.artifactDir}),
@@ -963,7 +964,7 @@ function validateLaunchOptions(options: ConnectOptions): void {
   if (options.windowSize && (!Number.isInteger(options.windowSize.width) || !Number.isInteger(options.windowSize.height) || options.windowSize.width <= 0 || options.windowSize.height <= 0)) throw new BilobaError({code: "INVALID_ARGUMENT", message: "windowSize dimensions must be positive integers"});
   if (options.autoInstall && options.mode !== undefined && options.mode !== "headless-shell") throw new BilobaError({code: "INVALID_ARGUMENT", message: "autoInstall is only valid in headless-shell mode"});
   for (const argument of options.chromeArgs ?? []) if (!/^--[A-Za-z0-9][A-Za-z0-9-]*(=.*)?$/.test(argument)) throw new BilobaError({code: "INVALID_ARGUMENT", message: `invalid Chrome argument ${JSON.stringify(argument)}`});
-  if (options.chromeConnection && (options.chromeWsUrl !== undefined || options.mode !== undefined || options.chromePath !== undefined || options.autoInstall !== undefined || options.chromeArgs !== undefined || options.windowSize !== undefined || options.chromeSandbox !== undefined)) throw new BilobaError({code: "INVALID_ARGUMENT", message: "chromeConnection conflicts with process launch options"});
+  if (options.chromeConnection && (options.chromeWsUrl !== undefined || options.mode !== undefined || options.chromePath !== undefined || options.autoInstall !== undefined || options.chromeArgs !== undefined || options.windowSize !== undefined || options.chromeSandbox !== undefined || options.chromeSwiftShader !== undefined)) throw new BilobaError({code: "INVALID_ARGUMENT", message: "chromeConnection conflicts with process launch options"});
 }
 
 export async function startDaemon(options: StartDaemonOptions): Promise<DaemonProcess> {

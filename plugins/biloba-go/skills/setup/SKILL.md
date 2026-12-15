@@ -75,6 +75,10 @@ biloba.SpinUpChrome(GinkgoT(), biloba.AutoInstallHeadlessShell())
 
 **Linux sandbox:** Ubuntu 23.10+ (including `ubuntu-latest`) restricts unprivileged user namespaces via AppArmor for binaries with no AppArmor profile, which is why a cached `chrome-headless-shell` can fail with "No usable sandbox" there. `SpinUpChrome` handles it for you: on Linux, in a headless mode, it adds `--no-sandbox` automatically when running as root or when the kernel reports that restriction — headful and every other OS are untouched. Override with `biloba.ChromeSandbox(true)` (force it on) or `biloba.ChromeSandbox(false)` (force it off).
 
+**WebGL:** Chrome 159+ gives a GPU-less headless Chrome no WebGL (`getContext('webgl')` returns `null`) unless it is started with `--enable-unsafe-swiftshader`, so `SpinUpChrome` passes that flag by default in both headless modes (not headful). It renders WebGL in software (SwiftShader); "unsafe" is about SwiftShader's JIT as an attack surface for hostile pages, which a browser loading only your suite's pages does not face. Opt out with `biloba.ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false))`.
+
+**Which Chrome:** Biloba takes the newest cached `chrome-headless-shell` and prints a line reading "Biloba: using chrome-headless-shell HeadlessChrome/<version> (<path>)" once per run, from the process that launched Chrome. If a newly downloaded shell breaks the suite, that line says which one ran; pin one with `biloba.HeadlessShellPath(...)` or `BILOBA_CHROME_HEADLESS_SHELL`.
+
 ## 3. Choose a bootstrap variation
 
 Trade isolation against performance. All three are small edits — try them on your suite.

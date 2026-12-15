@@ -4,18 +4,21 @@ import type {ContextDiagnostics} from "../index.js";
 
 export function formatDiagnostics(values: readonly ContextDiagnostics[], environment: NodeJS.ProcessEnv = process.env): string {
   const lines: string[] = [];
-  for (const diagnostics of values) for (const tab of diagnostics.tabs) {
-    if (tab.screenshotPath) lines.push(`screenshot: ${tab.screenshotPath}`);
-    if (tab.screenshot) {
-      const inline = inlinePNG(tab.screenshot, environment);
-      // Go says so out loud rather than printing nothing, which otherwise reads as "there was no
-      // screenshot" when the truth is "this terminal cannot show it and nowhere was set to put it".
-      if (inline) lines.push(inline);
-      else if (!tab.screenshotPath) lines.push("(inline screenshots disabled; configure an artifactDir to save screenshot files)");
+  for (const diagnostics of values) {
+    if (diagnostics.purpose === "failure" && diagnostics.chrome) lines.push(`Chrome: ${diagnostics.chrome}`);
+    for (const tab of diagnostics.tabs) {
+      if (tab.screenshotPath) lines.push(`screenshot: ${tab.screenshotPath}`);
+      if (tab.screenshot) {
+        const inline = inlinePNG(tab.screenshot, environment);
+        // Go says so out loud rather than printing nothing, which otherwise reads as "there was no
+        // screenshot" when the truth is "this terminal cannot show it and nowhere was set to put it".
+        if (inline) lines.push(inline);
+        else if (!tab.screenshotPath) lines.push("(inline screenshots disabled; configure an artifactDir to save screenshot files)");
+      }
+      if (tab.outlinePath) lines.push(`outline: ${tab.outlinePath}`);
+      else if (tab.domOutline) lines.push(tab.domOutline);
+      for (const error of tab.errors) lines.push(`diagnostic ${error.artifact} failed: ${error.message}`);
     }
-    if (tab.outlinePath) lines.push(`outline: ${tab.outlinePath}`);
-    else if (tab.domOutline) lines.push(tab.domOutline);
-    for (const error of tab.errors) lines.push(`diagnostic ${error.artifact} failed: ${error.message}`);
   }
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }

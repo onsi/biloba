@@ -326,7 +326,7 @@ class ClientSession implements Session {
     if (maxBytes !== undefined && (!Number.isInteger(maxBytes) || maxBytes <= 0 || maxBytes > configuredLimit)) throw new BilobaError({code: "INVALID_ARGUMENT", message: `maxScreenshotBytes must be between 1 and ${configuredLimit}`});
     const includeScreenshotBytes = options.includeScreenshotBytes ?? (this.#diagnostics.inlineScreenshots !== false);
     const response = await this.#transport.captureContextDiagnostics({sessionId: this.id, purpose, ...(options.name !== undefined && {name: options.name}), screenshots, outlines, ...(viewport && {width: viewport.width, height: viewport.height}), ...(maxBytes !== undefined && {maxBytes}), ...(includeScreenshotBytes && {includeScreenshotBytes: true})}, options);
-    return {purpose: response.purpose as ContextDiagnostics["purpose"], ...(response.artifactDir && {artifactDir: response.artifactDir}), tabs: response.tabs.map((tab) => ({...(tab.sessionId && {sessionId: tab.sessionId}), targetId: tab.targetId, title: tab.title, ...(tab.screenshotPath && {screenshotPath: tab.screenshotPath}), ...(tab.screenshotBase64 && {screenshot: decodeBinaryBody(tab.screenshotBase64, maxBytes ?? configuredLimit)}), ...(tab.outlinePath && {outlinePath: tab.outlinePath}), ...(tab.domOutline && {domOutline: tab.domOutline}), errors: tab.errors as import("../index.js").DiagnosticsArtifactError[]}))};
+    return {purpose: response.purpose as ContextDiagnostics["purpose"], ...(response.artifactDir && {artifactDir: response.artifactDir}), ...(response.chrome && {chrome: response.chrome}), tabs: response.tabs.map((tab) => ({...(tab.sessionId && {sessionId: tab.sessionId}), targetId: tab.targetId, title: tab.title, ...(tab.screenshotPath && {screenshotPath: tab.screenshotPath}), ...(tab.screenshotBase64 && {screenshot: decodeBinaryBody(tab.screenshotBase64, maxBytes ?? configuredLimit)}), ...(tab.outlinePath && {outlinePath: tab.outlinePath}), ...(tab.domOutline && {domOutline: tab.domOutline}), errors: tab.errors as import("../index.js").DiagnosticsArtifactError[]}))};
   }
 
   async expectScreenshot(name: string, options: VisualScreenshotOptions = {}): Promise<VisualResult> {
@@ -1978,8 +1978,9 @@ export function launchFromWire(value: import("../generated/protocol.js").LaunchM
   const size = {width, height}; const args = [...value.chromeArgs];
   if (value.attached && value.mode === undefined) return {attached: true, source: "external", chromeArgs: [], windowSize: size, autoInstalled: false};
   if (!["headless-shell", "headless", "headful"].includes(value.mode ?? "") || typeof value.executablePath !== "string" || value.executablePath.length === 0) return invalid("resolved launch fields are incomplete");
-  if (value.attached) return {mode: value.mode as import("../index.js").ChromeMode, executablePath: value.executablePath, chromeArgs: args, windowSize: size, autoInstalled: value.autoInstalled, attached: true, source: "shared-host"};
-  return {mode: value.mode as import("../index.js").ChromeMode, executablePath: value.executablePath, chromeArgs: args, windowSize: size, autoInstalled: value.autoInstalled, attached: false};
+  const product = value.chromeProduct ? {chromeProduct: value.chromeProduct} : {};
+  if (value.attached) return {mode: value.mode as import("../index.js").ChromeMode, executablePath: value.executablePath, chromeArgs: args, windowSize: size, autoInstalled: value.autoInstalled, ...product, attached: true, source: "shared-host"};
+  return {mode: value.mode as import("../index.js").ChromeMode, executablePath: value.executablePath, chromeArgs: args, windowSize: size, autoInstalled: value.autoInstalled, ...product, attached: false};
 }
 
 function assertionResult(response: DriverOperationResult, callsiteStack: string | undefined): AssertionResult {
@@ -2027,7 +2028,7 @@ function assertionResult(response: DriverOperationResult, callsiteStack: string 
 }
 
 function diagnosticsFromWire(value: import("../generated/protocol.js").ContextDiagnosticsResponse): ContextDiagnostics {
-  return {purpose: value.purpose as ContextDiagnostics["purpose"], ...(value.artifactDir && {artifactDir: value.artifactDir}), tabs: value.tabs.map((tab) => ({...(tab.sessionId && {sessionId: tab.sessionId}), targetId: tab.targetId, title: tab.title, ...(tab.screenshotPath && {screenshotPath: tab.screenshotPath}), ...(tab.screenshotBase64 && {screenshot: decodeBinaryBody(tab.screenshotBase64)}), ...(tab.outlinePath && {outlinePath: tab.outlinePath}), ...(tab.domOutline && {domOutline: tab.domOutline}), errors: tab.errors as import("../index.js").DiagnosticsArtifactError[]}))};
+  return {purpose: value.purpose as ContextDiagnostics["purpose"], ...(value.artifactDir && {artifactDir: value.artifactDir}), ...(value.chrome && {chrome: value.chrome}), tabs: value.tabs.map((tab) => ({...(tab.sessionId && {sessionId: tab.sessionId}), targetId: tab.targetId, title: tab.title, ...(tab.screenshotPath && {screenshotPath: tab.screenshotPath}), ...(tab.screenshotBase64 && {screenshot: decodeBinaryBody(tab.screenshotBase64)}), ...(tab.outlinePath && {outlinePath: tab.outlinePath}), ...(tab.domOutline && {domOutline: tab.domOutline}), errors: tab.errors as import("../index.js").DiagnosticsArtifactError[]}))};
 }
 
 // A poll that ran out of time while the tab's page clock was paused most likely waited on a timer that

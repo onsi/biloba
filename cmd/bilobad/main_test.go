@@ -283,7 +283,23 @@ var _ = Describe("bilobad", func() {
 		Entry("attach and auto install", "-chrome-ws-url=ws://example.test", "-auto-install"),
 		Entry("attach and chrome-sandbox", "-chrome-ws-url=ws://example.test", "-chrome-sandbox=true"),
 		Entry("invalid chrome-sandbox value", "-chrome-sandbox=maybe"),
+		Entry("attach and chrome-swiftshader", "-chrome-ws-url=ws://example.test", "-chrome-swiftshader=true"),
+		Entry("invalid chrome-swiftshader value", "-chrome-swiftshader=maybe"),
 	)
+
+	It("parses the chrome-swiftshader tri-state flag", func() {
+		parsed, err := parseConfig([]string{"-chrome-swiftshader=true"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.chromeSwiftShader).To(HaveValue(BeTrue()))
+
+		parsed, err = parseConfig([]string{"-chrome-swiftshader=false"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.chromeSwiftShader).To(HaveValue(BeFalse()))
+
+		parsed, err = parseConfig(nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.chromeSwiftShader).To(BeNil())
+	})
 
 	It("parses the chrome-sandbox tri-state flag", func() {
 		parsed, err := parseConfig([]string{"-chrome-sandbox=true"})

@@ -652,6 +652,8 @@ type WireLaunchMetadata struct {
 	Height         int      `json:"height,omitempty"`
 	Attached       bool     `json:"attached"`
 	AutoInstalled  bool     `json:"autoInstalled"`
+	// ChromeProduct is the browser's product string, such as "HeadlessChrome/159.0.8154.59".
+	ChromeProduct string `json:"chromeProduct,omitempty"`
 }
 
 type OpenSessionResponse struct {
@@ -741,9 +743,11 @@ type TabDiagnosticsResponse struct {
 }
 
 type ContextDiagnosticsResponse struct {
-	Purpose     string                   `json:"purpose"`
-	ArtifactDir string                   `json:"artifactDir,omitempty"`
-	Tabs        []TabDiagnosticsResponse `json:"tabs"`
+	Purpose     string `json:"purpose"`
+	ArtifactDir string `json:"artifactDir,omitempty"`
+	// Chrome names the browser the capture came from: its product string and executable.
+	Chrome string                   `json:"chrome,omitempty"`
+	Tabs   []TabDiagnosticsResponse `json:"tabs"`
 }
 
 type NavigateRequest struct {

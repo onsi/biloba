@@ -494,13 +494,13 @@ func (b *engineBackend) SubscribeDebug() (protocol.EventSubscription, error) {
 func launchMetadataToWire(value engine.LaunchMetadata) protocol.WireLaunchMetadata {
 	arguments := make([]string, len(value.Arguments))
 	copy(arguments, value.Arguments)
-	return protocol.WireLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, Arguments: arguments, Width: value.WindowWidth, Height: value.WindowHeight, Attached: value.Attached, AutoInstalled: value.AutoInstalled}
+	return protocol.WireLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, Arguments: arguments, Width: value.WindowWidth, Height: value.WindowHeight, Attached: value.Attached, AutoInstalled: value.AutoInstalled, ChromeProduct: value.Product}
 }
 
 func launchMetadataForHost(value engine.LaunchMetadata) hostLaunchMetadata {
 	arguments := make([]string, len(value.Arguments))
 	copy(arguments, value.Arguments)
-	result := hostLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, ChromeArgs: arguments, AutoInstalled: value.AutoInstalled}
+	result := hostLaunchMetadata{Mode: string(value.Mode), ExecutablePath: value.ExecutablePath, ChromeArgs: arguments, AutoInstalled: value.AutoInstalled, ChromeProduct: value.Product}
 	result.WindowSize.Width, result.WindowSize.Height = value.WindowWidth, value.WindowHeight
 	return result
 }
@@ -524,7 +524,8 @@ func (b *engineBackend) OpenSession(ctx context.Context) (protocol.Session, erro
 }
 
 func (b *engineBackend) wrap(session *engine.Session, frameURL string) *engineSession {
-	return &engineSession{session: session, frameURL: frameURL, visual: b.visual, maxScreenshotBytes: b.maxScreenshotBytes}
+	launch := b.LaunchMetadata()
+	return &engineSession{session: session, frameURL: frameURL, visual: b.visual, maxScreenshotBytes: b.maxScreenshotBytes, chrome: engine.DescribeChrome(launch.ChromeProduct, launch.ExecutablePath)}
 }
 
 func (b *engineBackend) Close() error {
@@ -537,6 +538,7 @@ type engineSession struct {
 	frameURL           string
 	visual             engine.VisualOptions
 	maxScreenshotBytes int
+	chrome             string
 }
 
 type engineEventSubscription struct {
@@ -648,7 +650,7 @@ func (s *engineSession) captureContextDiagnostics(ctx context.Context, options p
 		capture.Viewport = &engine.ViewportSize{Width: options.Width, Height: options.Height}
 	}
 	value, err := s.session.CaptureContextDiagnostics(ctx, capture)
-	response := protocol.ContextDiagnosticsResponse{Purpose: string(value.Purpose), ArtifactDir: value.ArtifactDir, Tabs: make([]protocol.TabDiagnosticsResponse, len(value.Tabs))}
+	response := protocol.ContextDiagnosticsResponse{Purpose: string(value.Purpose), ArtifactDir: value.ArtifactDir, Chrome: s.chrome, Tabs: make([]protocol.TabDiagnosticsResponse, len(value.Tabs))}
 	for index, tab := range value.Tabs {
 		errors := make([]protocol.DiagnosticsArtifactErrorResponse, len(tab.Errors))
 		for errorIndex, artifactErr := range tab.Errors {
@@ -678,7 +680,7 @@ func diagnosticsErrorCodeToWire(code engine.ErrorCode) string {
 }
 
 func (s *engineSession) wrap(session *engine.Session, frameURL string) *engineSession {
-	return &engineSession{session: session, frameURL: frameURL, visual: s.visual, maxScreenshotBytes: s.maxScreenshotBytes}
+	return &engineSession{session: session, frameURL: frameURL, visual: s.visual, maxScreenshotBytes: s.maxScreenshotBytes, chrome: s.chrome}
 }
 
 func (s *engineSession) Metadata() protocol.SessionMetadata {

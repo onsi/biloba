@@ -401,6 +401,26 @@ biloba.SpinUpChrome(GinkgoT(), biloba.ChromeSandbox(false)) // always add --no-s
 
 Attaching to an already-running Chrome (a shared browser, or a WebSocket URL) launches nothing, so none of this applies - there's no process to add a flag to.
 
+##### WebGL in headless Chrome
+
+From Chrome 159 a headless Chrome with no GPU no longer falls back to a software renderer for WebGL on its own: `getContext('webgl')` returns `null` ("Could not create a WebGL context, VENDOR = 0xffff, DEVICE = 0xffff") unless Chrome is started with `--enable-unsafe-swiftshader`.  So in both headless modes - the default `chrome-headless-shell` and `HighFidelityHeadless` - `SpinUpChrome` passes that flag by default, and WebGL renders through [SwiftShader](https://github.com/google/swiftshader), a CPU implementation of the graphics APIs.  Headful Chrome (`BILOBA_INTERACTIVE`) is left alone: it has a display and a real GPU.
+
+Chrome calls the flag "unsafe" because SwiftShader's JIT compiler is an attack surface for a hostile page.  A test browser that loads only your own suite's pages does not face that, which is why Biloba turns it on.  If your suite does load content you don't control, or you would rather have no WebGL than software WebGL, turn it off through `ChromeFlags` - a flag set to `false` is removed, and your options come after Biloba's:
+
+```go
+biloba.SpinUpChrome(GinkgoT(), biloba.ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false)))
+```
+
+SwiftShader is a software renderer, so what it draws is deterministic from machine to machine but slow for heavy scenes; the TypeScript client has the same default and an option for the same switch, described in [Biloba for Vitest](./vitest.html).
+
+`SpinUpChrome` also prints which browser it picked, once per run (from the Ginkgo process that launches Chrome), and every failure begins with a one-line `Chrome:` entry naming the same version and executable:
+
+```
+Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/Users/me/Library/Caches/biloba/chrome-headless-shell/159.0.8154.59/chrome-headless-shell-mac-arm64/chrome-headless-shell)
+```
+
+Biloba takes the newest cached `chrome-headless-shell`, so a Chrome release you have downloaded but not thought about can become the one your suite runs on; the line is how you notice.  (Under `HighFidelityHeadless` the path is the one Biloba resolved; an `ExecPath` passed through `ChromeFlags` is not reflected in it.)
+
 #### Bootstrapping: Three Ways
 
 We'll close out this section on performance and stability with one last deep-dive into how Biloba suites are bootstrapped - and we'll discuss some options you have to trade-off between additional stability/isolation and performance:
@@ -4600,7 +4620,7 @@ Both `SpinUpChrome` and `ConnectToChrome` support a variety of configuration opt
 - `biloba.AutoInstallHeadlessShell()` downloads `chrome-headless-shell` via Chrome for Testing if it can't be found locally, instead of failing with instructions.
 - `biloba.HeadlessShellPath(path)` points Biloba at a specific `chrome-headless-shell` binary (the `BILOBA_CHROME_HEADLESS_SHELL` environment variable does the same).
 - `biloba.StartingWindowSize(width, height)` sets the default window size for all tabs.
-- `biloba.ChromeFlags(...)` passes raw [`chromedp.ExecAllocatorOption`s](https://pkg.go.dev/github.com/chromedp/chromedp#ExecAllocatorOption) through to the Chrome process, letting you control [all manner of Chrome settings](https://github.com/chromedp/chromedp/blob/696afbda1c13788a234e9ebc0f4cd5e19e744f02/allocate.go#L56-L84).
+- `biloba.ChromeFlags(...)` passes raw [`chromedp.ExecAllocatorOption`s](https://pkg.go.dev/github.com/chromedp/chromedp#ExecAllocatorOption) through to the Chrome process, letting you control [all manner of Chrome settings](https://github.com/chromedp/chromedp/blob/696afbda1c13788a234e9ebc0f4cd5e19e744f02/allocate.go#L56-L84).  They come after Biloba's own flags, so they can override them - `chromedp.Flag("enable-unsafe-swiftshader", false)` turns off the [SwiftShader default](#webgl-in-headless-chrome).
 
 For example, to watch the browser by running headful (which implies high fidelity):
 
