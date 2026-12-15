@@ -15,6 +15,7 @@ export interface StartSharedBrowserOptions {
   autoInstall?: boolean | undefined;
   chromeSandbox?: boolean | undefined;
   chromeSwiftShader?: boolean | undefined;
+  chromeGPU?: boolean | undefined;
   windowSize?: {readonly width: number; readonly height: number} | undefined;
   readyTimeoutMs?: number | undefined;
   /** Receives the one-line notice naming the Chrome that was launched. Defaults to stderr. */
@@ -44,6 +45,7 @@ export async function startSharedBrowser(options: StartSharedBrowserOptions): Pr
     ...(options.autoInstall !== undefined ? [`--auto-install=${String(options.autoInstall)}`] : []),
     ...(options.chromeSandbox !== undefined ? [`--chrome-sandbox=${String(options.chromeSandbox)}`] : []),
     ...(options.chromeSwiftShader !== undefined ? [`--chrome-swiftshader=${String(options.chromeSwiftShader)}`] : []),
+    ...(options.chromeGPU !== undefined ? [`--chrome-gpu=${String(options.chromeGPU)}`] : []),
     ...(options.windowSize ? [`--window-width=${options.windowSize.width}`, `--window-height=${options.windowSize.height}`] : []),
   ], {stdio: ["pipe", "pipe", "pipe"], detached: platform() !== "win32"});
   const stop = createStop(child);
@@ -52,7 +54,7 @@ export async function startSharedBrowser(options: StartSharedBrowserOptions): Pr
   try {
     const ready = await waitForReady(child, options.readyTimeoutMs ?? 60_000);
     if (child.pid === undefined || child.pid !== ready.pid) throw new BilobaError({code: "DRIVER_CLOSED", message: "browser host returned an invalid process id"});
-    (options.output ?? ((text: string) => process.stderr.write(text)))(`Biloba: using ${ready.launch.mode === "headless-shell" ? "chrome-headless-shell" : "Chrome"} ${[ready.launch.chromeProduct, ready.launch.executablePath && `(${ready.launch.executablePath})`].filter(Boolean).join(" ")}\n`);
+    if (ready.notice) (options.output ?? ((text: string) => process.stderr.write(text)))(`${ready.notice}\n`);
     return {
       connection: {wsURL: ready.wsURL, launch: ready.launch},
       wsURL: ready.wsURL,
@@ -70,7 +72,7 @@ export async function startSharedBrowser(options: StartSharedBrowserOptions): Pr
   }
 }
 
-function waitForReady(child: BrowserChild, timeoutMs: number): Promise<{wsURL: string; pid: number; launch: ResolvedLaunchMetadata}> {
+function waitForReady(child: BrowserChild, timeoutMs: number): Promise<{wsURL: string; pid: number; launch: ResolvedLaunchMetadata; notice?: string}> {
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
@@ -120,14 +122,14 @@ function waitForReady(child: BrowserChild, timeoutMs: number): Promise<{wsURL: s
   });
 }
 
-function parseReady(value: unknown): {wsURL: string; pid: number; launch: ResolvedLaunchMetadata} | undefined {
+function parseReady(value: unknown): {wsURL: string; pid: number; launch: ResolvedLaunchMetadata; notice?: string} | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const ready = value as {wsURL?: unknown; pid?: unknown; launch?: unknown};
-  if (typeof ready.wsURL !== "string" || !ready.wsURL.startsWith("ws://") || !Number.isInteger(ready.pid) || (ready.pid as number) <= 0 || !ready.launch || typeof ready.launch !== "object") return undefined;
+  const ready = value as {wsURL?: unknown; pid?: unknown; launch?: unknown; notice?: unknown};
+  if (typeof ready.wsURL !== "string" || !ready.wsURL.startsWith("ws://") || !Number.isInteger(ready.pid) || (ready.pid as number) <= 0 || !ready.launch || typeof ready.launch !== "object" || (ready.notice !== undefined && typeof ready.notice !== "string")) return undefined;
   const launch = ready.launch as Record<string, unknown>;
   const size = launch.windowSize as Record<string, unknown> | undefined;
   if (!(["headless-shell", "headless", "headful"] as unknown[]).includes(launch.mode) || typeof launch.executablePath !== "string" || launch.executablePath.length === 0 || !Array.isArray(launch.chromeArgs) || !launch.chromeArgs.every((arg) => typeof arg === "string" && /^--[A-Za-z0-9][A-Za-z0-9-]*(=.*)?$/.test(arg)) || !size || !Number.isInteger(size.width) || (size.width as number) <= 0 || !Number.isInteger(size.height) || (size.height as number) <= 0 || typeof launch.autoInstalled !== "boolean" || (launch.chromeProduct !== undefined && typeof launch.chromeProduct !== "string")) return undefined;
-  return {wsURL: ready.wsURL, pid: ready.pid as number, launch: {mode: launch.mode as ResolvedLaunchMetadata["mode"], executablePath: launch.executablePath, chromeArgs: [...launch.chromeArgs] as string[], windowSize: {width: size.width as number, height: size.height as number}, autoInstalled: launch.autoInstalled, ...(launch.chromeProduct ? {chromeProduct: launch.chromeProduct} : {})}};
+  return {wsURL: ready.wsURL, pid: ready.pid as number, ...(ready.notice ? {notice: ready.notice} : {}), launch: {mode: launch.mode as ResolvedLaunchMetadata["mode"], executablePath: launch.executablePath, chromeArgs: [...launch.chromeArgs] as string[], windowSize: {width: size.width as number, height: size.height as number}, autoInstalled: launch.autoInstalled, ...(launch.chromeProduct ? {chromeProduct: launch.chromeProduct} : {})}};
 }
 
 function createStop(child: BrowserChild): () => Promise<void> {

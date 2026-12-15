@@ -6,8 +6,10 @@
 
 ### Features
 
-- Go and TypeScript: Biloba names the Chrome it chose. `SpinUpChrome` prints the `chrome-headless-shell` (or full Chrome) version and path once per run, TypeScript's `startSharedBrowser` does the same (`browser.launch.chromeProduct` carries the version), and every failure begins with a one-line `Chrome:` entry naming the version and executable. Biloba takes the newest cached shell, so a download you had forgotten about can be the one that runs.
+- Go and TypeScript: Biloba names the Chrome it launched. `SpinUpChrome` (as a report entry Ginkgo always shows) and TypeScript's `startSharedBrowser` give its version and path once per run, and failure output includes a `Chrome:` line. Biloba takes the newest cached shell, so a forgotten download can be the one that runs.
 - TypeScript: `chromeSwiftShader` on `startSharedBrowser` and `connect` (and `--chrome-swiftshader` on `bilobad`) forces `--enable-unsafe-swiftshader` on or off.
+- Go and TypeScript: `ChromeGPU(true)` in Go and `chromeGPU: true` in TypeScript (`--chrome-gpu` on `bilobad`) opt in to hardware WebGL in headless Chrome with `--enable-gpu`, keeping SwiftShader as the fallback. Go also gets `ChromeSwiftShader(enabled)`, a named form of the `--enable-unsafe-swiftshader` opt-out.
+- TypeScript: `startSharedBrowser` takes an `output` function that receives the line naming the Chrome it launched, instead of stderr.
 
 ### Fixes
 

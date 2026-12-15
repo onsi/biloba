@@ -362,3 +362,6 @@ func SetLocateFullChromeForTest(locate func(explicit string) string) func() {
 	locateFullChrome = locate
 	return func() { locateFullChrome = previous }
 }
+
+// AnnounceChromeForTest says a Chrome notice the way SpinUpChrome does.
+func AnnounceChromeForTest(ginkgoT GinkgoTInterface, notice string) { announceChrome(ginkgoT, notice) }

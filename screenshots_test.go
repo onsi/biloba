@@ -388,6 +388,19 @@ var _ = Describe("Screenshots", func() {
 		})
 	})
 
+	Describe("the failure callback with failure screenshots and outlines off", func() {
+		It("still names the Chrome that ran the spec, and captures nothing else", func() {
+			tab := biloba.ConnectToChrome(gt, biloba.BilobaConfigFailureOutlines(false), biloba.BilobaConfigFailureScreenshots(false))
+			gt.onFailure = nil
+			tab.Prepare()
+			Ω(gt.onFailure).Should(HaveLen(1))
+
+			gt.onFailure[0](context.Background())
+
+			Ω(gt.reportEntries).Should(ConsistOf(MatchRegexp(`^Chrome: \w*Chrome/\d+\.\d+\.\d+\.\d+ \(.+\)$`)))
+		})
+	})
+
 	Describe("HideCaret", func() {
 		BeforeEach(func() {
 			b.Navigate(fixtureServer + "/visual_scroll_driven.html")

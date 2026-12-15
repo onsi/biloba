@@ -166,6 +166,8 @@ type bilobaT struct {
 	// without failing; reportEntries records the names of the report entries Biloba adds.
 	failed        bool
 	reportEntries []string
+	// alwaysShown records the report entries Biloba asks Ginkgo to show whatever the verbosity.
+	alwaysShown []string
 	// onFailure records the callbacks Biloba registers with DeferOnFailure (they are also passed on
 	// to Ginkgo), so a spec can run one against a page it controls.
 	onFailure []func(context.Context)
@@ -183,6 +185,7 @@ func (b *bilobaT) reset() {
 	b.failures = []string{}
 	b.failed = false
 	b.reportEntries = nil
+	b.alwaysShown = nil
 	b.onFailure = nil
 }
 
@@ -231,6 +234,9 @@ func (b *bilobaT) Fiw(indentation uint, maxWidth uint, format string, args ...an
 func (b *bilobaT) AddReportEntryVisibilityFailureOrVerbose(name string, args ...any) {
 	b.reportEntries = append(b.reportEntries, name)
 	b.ginkgoT.AddReportEntryVisibilityFailureOrVerbose(name, args...)
+}
+func (b *bilobaT) AddReportEntryVisibilityAlways(name string, args ...any) {
+	b.alwaysShown = append(b.alwaysShown, name)
 }
 func (b *bilobaT) ParallelProcess() int {
 	return b.ginkgoT.ParallelProcess()

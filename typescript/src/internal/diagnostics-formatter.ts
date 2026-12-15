@@ -4,8 +4,12 @@ import type {ContextDiagnostics} from "../index.js";
 
 export function formatDiagnostics(values: readonly ContextDiagnostics[], environment: NodeJS.ProcessEnv = process.env): string {
   const lines: string[] = [];
+  const chromes = new Set<string>();
   for (const diagnostics of values) {
-    if (diagnostics.purpose === "failure" && diagnostics.chrome) lines.push(`Chrome: ${diagnostics.chrome}`);
+    if (diagnostics.purpose === "failure" && diagnostics.chrome && !chromes.has(diagnostics.chrome)) {
+      chromes.add(diagnostics.chrome);
+      lines.push(`Chrome: ${diagnostics.chrome}`);
+    }
     for (const tab of diagnostics.tabs) {
       if (tab.screenshotPath) lines.push(`screenshot: ${tab.screenshotPath}`);
       if (tab.screenshot) {

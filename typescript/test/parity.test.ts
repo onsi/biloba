@@ -114,7 +114,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     // No chromePath: bilobad runs the same runner-neutral Chrome search the Go suite does, so this
     // exercises the resolution path a real worker takes.
     // BILOBA_TEST_HIGH_FIDELITY=true runs the contract against full headless Chrome, the Go suite's second lane.
-    sharedBrowser = await startSharedBrowser({executable: daemonExecutable, ...(process.env.BILOBA_TEST_HIGH_FIDELITY === "true" && {mode: "headless" as const})});
+    sharedBrowser = await startSharedBrowser({executable: daemonExecutable, output: () => {}, ...(process.env.BILOBA_TEST_HIGH_FIDELITY === "true" && {mode: "headless" as const})});
     browser = await connect({daemonExecutable: daemonExecutable, chromeConnection: sharedBrowser.connection, artifactDir, screenshotBaselinesDir: baselineDir, onScreenshotWarning: ({message}) => screenshotWarnings.push(message)});
     session = await browser.openSession();
   });
@@ -198,7 +198,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
   });
 
   it("drives an out-of-process iframe through its own renderer target", async () => {
-    const isolatedChrome = await startSharedBrowser({executable: daemonExecutable!, chromeArgs: ["--site-per-process"]});
+    const isolatedChrome = await startSharedBrowser({executable: daemonExecutable!, chromeArgs: ["--site-per-process"], output: () => {}});
     let isolatedBrowser: Browser | undefined;
     try {
       isolatedBrowser = await connect({daemonExecutable: daemonExecutable!, chromeConnection: isolatedChrome.connection, artifactDir});
@@ -413,17 +413,25 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await tab.close();
     });
 
-    it("has no context when chromeSwiftShader: false turns the flag off, on a Chrome with no GPU fallback", async () => {
+    it("passes no flag when chromeSwiftShader: false, and says which Chrome it launched", async () => {
       const notices: string[] = [];
       const isolated = await startSharedBrowser({executable: daemonExecutable!, chromeSwiftShader: false, output: (text) => notices.push(text), ...(highFidelity && {mode: "headless" as const})});
-      let worker: Browser | undefined;
       try {
         expect(isolated.launch.chromeArgs).not.toContain("--enable-unsafe-swiftshader");
-        expect(notices).toEqual([expect.stringMatching(/^Biloba: using (chrome-headless-shell|Chrome) \w*Chrome\/\d+\.\d+\.\d+\.\d+ \(.+\)\n$/)]);
-        // Chrome 159 dropped the implicit SwiftShader fallback.  Full Chrome may have a hardware GPU
-        // to fall back on instead, and an older shell still falls back to SwiftShader.
-        const major = Number(/\/(\d+)\./.exec(isolated.launch.chromeProduct ?? "")?.[1]);
-        if (highFidelity || !(major >= 159)) return;
+        expect(notices).toEqual([expect.stringMatching(/^Biloba: using (chrome-headless-shell|full Chrome) \w*Chrome\/\d+\.\d+\.\d+\.\d+ \(.+\)\n$/)]);
+      } finally {
+        await isolated.stop();
+      }
+    });
+
+    // Chrome 159 dropped the implicit SwiftShader fallback.  Full Chrome may have a hardware GPU to
+    // fall back on instead, and an older shell still falls back to SwiftShader.
+    it.skipIf(highFidelity)("has no context when chromeSwiftShader: false turns the flag off, on a Chrome with no GPU fallback", async (context) => {
+      const major = Number(/\/(\d+)\./.exec(sharedBrowser.launch.chromeProduct ?? "")?.[1]);
+      if (!(major >= 159)) context.skip();
+      const isolated = await startSharedBrowser({executable: daemonExecutable!, chromeSwiftShader: false, output: () => {}});
+      let worker: Browser | undefined;
+      try {
         worker = await connect({daemonExecutable: daemonExecutable!, chromeConnection: isolated.connection, artifactDir});
         const tab = await worker.openSession();
         await tab.navigate(`${baseUrl}/webgl.html`);
@@ -432,6 +440,30 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         await worker?.close();
         await isolated.stop();
       }
+    });
+
+    // Only macOS is known to have a GPU here; Linux CI runners have none.
+    it.skipIf(process.platform !== "darwin" || highFidelity)("renders on the GPU, not in SwiftShader, when chromeGPU: true, and in SwiftShader by default", async () => {
+      const rendererOf = async (host: Browser) => {
+        const tab = await host.openSession();
+        try {
+          await tab.navigate(`${baseUrl}/webgl.html`);
+          return await tab.evaluate<string>("window.webglRenderer");
+        } finally {
+          await tab.close();
+        }
+      };
+      const accelerated = await startSharedBrowser({executable: daemonExecutable!, chromeGPU: true, output: () => {}});
+      let worker: Browser | undefined;
+      try {
+        expect(accelerated.launch.chromeArgs).toContain("--enable-gpu");
+        worker = await connect({daemonExecutable: daemonExecutable!, chromeConnection: accelerated.connection, artifactDir});
+        expect(await rendererOf(worker)).not.toContain("SwiftShader");
+      } finally {
+        await worker?.close();
+        await accelerated.stop();
+      }
+      expect(await rendererOf(browser)).toContain("SwiftShader");
     });
 
     it("names the Chrome in the failure diagnostics", async () => {

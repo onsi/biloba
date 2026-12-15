@@ -38,6 +38,7 @@ import (
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 	"github.com/onsi/ginkgo/v2"
+	"github.com/onsi/ginkgo/v2/types"
 )
 
 const BILOBA_VERSION = "0.24.1"
@@ -88,6 +89,19 @@ func warnIfChromeUnsupported(ginkgoT GinkgoTInterface, product string, highFidel
 		major, minimumSupportedChromeMajor, upgrade)
 }
 
+// announceChrome says which Chrome SpinUpChrome launched.  Ginkgo hides a passing suite-setup node's
+// GinkgoWriter output, so the line goes in as a report entry that is always shown when the GinkgoT
+// can add one.
+func announceChrome(ginkgoT GinkgoTInterface, notice string) {
+	if reporter, ok := ginkgoT.(interface {
+		AddReportEntryVisibilityAlways(name string, args ...any)
+	}); ok {
+		reporter.AddReportEntryVisibilityAlways(notice, types.NewCustomCodeLocation("SpinUpChrome"))
+		return
+	}
+	ginkgoT.Printf("%s\n", notice)
+}
+
 /*
 GinkgoTInterface is the interface by which Biloba receives GinkgoT()
 */
@@ -128,8 +142,8 @@ type ChromeConnection struct {
 	// is needed.
 	HighFidelity bool
 	// ChromeProduct is Chrome's product string (for example "HeadlessChrome/159.0.8154.59") and
-	// ChromePath the executable Biloba launched.  SpinUpChrome sets them for the failure output; a
-	// connection assembled by hand may leave them empty.
+	// ChromePath the executable Chrome reports running.  SpinUpChrome sets them for the failure
+	// output; a connection assembled by hand may leave them empty.
 	ChromeProduct string
 	ChromePath    string
 }
@@ -150,6 +164,8 @@ type spinUpConfig struct {
 	autoInstall          bool
 	headlessShellPath    string
 	sandbox              *bool
+	swiftShader          *bool
+	gpu                  *bool
 }
 
 /*
@@ -197,7 +213,7 @@ ChromeFlags passes raw [chromedp.ExecAllocatorOption] flags through to the Chrom
 
 	biloba.SpinUpChrome(GinkgoT(), biloba.ChromeFlags(chromedp.Flag("lang", "es")))
 
-These come after Biloba's own flags and override them: chromedp.Flag("enable-unsafe-swiftshader", false) turns off the SwiftShader default that keeps WebGL working in headless Chrome.
+These come after most of Biloba's own flags and override them: chromedp.Flag("enable-unsafe-swiftshader", false) turns off the SwiftShader default that keeps WebGL working in headless Chrome.  Three of Biloba's choices come after them and win: the chrome-headless-shell path (use [HeadlessShellPath]), the --no-sandbox Biloba adds on its own (use [ChromeSandbox]), and --headless=false under BILOBA_INTERACTIVE.
 
 Read https://onsi.github.io/biloba/#configuration to learn more, and https://onsi.github.io/biloba/#webgl-in-headless-chrome for the flag
 */
@@ -218,6 +234,28 @@ Read https://onsi.github.io/biloba/#running-chrome-without-its-sandbox-on-linux-
 */
 func ChromeSandbox(enabled bool) SpinUpOption {
 	return func(c *spinUpConfig) { c.sandbox = &enabled }
+}
+
+/*
+ChromeSwiftShader overrides SpinUpChrome's default for --enable-unsafe-swiftshader, the switch that gives a GPU-less headless Chrome WebGL.
+
+By default SpinUpChrome passes the switch in both headless modes (the default chrome-headless-shell, and HighFidelityHeadless) and leaves it off for headful Chrome.  ChromeSwiftShader(false) never passes it, so a headless Chrome with no GPU has no WebGL; ChromeSwiftShader(true) always passes it, on any mode.  ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false)) is an equivalent way to turn it off.
+
+Read https://onsi.github.io/biloba/#webgl-in-headless-chrome to learn more
+*/
+func ChromeSwiftShader(enabled bool) SpinUpOption {
+	return func(c *spinUpConfig) { c.swiftShader = &enabled }
+}
+
+/*
+ChromeGPU opts in to hardware (GPU) WebGL rendering in headless Chrome by passing --enable-gpu.
+
+It is off by default: chrome-headless-shell renders WebGL in software (SwiftShader) even on a machine with a GPU.  ChromeGPU(true) lets it use the GPU, which is far faster for heavy scenes.  SwiftShader stays on as the fallback, so a machine with no GPU still gets WebGL.  GPU output differs from SwiftShader's, and between GPUs and drivers, so b.HaveScreenshot baselines recorded with it on will not match a machine without it.  Full headless Chrome and headful Chrome already use the GPU.
+
+Read https://onsi.github.io/biloba/#webgl-in-headless-chrome to learn more
+*/
+func ChromeGPU(enabled bool) SpinUpOption {
+	return func(c *spinUpConfig) { c.gpu = &enabled }
 }
 
 // emulateViewportMatchingScreen is a chromedp.EmulateViewportOption that, in addition to the layout
@@ -355,10 +393,12 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 		}
 	}
 	// Ahead of the caller's options, so ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false))
-	// turns it off.  Chrome 159+ gives a GPU-less headless Chrome no WebGL without it, and "unsafe"
-	// is SwiftShader's JIT as an attack surface for hostile pages, which a test browser does not face.
-	if engine.UnsafeSwiftShaderEnabled(mode, nil) {
+	// turns it off.
+	if engine.UnsafeSwiftShaderEnabled(mode, cfg.swiftShader) {
 		opts = append(opts, chromedp.Flag(engine.UnsafeSwiftShaderFlag, true))
+	}
+	if engine.GPUEnabled(cfg.gpu) {
+		opts = append(opts, chromedp.Flag(engine.GPUFlag, true))
 	}
 	opts = append(opts, cfg.execAllocatorOptions...)
 	if interactive {
@@ -423,14 +463,13 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 	browserCtx := launched.Context
 
 	// We're connected; warn (once, here on the spin-up process) if this Chrome is too old.
-	product, _ := engine.ChromeProductContext(browserCtx)
-	cc.ChromeProduct = product
-	warnIfChromeUnsupported(ginkgoT, product, cfg.highFidelity)
-	kind := "chrome-headless-shell"
-	if cfg.highFidelity {
-		kind = "full Chrome"
+	product, executable := engine.BrowserIdentity(browserCtx)
+	if executable != "" {
+		chromePath = executable
 	}
-	ginkgoT.Printf("Biloba: using %s %s\n", kind, engine.DescribeChrome(product, chromePath))
+	cc.ChromeProduct, cc.ChromePath = product, chromePath
+	warnIfChromeUnsupported(ginkgoT, product, cfg.highFidelity)
+	announceChrome(ginkgoT, engine.ChromeNotice(mode, product, chromePath))
 
 	bs, err := os.ReadFile(filepath.Join(launched.Profile, "DevToolsActivePort"))
 	if err != nil {
@@ -1249,7 +1288,7 @@ func (b *Biloba) Prepare() {
 	if os.Getenv("BILOBA_INTERACTIVE") != "" {
 		b.gt.DeferOnFailure(b.pauseForInteraction, ginkgo.NodeTimeout(interactivePauseTimeout))
 	}
-	if b.failureScreenshots || b.failureOutlines {
+	if b.failureScreenshots || b.failureOutlines || b.describeChrome() != "" {
 		// DeferOnFailure runs as soon as the failing node returns, before the spec's AfterEach and
 		// cleanup nodes, so the artifacts show the page the spec failed on rather than whatever its
 		// teardown left behind.
@@ -1525,13 +1564,21 @@ func (b *Biloba) allTabsIn(ctx context.Context) (Tabs, error) {
 	return b.tabsFor(targets), nil
 }
 
-// captureFailureArtifacts is the on-failure capture Prepare registers with DeferOnFailure: Ginkgo
-// calls it only when the spec fails, straight after the failing node and before any teardown.  ctx
-// is the callback's; every call into Chrome is tied to it, so a capture that runs out of time stops
-// instead of driving the browser while teardown runs.
+func (b *Biloba) describeChrome() string {
+	return engine.DescribeChrome(b.ChromeConnection.ChromeProduct, b.ChromeConnection.ChromePath)
+}
+
+// captureFailureArtifacts is the on-failure callback Prepare registers with DeferOnFailure: Ginkgo
+// calls it only when the spec fails, straight after the failing node and before any teardown.  It
+// names the Chrome for every failure, and takes the artifacts when they are enabled.  ctx is the
+// callback's; every call into Chrome is tied to it, so a capture that runs out of time stops instead
+// of driving the browser while teardown runs.
 func (b *Biloba) captureFailureArtifacts(ctx context.Context) {
-	if chrome := engine.DescribeChrome(b.ChromeConnection.ChromeProduct, b.ChromeConnection.ChromePath); chrome != "" {
+	if chrome := b.describeChrome(); chrome != "" {
 		b.gt.AddReportEntryVisibilityFailureOrVerbose("Chrome: " + chrome)
+	}
+	if !b.failureScreenshots && !b.failureOutlines {
+		return
 	}
 	tabs, err := b.allTabsIn(ctx)
 	if err != nil {

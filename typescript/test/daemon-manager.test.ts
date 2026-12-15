@@ -156,7 +156,7 @@ setInterval(() => {}, 1000);
 `);
     await chmod(executable, 0o755);
 
-    browser = await startSharedBrowser({executable, chromePath: "/opt/chrome", mode: "headless", chromeArgs: ["--site-per-process"], windowSize: {width: 640, height: 480}});
+    browser = await startSharedBrowser({executable, chromePath: "/opt/chrome", mode: "headless", chromeArgs: ["--site-per-process"], windowSize: {width: 640, height: 480}, output: () => {}});
     expect(browser.wsURL).toBe("ws://127.0.0.1:43123/devtools/browser/test");
     expect(browser.connection.launch).toEqual({mode: "headless", executablePath: "/opt/chrome", chromeArgs: ["--site-per-process"], windowSize: {width: 640, height: 480}, autoInstalled: false});
     expect(browser.pid).toBeGreaterThan(0);
@@ -176,7 +176,7 @@ setInterval(() => {}, 1000);
 `);
     await chmod(executable, 0o755);
 
-    browser = await startSharedBrowser({executable, chromeSandbox: false});
+    browser = await startSharedBrowser({executable, chromeSandbox: false, output: () => {}});
     expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--chrome-sandbox=false"]);
     expect(browser.connection.launch.chromeArgs).toEqual(["--no-sandbox"]);
   });
@@ -199,11 +199,29 @@ setInterval(() => {}, 1000);
     expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--chrome-swiftshader=false"]);
   });
 
-  it("names the Chrome it launched once, with its product and path", async () => {
+  it("passes chromeGPU through to the shared-browser host as --chrome-gpu", async () => {
+    directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
+    const executable = join(directory, "fake-bilobad");
+    const argumentsPath = join(directory, "arguments.json");
+    await writeFile(executable, `#!/usr/bin/env node
+const fs = require("node:fs");
+fs.writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
+console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: [], windowSize: {width: 1024, height: 768}, autoInstalled: false}}));
+process.stdin.resume();
+process.stdin.on("end", () => process.exit(0));
+setInterval(() => {}, 1000);
+`);
+    await chmod(executable, 0o755);
+
+    browser = await startSharedBrowser({executable, chromeGPU: true, output: () => {}});
+    expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--chrome-gpu=true"]);
+  });
+
+  it("prints the host's one-line notice naming the Chrome it launched", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
     await writeFile(executable, `#!/usr/bin/env node
-console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: ["--enable-unsafe-swiftshader"], windowSize: {width: 1024, height: 768}, autoInstalled: false, chromeProduct: "HeadlessChrome/159.0.8154.59"}}));
+console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: ["--enable-unsafe-swiftshader"], windowSize: {width: 1024, height: 768}, autoInstalled: false, chromeProduct: "HeadlessChrome/159.0.8154.59"}, notice: "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/chrome-headless-shell)"}));
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);

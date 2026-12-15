@@ -285,7 +285,23 @@ var _ = Describe("bilobad", func() {
 		Entry("invalid chrome-sandbox value", "-chrome-sandbox=maybe"),
 		Entry("attach and chrome-swiftshader", "-chrome-ws-url=ws://example.test", "-chrome-swiftshader=true"),
 		Entry("invalid chrome-swiftshader value", "-chrome-swiftshader=maybe"),
+		Entry("attach and chrome-gpu", "-chrome-ws-url=ws://example.test", "-chrome-gpu=true"),
+		Entry("invalid chrome-gpu value", "-chrome-gpu=maybe"),
 	)
+
+	It("parses the chrome-gpu tri-state flag", func() {
+		parsed, err := parseConfig([]string{"-chrome-gpu=true"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.chromeGPU).To(HaveValue(BeTrue()))
+
+		parsed, err = parseConfig([]string{"-chrome-gpu=false"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.chromeGPU).To(HaveValue(BeFalse()))
+
+		parsed, err = parseConfig(nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.chromeGPU).To(BeNil())
+	})
 
 	It("parses the chrome-swiftshader tri-state flag", func() {
 		parsed, err := parseConfig([]string{"-chrome-swiftshader=true"})

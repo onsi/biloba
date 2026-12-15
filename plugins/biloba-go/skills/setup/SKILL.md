@@ -75,9 +75,9 @@ biloba.SpinUpChrome(GinkgoT(), biloba.AutoInstallHeadlessShell())
 
 **Linux sandbox:** Ubuntu 23.10+ (including `ubuntu-latest`) restricts unprivileged user namespaces via AppArmor for binaries with no AppArmor profile, which is why a cached `chrome-headless-shell` can fail with "No usable sandbox" there. `SpinUpChrome` handles it for you: on Linux, in a headless mode, it adds `--no-sandbox` automatically when running as root or when the kernel reports that restriction — headful and every other OS are untouched. Override with `biloba.ChromeSandbox(true)` (force it on) or `biloba.ChromeSandbox(false)` (force it off).
 
-**WebGL:** Chrome 159+ gives a GPU-less headless Chrome no WebGL (`getContext('webgl')` returns `null`) unless it is started with `--enable-unsafe-swiftshader`, so `SpinUpChrome` passes that flag by default in both headless modes (not headful). It renders WebGL in software (SwiftShader); "unsafe" is about SwiftShader's JIT as an attack surface for hostile pages, which a browser loading only your suite's pages does not face. Opt out with `biloba.ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false))`.
+**WebGL:** Chrome 159+ gives a GPU-less headless Chrome no WebGL (`getContext('webgl')` returns `null`) unless it is started with `--enable-unsafe-swiftshader`, so `SpinUpChrome` passes that flag by default in both headless modes (not headful). It renders WebGL in software (SwiftShader). If your suite loads content you don't control, opt out with `biloba.ChromeSwiftShader(false)`. For a WebGL-heavy suite, `biloba.ChromeGPU(true)` opts in to hardware rendering (about 15x faster on one M1 Max); GPU output differs from SwiftShader's and between machines, so `HaveScreenshot` baselines recorded with it will not match a machine without it (CI) - use it when the suite has no WebGL pixel baselines.
 
-**Which Chrome:** Biloba takes the newest cached `chrome-headless-shell` and prints a line reading "Biloba: using chrome-headless-shell HeadlessChrome/<version> (<path>)" once per run, from the process that launched Chrome. If a newly downloaded shell breaks the suite, that line says which one ran; pin one with `biloba.HeadlessShellPath(...)` or `BILOBA_CHROME_HEADLESS_SHELL`.
+**Which Chrome:** Biloba takes the newest cached `chrome-headless-shell` and shows a line reading "Biloba: using chrome-headless-shell HeadlessChrome/<version> (<path>)" once per run, as an always-visible report entry under the `SynchronizedBeforeSuite` that launched Chrome (no `-v` needed). If a newly downloaded shell breaks the suite, that line says which one ran; pin one with `biloba.HeadlessShellPath(...)` or `BILOBA_CHROME_HEADLESS_SHELL`.
 
 ## 3. Choose a bootstrap variation
 
@@ -146,6 +146,8 @@ Then pick one of two shapes deliberately — different trades, not better and wo
 - `biloba.StartingWindowSize(w, h)` — default tab size (default `1024x768`); process-wide. Per-spec override: `b.SetWindowSize(w, h)` (self-restoring).
 - `biloba.ChromeFlags(...)` — raw `chromedp.ExecAllocatorOption`s (e.g. `chromedp.Flag("headless", false)` to watch).
 - `biloba.ChromeSandbox(enabled)` — override the automatic Linux `--no-sandbox` decision (see above).
+- `biloba.ChromeSwiftShader(enabled)` — override the default `--enable-unsafe-swiftshader` (on in both headless modes; see **WebGL** above).
+- `biloba.ChromeGPU(enabled)` — opt in to hardware WebGL with `--enable-gpu` in headless Chrome (off by default; SwiftShader stays on as the fallback).
 
 `ConnectToChrome(GinkgoT(), ...)` carries Biloba-specific config — mostly failure artifacts (outlines, screenshots, inline images) → `debug-failures`. Under CI or an AI agent, **failure artifacts need zero config**: Biloba auto-detects and emits a DOM outline plus screenshot files on disk.
 

@@ -25,6 +25,7 @@ type config struct {
 	autoInstall                bool
 	chromeSandbox              *bool
 	chromeSwiftShader          *bool
+	chromeGPU                  *bool
 	windowWidth                int
 	windowHeight               int
 	attachedLaunch             *protocol.WireLaunchMetadata
@@ -42,6 +43,8 @@ type browserReady struct {
 	WSURL  string             `json:"wsURL"`
 	PID    int                `json:"pid"`
 	Launch hostLaunchMetadata `json:"launch"`
+	// Notice is the one line saying which Chrome was launched, worded as the Go client words it.
+	Notice string `json:"notice"`
 }
 
 type hostLaunchMetadata struct {
@@ -91,7 +94,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stdin io.Reader) 
 		return err
 	}
 	var debug *debugHub
-	browserConfig := engine.BrowserConfig{ExecutablePath: config.chromePath, WebSocketURL: config.chromeWSURL, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, ArtifactDir: config.artifactDir, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader}
+	browserConfig := engine.BrowserConfig{ExecutablePath: config.chromePath, WebSocketURL: config.chromeWSURL, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, ArtifactDir: config.artifactDir, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader, GPU: config.chromeGPU}
 	if config.attachedLaunch != nil {
 		browserConfig.Mode = engine.ChromeMode(config.attachedLaunch.Mode)
 		browserConfig.WindowWidth = config.attachedLaunch.Width
@@ -141,6 +144,8 @@ func parseConfig(args []string) (config, error) {
 	flags.BoolVar(&result.autoInstall, "auto-install", false, "install chrome-headless-shell when missing")
 	var chromeSandbox string
 	flags.StringVar(&chromeSandbox, "chrome-sandbox", "", "true, false, or empty to auto-detect whether Chrome launches with --no-sandbox")
+	var chromeGPU string
+	flags.StringVar(&chromeGPU, "chrome-gpu", "", "true, false, or empty for the default (off) of whether Chrome launches with --enable-gpu")
 	var chromeSwiftShader string
 	flags.StringVar(&chromeSwiftShader, "chrome-swiftshader", "", "true, false, or empty for the default (on in the headless modes) of whether Chrome launches with --enable-unsafe-swiftshader")
 	flags.IntVar(&result.windowWidth, "window-width", 0, "starting viewport width")
@@ -184,10 +189,21 @@ func parseConfig(args []string) (config, error) {
 	default:
 		return config{}, fmt.Errorf("chrome-swiftshader must be true, false, or omitted")
 	}
+	switch chromeGPU {
+	case "":
+	case "true":
+		enabled := true
+		result.chromeGPU = &enabled
+	case "false":
+		enabled := false
+		result.chromeGPU = &enabled
+	default:
+		return config{}, fmt.Errorf("chrome-gpu must be true, false, or omitted")
+	}
 	if (result.windowWidth == 0) != (result.windowHeight == 0) || result.windowWidth < 0 || result.windowHeight < 0 {
 		return config{}, fmt.Errorf("window-width and window-height must both be positive")
 	}
-	if result.chromeWSURL != "" && (result.chromePath != "" || mode != "" || len(result.chromeArgs) > 0 || result.autoInstall || result.windowWidth != 0 || chromeSandbox != "" || chromeSwiftShader != "") {
+	if result.chromeWSURL != "" && (result.chromePath != "" || mode != "" || len(result.chromeArgs) > 0 || result.autoInstall || result.windowWidth != 0 || chromeSandbox != "" || chromeSwiftShader != "" || chromeGPU != "") {
 		return config{}, fmt.Errorf("chrome-ws-url conflicts with process launch options")
 	}
 	if result.autoInstall && result.chromeMode != "" && result.chromeMode != engine.ChromeModeHeadlessShell {
@@ -243,12 +259,13 @@ func runBrowserHost(ctx context.Context, args []string, stdout io.Writer, stdin 
 	if config.chromeWSURL != "" || config.attachedLaunch != nil {
 		return fmt.Errorf("serve-browser does not accept attachment options")
 	}
-	browser, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: config.chromePath, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader})
+	browser, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: config.chromePath, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader, GPU: config.chromeGPU})
 	if err != nil {
 		return augmentChromeNotFoundError(err)
 	}
 	defer browser.Close()
-	ready, err := json.Marshal(browserReady{WSURL: browser.WebSocketURL(), PID: os.Getpid(), Launch: launchMetadataForHost(browser.LaunchMetadata())})
+	launch := browser.LaunchMetadata()
+	ready, err := json.Marshal(browserReady{WSURL: browser.WebSocketURL(), PID: os.Getpid(), Launch: launchMetadataForHost(launch), Notice: engine.ChromeNotice(launch.Mode, launch.Product, launch.ExecutablePath)})
 	if err != nil {
 		return fmt.Errorf("marshal browser ready message: %w", err)
 	}

@@ -137,11 +137,18 @@ describe("diagnostics formatting", () => {
     expect(formatDiagnostics(diagnostics, {})).toBe("screenshot: /tmp/failure.png\noutline: /tmp/failure.txt\ndiagnostic screenshot failed: disk full\n");
   });
 
-  it("names the Chrome in one line at the top of a failure, and not in a progress report", () => {
+  it("names the Chrome in one line ahead of the artifacts of a failure, and not in a progress report", () => {
     const tabs = [{targetId: "tab", title: "", screenshotPath: "/tmp/failure.png", errors: []}];
     const chrome = "HeadlessChrome/159.0.8154.59 (/opt/chrome-headless-shell)";
     expect(formatDiagnostics([{purpose: "failure", chrome, tabs}] as ContextDiagnostics[], {})).toBe(`Chrome: ${chrome}\nscreenshot: /tmp/failure.png\n`);
     expect(formatDiagnostics([{purpose: "progress", chrome, tabs}] as ContextDiagnostics[], {})).toBe("screenshot: /tmp/failure.png\n");
+  });
+
+  it("names the Chrome once when a failure captures more than one session", () => {
+    const chrome = "HeadlessChrome/159.0.8154.59 (/opt/chrome-headless-shell)";
+    const first = {purpose: "failure", chrome, tabs: [{targetId: "one", title: "", screenshotPath: "/tmp/one.png", errors: []}]};
+    const second = {purpose: "failure", chrome, tabs: [{targetId: "two", title: "", screenshotPath: "/tmp/two.png", errors: []}]};
+    expect(formatDiagnostics([first, second] as ContextDiagnostics[], {})).toBe(`Chrome: ${chrome}\nscreenshot: /tmp/one.png\nscreenshot: /tmp/two.png\n`);
   });
 });
 

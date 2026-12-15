@@ -71,7 +71,7 @@ Same-origin iframe and open-shadow-root piercing continues to use the `>>>` sele
 
 ## WebGL in headless Chrome
 
-Headless Chrome 159+ has no WebGL without `--enable-unsafe-swiftshader`, so Biloba passes it by default in both headless modes; `chromeSwiftShader: false` turns it off. `startSharedBrowser` prints the Chrome it picked once per run, and failure output names it in one line. See the [docs](https://onsi.github.io/biloba/vitest.html).
+Headless Chrome 159+ has no WebGL without `--enable-unsafe-swiftshader`, so Biloba passes it by default in both headless modes; `chromeSwiftShader: false` turns it off, and `chromeGPU: true` opts in to hardware WebGL (about 1.3 ms vs 19.7 ms per frame on a heavy shader, on one M1 Max) - its output differs from SwiftShader's and between GPUs, so `expectScreenshot` baselines recorded with it will not match machines without it. `startSharedBrowser` prints the Chrome it picked once per run, and failure output names it in one line. See the [docs](https://onsi.github.io/biloba/vitest.html).
 
 ## Read this instead
 

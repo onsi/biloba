@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,6 +37,16 @@ var _ = Describe("UnsafeSwiftShaderEnabled", Label("no-browser"), func() {
 	)
 })
 
+var _ = Describe("GPUEnabled", Label("no-browser"), func() {
+	boolPtr := func(v bool) *bool { return &v }
+
+	It("is off unless asked for", func() {
+		Expect(engine.GPUEnabled(nil)).To(BeFalse())
+		Expect(engine.GPUEnabled(boolPtr(false))).To(BeFalse())
+		Expect(engine.GPUEnabled(boolPtr(true))).To(BeTrue())
+	})
+})
+
 var _ = Describe("DescribeChrome", Label("no-browser"), func() {
 	It("names the product and the executable", func() {
 		Expect(engine.DescribeChrome("HeadlessChrome/159.0.8154.59", "/cache/chrome-headless-shell")).To(Equal("HeadlessChrome/159.0.8154.59 (/cache/chrome-headless-shell)"))
@@ -45,6 +56,27 @@ var _ = Describe("DescribeChrome", Label("no-browser"), func() {
 		Expect(engine.DescribeChrome("HeadlessChrome/159.0.8154.59", "")).To(Equal("HeadlessChrome/159.0.8154.59"))
 		Expect(engine.DescribeChrome("", "/cache/chrome-headless-shell")).To(Equal("/cache/chrome-headless-shell"))
 		Expect(engine.DescribeChrome("", "")).To(BeEmpty())
+	})
+})
+
+var _ = Describe("ChromeNotice", Label("no-browser"), func() {
+	DescribeTable("the line that names the Chrome a client launched",
+		func(mode engine.ChromeMode, expected string) {
+			Expect(engine.ChromeNotice(mode, "HeadlessChrome/159.0.8154.59", "/opt/chrome")).To(Equal(expected))
+		},
+		Entry("for chrome-headless-shell", engine.ChromeModeHeadlessShell, "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/chrome)"),
+		Entry("for full headless Chrome", engine.ChromeModeHeadless, "Biloba: using full Chrome HeadlessChrome/159.0.8154.59 (/opt/chrome)"),
+		Entry("for headful Chrome", engine.ChromeModeHeadful, "Biloba: using full Chrome HeadlessChrome/159.0.8154.59 (/opt/chrome)"),
+	)
+})
+
+var _ = Describe("the browser product", func() {
+	It("is read from a browser attached by WebSocket URL, which launched nothing", func(ctx SpecContext) {
+		attached, err := engine.StartBrowser(ctx, engine.BrowserConfig{WebSocketURL: browser.WebSocketURL()})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(attached.Close)
+		Expect(attached.LaunchMetadata().Attached).To(BeTrue())
+		Expect(attached.LaunchMetadata().Product).To(Equal(browser.LaunchMetadata().Product))
 	})
 })
 
@@ -101,6 +133,36 @@ var _ = Describe("the --enable-unsafe-swiftshader launch flag", Label("no-browse
 		Expect(arguments).To(ContainElement(flag + "=false"))
 		Expect(arguments).NotTo(ContainElement(flag))
 	})
+
+	const gpuFlag = "--" + engine.GPUFlag
+
+	DescribeTable("--enable-gpu",
+		func(ctx SpecContext, mode engine.ChromeMode, gpu *bool, expected bool) {
+			arguments := launchedArguments(ctx, engine.BrowserConfig{Mode: mode, GPU: gpu})
+			if expected {
+				Expect(arguments).To(ContainElement(gpuFlag))
+				Expect(arguments).To(ContainElement(flag), "SwiftShader stays on as the fallback")
+			} else {
+				Expect(arguments).NotTo(ContainElement(gpuFlag))
+			}
+		},
+		Entry("is off by default in chrome-headless-shell", engine.ChromeModeHeadlessShell, nil, false),
+		Entry("is off by default in full headless Chrome", engine.ChromeModeHeadless, nil, false),
+		Entry("is off by default in headful Chrome", engine.ChromeModeHeadful, nil, false),
+		Entry("is off when GPU is false", engine.ChromeModeHeadlessShell, boolPtr(false), false),
+		Entry("is passed to chrome-headless-shell by GPU: true", engine.ChromeModeHeadlessShell, boolPtr(true), true),
+		Entry("is passed to full headless Chrome by GPU: true", engine.ChromeModeHeadless, boolPtr(true), true),
+	)
+
+	It("is passed once when a chrome argument already names --enable-gpu", func(ctx SpecContext) {
+		arguments := launchedArguments(ctx, engine.BrowserConfig{GPU: boolPtr(true), Arguments: []string{gpuFlag}})
+		Expect(slices.DeleteFunc(arguments, func(argument string) bool { return argument != gpuFlag })).To(HaveLen(1))
+	})
+
+	It("is passed once when a chrome argument already names it", func(ctx SpecContext) {
+		arguments := launchedArguments(ctx, engine.BrowserConfig{Arguments: []string{flag}})
+		Expect(slices.DeleteFunc(arguments, func(argument string) bool { return argument != flag })).To(HaveLen(1))
+	})
 })
 
 var _ = Describe("WebGL in the default headless browser", func() {
@@ -116,15 +178,49 @@ var _ = Describe("WebGL in the default headless browser", func() {
 		Expect(created).To(BeTrue())
 	})
 
+	It("renders in SwiftShader, and on the GPU once GPU is true", func(ctx SpecContext) {
+		if runtime.GOOS != "darwin" {
+			Skip("no hardware renderer to assert on: only macOS is known to have a GPU here, and Linux CI runners have none")
+		}
+		rendererOf := func(browser *engine.Browser) string {
+			GinkgoHelper()
+			session, err := browser.OpenSession(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(session.Close)
+			Expect(session.Navigate(ctx, server.URL)).To(Succeed())
+			renderer, err := session.Evaluate(ctx, `(() => { const gl = document.createElement("canvas").getContext("webgl"); if (!gl) return ""; const info = gl.getExtension("WEBGL_debug_renderer_info"); return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })()`)
+			Expect(err).NotTo(HaveOccurred())
+			return renderer.(string)
+		}
+		on := true
+		accelerated, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath(), GPU: &on})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(accelerated.Close)
+		Expect(rendererOf(accelerated)).NotTo(ContainSubstring("SwiftShader"))
+		Expect(accelerated.LaunchMetadata().Arguments).To(ContainElement("--" + engine.GPUFlag))
+
+		plain, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath()})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(plain.Close)
+		Expect(rendererOf(plain)).To(ContainSubstring("SwiftShader"))
+	})
+
 	It("reports the product and the flag in the launch metadata", func() {
 		launch := browser.LaunchMetadata()
 		Expect(launch.Product).To(HavePrefix("HeadlessChrome/"))
 		Expect(launch.Arguments).To(ContainElement("--" + engine.UnsafeSwiftShaderFlag))
 	})
 
+	It("reports a flag the caller passed once", func(ctx SpecContext) {
+		own, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath(), Arguments: []string{"--" + engine.UnsafeSwiftShaderFlag}})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(own.Close)
+		Expect(own.LaunchMetadata().Arguments).To(ConsistOf("--" + engine.UnsafeSwiftShaderFlag))
+	})
+
 	It("has no WebGL when SwiftShader is forced off, on a Chrome that has no GPU fallback", func(ctx SpecContext) {
-		// Chrome 159 dropped the implicit SwiftShader fallback.  An older shell, or a machine with a GPU
-		// the headless shell can use, still creates a context, which says nothing about the flag.
+		// Chrome 159 dropped the implicit SwiftShader fallback; an older shell still falls back, which
+		// says nothing about the flag.
 		off := false
 		isolated, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath(), SwiftShader: &off})
 		Expect(err).NotTo(HaveOccurred())
