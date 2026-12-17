@@ -22,8 +22,8 @@ export interface StartSharedBrowserOptions {
    *  automatic Chrome count.  Defaults to Vitest's own default (`VITEST_MAX_WORKERS`, else the
    *  available cores less one) in Vitest's main process, and to 1 anywhere else. */
   maxWorkers?: number | undefined;
-  /** Launch exactly this many Chromes (at most `maxWorkers`) instead of the automatic count.
-   *  `BILOBA_CHROME_INSTANCES` overrides it. */
+  /** Launch exactly this many Chromes (at most `maxWorkers`) instead of the automatic count, which is one
+   *  for a `"headful"` run.  `BILOBA_CHROME_INSTANCES` overrides it. */
   chromeInstances?: number | undefined;
   /** Receives the one-line notices naming the Chrome that was launched and, when there are several,
    *  how many. Defaults to stderr. */
