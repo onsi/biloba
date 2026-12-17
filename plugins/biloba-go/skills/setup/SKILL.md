@@ -85,7 +85,7 @@ Trade isolation against performance. All three are small edits — try them on y
 
 **Default — shared browser, reused root tab** (most performant, good-enough isolation): the snippet in step 1.
 
-**Per-process browser** (stronger isolation, slower startup):
+**Per-process browser** (stronger isolation, slower startup; each process launches exactly one Chrome, whatever `ChromeInstances` or `BILOBA_CHROME_INSTANCES` say):
 
 ```go
 var _ = BeforeSuite(func() {
@@ -148,6 +148,7 @@ Then pick one of two shapes deliberately — different trades, not better and wo
 - `biloba.ChromeSandbox(enabled)` — override the automatic Linux `--no-sandbox` decision (see above).
 - `biloba.ChromeSwiftShader(enabled)` — override the default `--enable-unsafe-swiftshader` (on in both headless modes; see **WebGL** above).
 - `biloba.ChromeGPU(enabled)` — opt in to hardware WebGL with `--enable-gpu` in headless Chrome (off by default; SwiftShader stays on as the fallback).
+- `biloba.ChromeInstances(n)` — how many Chromes the parallel processes are dealt across (process `p` drives Chrome `(p-1) mod n`), clamped to the process count. Without it the count is automatic: one per four processes, at most one per eight cores, so small runs and small machines (most CI) keep one; a run with more than one prints one line saying how many it launched. The `BILOBA_CHROME_INSTANCES` env var wins over the option — unlike Biloba's other env vars, because the right count belongs to the machine, so sweep it at run time (`BILOBA_CHROME_INSTANCES=3 ginkgo -p`) and pin what you find in CI. Only a `SpinUpChrome` in `SynchronizedBeforeSuite` launches several; the bootstrap doesn't change.
 
 `ConnectToChrome(GinkgoT(), ...)` carries Biloba-specific config — mostly failure artifacts (outlines, screenshots, inline images) → `debug-failures`. Under CI or an AI agent, **failure artifacts need zero config**: Biloba auto-detects and emits a DOM outline plus screenshot files on disk.
 

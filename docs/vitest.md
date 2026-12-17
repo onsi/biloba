@@ -5,7 +5,7 @@ title: Biloba for Vitest
 {% raw  %}
 # Biloba for Vitest
 
-Biloba's TypeScript client lets a `vitest` suite drive Biloba browser automation through a worker-local daemon and one shared Chrome.
+Biloba's TypeScript client lets a `vitest` suite drive Biloba browser automation through a worker-local daemon and a shared Chrome.
 
 Biloba's [main documentation](./) is written for its Go client, but much of the thinking behind it carries over to this one.  In particular, [Nurturing Maintainable Suites](./#nurturing-maintainable-suites) covers flake hunts and keeping track of a suite's performance.  The ideas apply to a Vitest suite too, and the `biloba-vitest:flake-hunt` skill has a Vitest version of the scripts.
 
@@ -37,15 +37,15 @@ The installed `biloba-vitest:*` skills activate automatically and can also be in
 
 ### Why there's a daemon
 
-Biloba's performance model is parallelization: one shared Chrome, with each parallel process driving its own isolated tab. Vitest workers are Node processes while Biloba's Chrome DevTools Protocol plumbing lives in the `bilobad` executable. Each worker therefore spawns its own daemon and talks to it over a framed JSON protocol on stdin/stdout. Every daemon attaches to one shared Chrome:
+Biloba's performance model is parallelization: a shared Chrome, with each parallel process driving its own isolated tab. Vitest workers are Node processes while Biloba's Chrome DevTools Protocol plumbing lives in the `bilobad` executable. Each worker therefore spawns its own daemon and talks to it over a framed JSON protocol on stdin/stdout. Every daemon attaches to the shared Chrome:
 
 ```
 vitest worker 1  ──▶  bilobad  ──┐
-vitest worker 2  ──▶  bilobad  ──┼──▶  one shared Chrome
+vitest worker 2  ──▶  bilobad  ──┼──▶  a shared Chrome
 vitest worker 3  ──▶  bilobad  ──┘
 ```
 
-Creating isolated tabs is much cheaper than creating browsers; the daemon preserves that advantage across worker processes.
+Creating isolated tabs is much cheaper than creating browsers; the daemon preserves that advantage across worker processes.  A run with many more workers gets a few shared Chromes, each serving several workers (see [Running several Chrome instances](#running-several-chrome-instances)).
 
 This has a consequence worth internalizing early: **polling happens on the daemon, not in your test.**  When you write `expectText("ready", {timeoutMs: 1000})`, that is *one* request.  The daemon runs the whole retry loop in-process, next to Chrome, and answers once with the outcome and the trajectory it took to get there.  You are not paying a round trip per attempt, which is what makes a 5ms polling interval a reasonable thing to ask for.
 
@@ -94,7 +94,7 @@ export default defineConfig({
 });
 ```
 
-Start one Chrome for the whole run in vitest's global setup, and hand its connection to the workers:
+Start the shared Chrome for the whole run in vitest's global setup, and hand its connection to the workers:
 
 ```ts
 // test/global-setup.ts
@@ -153,6 +153,34 @@ From Chrome 159 a headless Chrome with no GPU no longer falls back to a software
 `chromeGPU: true` opts in to hardware WebGL: `bilobad` also passes `--enable-gpu`, so `chrome-headless-shell`, which on macOS otherwise renders WebGL in software even on a machine with a GPU, uses the GPU.  SwiftShader stays on as the fallback, so a machine with no GPU (a Linux CI runner, say) still gets WebGL.  It is off by default.  On macOS, `"headless"` mode already uses the GPU without it; on other platforms it may not, and `chromeGPU: true` turns it on there.  On one M1 Max a heavy fragment shader took about 1.3 ms per frame on the GPU against about 19.7 ms in SwiftShader.  A suite that is not WebGL-bound gains little: a real ~5,800-spec end-to-end suite ran about 3% faster with the GPU for its non-visual specs, within noise, while its screenshot specs failed against baselines recorded in SwiftShader.  GPU output differs from SwiftShader's, and between GPUs and drivers, so `expectScreenshot` baselines recorded with it on will not match a machine without it, CI included; use it for WebGL-heavy suites that do not depend on pixel baselines.  `browser.launch.chromeArgs` includes `--enable-gpu` whenever it was added.
 
 `startSharedBrowser` prints one line naming the Chrome it launched - `Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/path/to/chrome-headless-shell)` (`full Chrome` in the other modes) - once per run, and `browser.launch.chromeProduct` carries the same product string, and `browser.launch.chromeExecutable` the executable Chrome reports running, which differs from `browser.launch.executablePath` when that is a wrapper script (the line names the former). Biloba takes the newest cached `chrome-headless-shell`, so a download you have forgotten about can become the Chrome your suite runs on; the line is how you notice. A `connect` that launches its own Chrome prints nothing (that would be one line per worker); read `browser.launch`. Pass `output` to `startSharedBrowser` to send the line somewhere other than stderr.
+
+#### Running several Chrome instances
+
+One Chrome can only do so much rendering at once: in our measurements a single `chrome-headless-shell` levels off at around four or five cores' worth of work, however many workers are driving it.  So once a run has more than four workers, `startSharedBrowser` launches more than one Chrome, and `connect({chromeConnection})` deals the workers out to them round-robin by Vitest's worker number (`VITEST_POOL_ID`, which runs from 1 to `maxWorkers`): worker `p` drives Chrome `(p-1) mod k`.  The global setup and test files above need no change.
+
+The count `k` is automatic: one Chrome for every four workers, but no more than one for every eight CPU cores, and always at least one.  A run of four or fewer workers, or any run on a machine with eight or fewer cores (most CI runners), keeps a single Chrome.  On a 36-core machine, 16 workers get four Chromes and 35 get five.  When it launches more than one, `startSharedBrowser` prints a second line saying so:
+
+```
+Biloba: launched 5 Chrome instances for 35 parallel processes
+```
+
+The global setup runs before Vitest has told anyone how many workers it will start, so `startSharedBrowser` assumes Vitest's own default: `VITEST_MAX_WORKERS` if it is set, otherwise one less than the machine's cores.  If you set `maxWorkers` in your config or on the command line, pass the real number from the project:
+
+```ts
+browser = await startSharedBrowser({mode: "headless-shell", maxWorkers: project.config.maxWorkers});
+```
+
+A `startSharedBrowser` called anywhere other than Vitest's main process - inside a test file, say - plans for one worker, and so launches one Chrome, unless you pass `maxWorkers`.
+
+`chromeInstances: n` asks for exactly `n` instead.  It is clamped to `maxWorkers`, but not to the core cap, so it can ask for more Chromes than the automatic rule would give a small machine.  The `BILOBA_CHROME_INSTANCES` environment variable sets the count too, and it wins over `chromeInstances`.  That is the reverse of Biloba's other environment variables, where an option set in code wins (`chromePath` over `BILOBA_CHROME_HEADLESS_SHELL`, for example).  The right number of Chromes depends on the machine a run is on rather than on the suite, so it is a choice to make when you run: to try counts out on a new machine, or to pin one in CI.
+
+```bash
+BILOBA_CHROME_INSTANCES=3 npx vitest run
+```
+
+It is clamped to `maxWorkers`, and a value that is not a positive integer fails `startSharedBrowser`.  Each Chrome has the same flags and its own profile; `browser.wsURL` is the first one's, and `browser.wsURLs` lists them all.
+
+More Chromes cost memory and a little start-up time.  On a 5,877-spec suite on a 36-core machine, four Chromes made no difference up to 12 processes, cut a 16-process run from 101s to 88s and a 24-process run from 90s to 72s, and going past four Chromes only added load.  The Go client applies the same rule, described in [Running Several Chrome Instances](./#running-several-chrome-instances).
 
 In CI, cache the Chrome download across runs and install it before the suite:
 

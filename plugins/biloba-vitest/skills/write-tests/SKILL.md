@@ -11,11 +11,11 @@ Assume the suite is wired with `biloba-vitest:setup` and apply the topology in `
 
 ## 1. The topology — know this before writing anything
 
-Chrome DevTools plumbing lives in Go, so TypeScript does not reimplement it. Each vitest worker spawns a Go daemon (`bilobad`) and speaks framed JSON over its stdio. All daemons share one Chrome.
+Chrome DevTools plumbing lives in Go, so TypeScript does not reimplement it. Each vitest worker spawns a Go daemon (`bilobad`) and speaks framed JSON over its stdio. All daemons share a Chrome (a run with more than four workers gets a few, each shared by several workers).
 
 ```
 vitest worker 1  ──▶  bilobad  ──┐
-vitest worker 2  ──▶  bilobad  ──┼──▶  one shared Chrome
+vitest worker 2  ──▶  bilobad  ──┼──▶  a shared Chrome
 vitest worker 3  ──▶  bilobad  ──┘
 ```
 

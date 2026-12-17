@@ -1,19 +1,19 @@
 ---
 name: overview
-description: Explain Biloba's TypeScript/Vitest mental model — one shared Chrome, one bilobad process per Vitest worker, isolated reusable root sessions, server-side polling, fast versus realistic input, and structured diagnostics. Use first when adopting biloba or deciding how to structure a Vitest browser suite. Route to the other biloba-vitest:* skills.
+description: Explain Biloba's TypeScript/Vitest mental model — a shared Chrome (a few on big runs), one bilobad process per Vitest worker, isolated reusable root sessions, server-side polling, fast versus realistic input, and structured diagnostics. Use first when adopting biloba or deciding how to structure a Vitest browser suite. Route to the other biloba-vitest:* skills.
 ---
 
 # Biloba for Vitest
 
-Biloba's TypeScript client drives Chrome through `bilobad`. Each Vitest worker owns a daemon; all daemons attach to one Chrome started by global setup:
+Biloba's TypeScript client drives Chrome through `bilobad`. Each Vitest worker owns a daemon; all daemons attach to a Chrome started by global setup:
 
 ```
 vitest worker 1  ──▶  bilobad  ──┐
-vitest worker 2  ──▶  bilobad  ──┼──▶  one shared Chrome
+vitest worker 2  ──▶  bilobad  ──┼──▶  a shared Chrome
 vitest worker 3  ──▶  bilobad  ──┘
 ```
 
-This preserves parallelism without launching a browser per test file. Each root `Session` owns an isolated browser context. Reuse it across tests with `session.prepare()`; open sibling tabs only for flows that need them.
+This preserves parallelism without launching a browser per test file. Past four workers, `startSharedBrowser` launches a few Chromes (one per four workers, at most one per eight cores) and `connect({chromeConnection})` deals the workers out to them; `chromeInstances` or `BILOBA_CHROME_INSTANCES` sets the count (→ `biloba-vitest:setup`). Each root `Session` owns an isolated browser context. Reuse it across tests with `session.prepare()`; open sibling tabs only for flows that need them.
 
 ## Principles
 

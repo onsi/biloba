@@ -63,9 +63,11 @@ Wrap it in a `make flake-hunt` target if the project has a Makefile, and gitigno
 
 ## Choosing `--procs`
 
-A hunt runs in parallel because concurrency widens race windows. Beyond a point, more processes only add contention. A Biloba spec spends most of its time waiting for the one shared Chrome to render and lay out: in one measured suite Chrome used about 4.7 cores while the Go processes stayed near 2% CPU. Once Chrome saturates the machine's performance cores, each extra process slows every round trip and produces timeouts that come from the machine, not from the code.
+A hunt runs in parallel because concurrency widens race windows. Beyond a point, more processes only add contention. A Biloba spec spends most of its time waiting for the shared Chrome to render and lay out: in one measured suite Chrome used about 4.7 cores while the Go processes stayed near 2% CPU. Once Chrome saturates the machine's performance cores, each extra process slows every round trip and produces timeouts that come from the machine, not from the code.
 
-Find the knee once per machine: run the suite at 2, 4, 6, and 8 processes and record the wall clock. It falls roughly linearly and then flattens. Hunt and gate at the point where it flattens. In the suite above, one Chrome per process and a RAM disk for temp files both made no difference, because the limit was Chrome's render CPU.
+Past four processes `SpinUpChrome` launches more than one Chrome (one per four processes, at most one per eight cores), which moves the knee out on a big machine: on one 5,877-spec suite on 36 cores, four Chromes took a 16-process run from 101s to 88s and a 24-process run from 90s to 72s, while more than four Chromes only added load. A RAM disk for temp files made no difference.
+
+Find the knee once per machine: run the suite at 2, 4, 6, and 8 processes (and on a many-core machine, 12, 16, and 24) and record the wall clock. It falls roughly linearly and then flattens. Hunt and gate at the point where it flattens. To check the Chrome count at that point, repeat it with `BILOBA_CHROME_INSTANCES` set to a few values; the variable overrides the automatic count and any `ChromeInstances` in the bootstrap.
 
 ## Keeping the measurement valid
 

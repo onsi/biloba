@@ -18,11 +18,13 @@ The `Makefile` wraps the canonical invocations — prefer these:
 | `make stress-test` | 6 procs under moderate CPU/IO load (`stress`), 41 runs, generous total budget | **only periodically, when you suspect a change might be flaky, or after adding specs that drive asynchronous page state** — it's slow and needs `stress` (`brew install stress`) |
 | `make driver-test` | the Go driver packages (`./engine ./protocol ./cmd/bilobad`, including the generated-protocol and biloba.js drift specs) and the TypeScript unit suites | when touching `engine/`, `protocol/`, `cmd/bilobad/`, or `typescript/` |
 | `make driver-parity` | the Go/TypeScript parity contract: a real `bilobad` driving a real shared Chrome, asserted against the same fixture from both languages | same, plus before trusting a new vertical slice |
-| `make driver-e2e` | the shipping topology: three vitest worker *processes*, one `bilobad` each, one shared Chrome | before anything touching session isolation, daemon lifecycle, or shared-browser attach/detach |
+| `make driver-e2e` | the shipping topology: three vitest worker *processes*, one `bilobad` each, dealt across two shared Chromes | before anything touching session isolation, daemon lifecycle, or shared-browser attach/detach |
 | `make packaging-check` | `make npm-pack` (the five npm packages, with `bilobad` cross-compiled), then installs the tarballs into an empty project the way a user would and runs `tsc`, `npx biloba install-chrome`, and one Vitest spec (`VITEST=vitest@3` to try another version) | when touching packaging, the `biloba` CLI, daemon resolution, `typescript/package.json`, or anything a fresh `npm install biloba` depends on — CI runs it on Node 20 + vitest@3 and Node 22 + vitest@latest |
 | `make check-plugins` | both plugin manifests (`biloba-go` and `biloba-vitest`), versions, namespaces, skill names, and client-separation rules | whenever changing `plugins/`, marketplace metadata, docs links, or the release version |
 
-Under the hood `make test` is just `ginkgo -r -p --randomize-all --randomize-suites`. `-p` (parallel) is the realistic mode — Biloba is built for it (one shared Chrome, one isolated root tab per process); `--randomize-all` enforces spec independence.
+Under the hood `make test` is just `ginkgo -r -p --randomize-all --randomize-suites`. `-p` (parallel) is the realistic mode — Biloba is built for it (a shared Chrome, one isolated root tab per process); `--randomize-all` enforces spec independence.
+
+**The suite's Chrome count follows the machine.** `SpinUpChrome` launches one Chrome per four processes, at most one per eight cores (`engine.ChromeInstanceCount`, shared with `bilobad serve-browser`). On a many-core box `-p` therefore runs the suite on several Chromes (35 procs on 36 cores: five) while a laptop or CI runner gets one. Run `BILOBA_CHROME_INSTANCES=1 ginkgo -p .` to prove the single-Chrome path on such a box, or `BILOBA_CHROME_INSTANCES=n` to force several on a small one. Only a `SpinUpChrome` in `SynchronizedBeforeSuite` launches several (`spinUpServesEveryProcess` in `biloba.go`), so the specs that spin up a Chrome of their own inside an `It` get one and write only their own process's connection file. `chrome_instances_test.go` stands in for process 1 with `SetSpinUpServesEveryProcessForTest(true)`, fakes the core count with `SetNumCPUForTest`, and works in a scratch directory (`inScratchDir`) so the files it writes for processes 1..N never replace the suite's own.
 
 `make stress-test` exists because Biloba's flakes are timing/concurrency races in the Chrome DevTools target lifecycle that a single clean run won't surface. It runs `ginkgo -procs=6 --randomize-all --repeat 40 --timeout=2400s --poll-progress-after=45s` under background `stress` load: the load perturbs scheduling so races show up, `--poll-progress-after` dumps the wedged goroutine stack within 45s of any hang, and the generous `--timeout` is a *total* budget across all repeats (so size it above repeats × per-run, or a healthy run looks like a timeout). Don't run it on every change — reach for it after touching tab create/close, `AllTabs`, `ConnectToChrome`, or anything in the chromedp bridge, and after adding specs that drive asynchronous page state (network interception, fetch-then-render fixtures, anything with two DOM writes): it finds races in newly written specs that both normal lanes pass.
 
@@ -72,8 +74,14 @@ flow waits on real time, so give its `Eventually` a few seconds rather than Gome
 ### The e2e suite tests the real topology
 
 `typescript/test/e2e/` is the only place the shipping arrangement — N worker processes, one daemon
-each, one shared Chrome — exists as such. `globalSetup` starts the single Chrome in the main process
-and provides its websocket URL; each test *file* becomes its own forked worker with its own daemon.
+each, shared Chromes — exists as such. `globalSetup` starts two Chromes in the main process
+(`chromeInstances: 2` for three workers) and provides their connection; each test *file* becomes its
+own forked worker with its own daemon, and `connect` deals it a Chrome by `VITEST_POOL_ID`.
+
+- **`expectDealtChrome` proves the dealing.** Each worker finds which Chrome is showing its page
+  (each page URL carries `?worker=<name>`; every Chrome lists its pages at `/json/list`), checks it
+  is Chrome `(VITEST_POOL_ID - 1) mod 2`, and the rendezvous checks the three workers used both.
+  Two workers share one Chrome, so the isolation assertions still cover two contexts in one browser.
 
 - **The `rendezvous()` barriers in `test/e2e/harness.ts` are the proof of concurrency.** They order
   the workers so an assertion happens while the others are demonstrably live, and a serial run

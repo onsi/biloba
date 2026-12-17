@@ -79,9 +79,11 @@ Pass `progressAfterMs` to `installBilobaVitestHooks` as well, so a test that han
 
 ## Choosing `maxWorkers`
 
-A hunt runs in parallel because concurrency widens race windows. Beyond a point, more workers only add contention. Each worker drives its own tab in the one shared Chrome and spends most of its time waiting for Chrome to render and lay out: in one measured suite Chrome used about 4.7 cores while the processes driving it stayed near 2% CPU. Once Chrome saturates the machine's performance cores, each extra worker slows every round trip and produces timeouts that come from the machine, not from the code.
+A hunt runs in parallel because concurrency widens race windows. Beyond a point, more workers only add contention. Each worker drives its own tab in a shared Chrome and spends most of its time waiting for Chrome to render and lay out: in one measured suite Chrome used about 4.7 cores while the processes driving it stayed near 2% CPU. Once Chrome saturates the machine's performance cores, each extra worker slows every round trip and produces timeouts that come from the machine, not from the code.
 
-Find the knee once per machine: run the suite at 2, 4, 6, and 8 workers and record the wall clock. It falls roughly linearly and then flattens. Hunt and gate at the point where it flattens. A worker takes one file at a time, so the knee also depends on how evenly the suite's time is spread across files (see [the longest file](#performance-from-the-same-reports)).
+Past four workers `startSharedBrowser` launches more than one Chrome (one per four workers, at most one per eight cores), which moves the knee out on a big machine: on one 5,877-spec suite on 36 cores, four Chromes took a 16-process run from 101s to 88s and a 24-process run from 90s to 72s, while more than four Chromes only added load. Pass `maxWorkers: project.config.maxWorkers` to `startSharedBrowser` so the count follows the `maxWorkers` you are trying.
+
+Find the knee once per machine: run the suite at 2, 4, 6, and 8 workers (and on a many-core machine, 12, 16, and 24) and record the wall clock. To check the Chrome count at the knee, repeat it with `BILOBA_CHROME_INSTANCES` set to a few values; it overrides the automatic count and `chromeInstances`. It falls roughly linearly and then flattens. Hunt and gate at the point where it flattens. A worker takes one file at a time, so the knee also depends on how evenly the suite's time is spread across files (see [the longest file](#performance-from-the-same-reports)).
 
 ## Keeping the measurement valid
 
