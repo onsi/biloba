@@ -2,6 +2,7 @@ package biloba
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/onsi/biloba/engine"
@@ -365,3 +366,32 @@ func SetLocateFullChromeForTest(locate func(explicit string) string) func() {
 
 // AnnounceChromeForTest says a Chrome notice the way SpinUpChrome does.
 func AnnounceChromeForTest(ginkgoT GinkgoTInterface, notice string) { announceChrome(ginkgoT, notice) }
+
+// ChromeInstanceCountForTest applies the given SpinUpOptions to a fresh spinUpConfig and reports how
+// many Chromes SpinUpChrome would launch for that many parallel processes, without launching any.  It
+// reads BILOBA_CHROME_INSTANCES and the core count (see SetNumCPUForTest) as SpinUpChrome does.
+func ChromeInstanceCountForTest(parallelTotal int, options ...SpinUpOption) (int, error) {
+	cfg := &spinUpConfig{}
+	for _, option := range options {
+		option(cfg)
+	}
+	return chromeInstanceCount(cfg, parallelTotal)
+}
+
+// UnmarshalForTest decodes a connection file as ConnectToChrome does.
+func (gc *ChromeConnection) UnmarshalForTest(data []byte) error { return json.Unmarshal(data, gc) }
+
+// SetNumCPUForTest makes the automatic Chrome count see n cores.  It returns a restore func.
+func SetNumCPUForTest(n int) func() {
+	original := numCPU
+	numCPU = func() int { return n }
+	return func() { numCPU = original }
+}
+
+// SetSpinUpServesEveryProcessForTest makes SpinUpChrome act as if it were (or were not) called in a
+// SynchronizedBeforeSuite, where it launches the Chromes every process shares.  It returns a restore func.
+func SetSpinUpServesEveryProcessForTest(serves bool) func() {
+	original := spinUpServesEveryProcess
+	spinUpServesEveryProcess = func() bool { return serves }
+	return func() { spinUpServesEveryProcess = original }
+}

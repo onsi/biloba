@@ -19,6 +19,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -157,7 +158,7 @@ func (gc ChromeConnection) encode() []byte {
 }
 
 /*
-SpinUpOption configures how [SpinUpChrome] launches Chrome.  See [HighFidelityHeadless], [AutoInstallHeadlessShell], [HeadlessShellPath], [StartingWindowSize], [ChromeFlags], [ChromeSandbox], [ChromeSwiftShader], and [ChromeGPU].
+SpinUpOption configures how [SpinUpChrome] launches Chrome.  See [HighFidelityHeadless], [AutoInstallHeadlessShell], [HeadlessShellPath], [StartingWindowSize], [ChromeFlags], [ChromeSandbox], [ChromeSwiftShader], [ChromeGPU], and [ChromeInstances].
 */
 type SpinUpOption func(*spinUpConfig)
 
@@ -169,6 +170,7 @@ type spinUpConfig struct {
 	sandbox              *bool
 	swiftShader          *bool
 	gpu                  *bool
+	instances            *int
 }
 
 /*
@@ -259,6 +261,21 @@ Read https://onsi.github.io/biloba/#webgl-in-headless-chrome to learn more
 */
 func ChromeGPU(enabled bool) SpinUpOption {
 	return func(c *spinUpConfig) { c.gpu = &enabled }
+}
+
+/*
+ChromeInstances sets how many Chromes SpinUpChrome launches.  The Ginkgo parallel processes are spread across them round-robin: process p drives Chrome (p-1) mod n.
+
+Without it the count is automatic: one Chrome per four parallel processes, at most one per eight CPU cores, and at least one - so a run of four or fewer processes, or a run on a machine with eight or fewer cores, keeps a single shared Chrome.  ChromeInstances(n) asks for exactly n, clamped to the number of parallel processes (and at least 1) but not to the core cap.
+
+Only a SpinUpChrome in a SynchronizedBeforeSuite, which serves every process, launches several; called anywhere else (a BeforeSuite on every process, or a spec) it launches one Chrome for its own process.
+
+The BILOBA_CHROME_INSTANCES environment variable (a positive integer) overrides this option, unlike Biloba's other environment variables, because the right count is a property of the machine a run is on.  A value that is not a positive integer fails SpinUpChrome.
+
+Read https://onsi.github.io/biloba/#running-several-chrome-instances to learn more
+*/
+func ChromeInstances(n int) SpinUpOption {
+	return func(c *spinUpConfig) { c.instances = &n }
 }
 
 // emulateViewportMatchingScreen is a chromedp.EmulateViewportOption that, in addition to the layout
@@ -352,7 +369,7 @@ func gooseConfigPath(process int) string {
 }
 
 /*
-Call SpinUpChrome(GinkgoT()) to spin up a Chrome browser
+Call SpinUpChrome(GinkgoT()) to spin up a Chrome browser.  A large parallel run gets several Chromes (see [ChromeInstances]), and SpinUpChrome then returns the connection to process 1's Chrome.
 
 Read https://onsi.github.io/biloba/#bootstrapping-biloba for details on how to set up your Ginkgo suite and use SpinUpChrome correctly
 */
@@ -361,6 +378,12 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 	cfg := &spinUpConfig{}
 	for _, option := range options {
 		option(cfg)
+	}
+	// Resolved first, so a bad BILOBA_CHROME_INSTANCES fails before anything is looked up or launched.
+	instances, err := chromeInstanceCount(cfg, ginkgoT.ParallelTotal())
+	if err != nil {
+		ginkgoT.Fatalf("%s", err.Error())
+		return ChromeConnection{}
 	}
 
 	// BILOBA_INTERACTIVE runs a real, visible browser, which is inherently high fidelity
@@ -423,7 +446,114 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 		chromePath = shellPath
 	}
 
-	cc := ChromeConnection{HighFidelity: cfg.highFidelity, ChromePath: chromePath}
+	// Each Chrome gets the same allocator options and its own profile directory.  Launching several
+	// at once is a start-up saving; launchChrome makes no Ginkgo calls beyond Logf, so failures still
+	// reach ginkgoT.Fatalf below, on this goroutine.
+	launches := make([]launchedChrome, instances)
+	if instances == 1 {
+		launches[0] = launchChrome(ginkgoT, cfg, mode, opts, chromePath)
+	} else {
+		var wg sync.WaitGroup
+		for i := range launches {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				launches[i] = launchChrome(ginkgoT, cfg, mode, opts, chromePath)
+			}()
+		}
+		wg.Wait()
+	}
+
+	// Whatever launched is cancelled at teardown, even when a sibling failed.
+	for _, launch := range launches {
+		if launch.launched != nil {
+			ginkgoT.DeferCleanup(launch.launched.Cancel)
+		}
+	}
+
+	// We're connected; warn (once, here on the spin-up process) if this Chrome is too old.  Every
+	// instance runs the same binary, so the first one speaks for all of them.
+	if first := launches[0]; first.launched != nil {
+		warnIfChromeUnsupported(ginkgoT, first.cc.ChromeProduct, cfg.highFidelity)
+		announceChrome(ginkgoT, engine.ChromeNotice(mode, first.cc.ChromeProduct, first.cc.ChromePath))
+	}
+	for _, launch := range launches {
+		if launch.err != nil {
+			ginkgoT.Fatalf("failed to spin up chrome: %s", launch.err)
+			return ChromeConnection{}
+		}
+	}
+
+	// Process p drives Chrome (p-1) mod instances.  With one Chrome only this process's own file is
+	// written, as ConnectToChrome falls back to process 1's file for any process without one.
+	configs := map[string]ChromeConnection{}
+	if instances == 1 {
+		configs[gooseConfigPath(ginkgoT.ParallelProcess())] = launches[0].cc
+	} else {
+		for process := 1; process <= max(ginkgoT.ParallelTotal(), 1); process++ {
+			configs[gooseConfigPath(process)] = launches[(process-1)%instances].cc
+		}
+	}
+	ginkgoT.DeferCleanup(func() error {
+		for _, launch := range launches {
+			chromedp.Cancel(launch.launched.Context)
+		}
+		// The config files are throwaways; if something already removed one, that's success, not a
+		// teardown failure (a missing file here has shown up intermittently under `ginkgo --repeat`).
+		var removeErr error
+		for path := range configs {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) && removeErr == nil {
+				removeErr = err
+			}
+		}
+		return removeErr
+	})
+	for path, cc := range configs {
+		if err := os.WriteFile(path, cc.encode(), 0744); err != nil && instances > 1 {
+			ginkgoT.Fatalf("failed to write %s: %s", path, err)
+			return ChromeConnection{}
+		}
+	}
+	if instances > 1 {
+		ginkgoT.Printf("%s\n", engine.ChromeInstancesNotice(instances, ginkgoT.ParallelTotal()))
+	}
+
+	return launches[0].cc
+}
+
+// numCPU is the core count the automatic Chrome count is capped by; a seam for tests.
+var numCPU = runtime.NumCPU
+
+// spinUpServesEveryProcess reports whether SpinUpChrome is launching the run's shared Chromes: it is
+// in a SynchronizedBeforeSuite, whose first function runs once, on process 1, for every process.
+// Called anywhere else - a BeforeSuite, which runs on every process, or a spec - it launches a Chrome
+// for its own process only, and must neither launch several nor write the other processes' files.
+var spinUpServesEveryProcess = func() bool {
+	return ginkgo.CurrentSpecReport().LeafNodeType == types.NodeTypeSynchronizedBeforeSuite
+}
+
+// chromeInstanceCount is how many Chromes SpinUpChrome launches, by the rule both clients share.
+func chromeInstanceCount(cfg *spinUpConfig, parallelTotal int) (int, error) {
+	if !spinUpServesEveryProcess() {
+		parallelTotal = 1
+	}
+	return engine.ChromeInstanceCount(parallelTotal, numCPU(), cfg.instances, os.Getenv(engine.ChromeInstancesEnvVar))
+}
+
+// launchedChrome is one Chrome SpinUpChrome started.  launched is set whenever the process started,
+// even when err says something after that went wrong, so the caller can still cancel it.
+type launchedChrome struct {
+	launched *engine.LaunchedChrome
+	cc       ChromeConnection
+	err      error
+}
+
+// launchChrome starts one Chrome with the given allocator options and connects to it once.  It makes
+// no Ginkgo calls beyond Logf and so is safe to run concurrently; the caller registers cleanup and
+// reports the error.
+func launchChrome(ginkgoT GinkgoTInterface, cfg *spinUpConfig, mode engine.ChromeMode, opts []chromedp.ExecAllocatorOption, chromePath string) launchedChrome {
+	result := launchedChrome{cc: ChromeConnection{HighFidelity: cfg.highFidelity, ChromePath: chromePath}}
+	cc := &result.cc
 
 	// NOTE: the first-contact probe below deliberately runs UNBOUNDED, unlike every command in cdp.go.
 	// chromedp allocates the browser (and its target) lazily, inside the first chromedp.Run on a
@@ -459,41 +589,25 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 		Start:          firstContact,
 	})
 	if err != nil {
-		ginkgoT.Fatalf("failed to spin up chrome: %s", err)
-		return ChromeConnection{}
+		result.err = err
+		return result
 	}
-	ginkgoT.DeferCleanup(launched.Cancel)
-	browserCtx := launched.Context
+	result.launched = launched
 
-	// We're connected; warn (once, here on the spin-up process) if this Chrome is too old.
-	product, executable := engine.BrowserIdentity(browserCtx)
+	product, executable := engine.BrowserIdentity(launched.Context)
 	if executable != "" {
-		chromePath = executable
+		cc.ChromePath = executable
 	}
-	cc.ChromeProduct, cc.ChromePath = product, chromePath
-	warnIfChromeUnsupported(ginkgoT, product, cfg.highFidelity)
-	announceChrome(ginkgoT, engine.ChromeNotice(mode, product, chromePath))
+	cc.ChromeProduct = product
 
 	bs, err := os.ReadFile(filepath.Join(launched.Profile, "DevToolsActivePort"))
 	if err != nil {
-		ginkgoT.Fatalf("failed to spin up chrome: %s", err)
-		return ChromeConnection{}
+		result.err = err
+		return result
 	}
 	components := strings.Split(string(bs), "\n")
 	cc.WebSocketURL = fmt.Sprintf("ws://127.0.0.1:%s%s", components[0], components[1])
-
-	os.WriteFile(gooseConfigPath(ginkgoT.ParallelProcess()), cc.encode(), 0744)
-	ginkgoT.DeferCleanup(func() error {
-		chromedp.Cancel(browserCtx)
-		// The config file is a throwaway; if something already removed it, that's success, not a
-		// teardown failure (a missing file here has shown up intermittently under `ginkgo --repeat`).
-		if err := os.Remove(gooseConfigPath(ginkgoT.ParallelProcess())); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
-	})
-
-	return cc
+	return result
 }
 
 /*
