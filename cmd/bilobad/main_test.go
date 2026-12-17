@@ -299,7 +299,79 @@ var _ = Describe("bilobad", func() {
 			chromePath: "/opt/chrome", chromeMode: engine.ChromeModeHeadlessShell,
 			chromeArgs: []string{"--site-per-process", "--lang=en-US"}, autoInstall: true, windowWidth: 640, windowHeight: 480, artifactDir: "/tmp/artifacts",
 			screenshotBaselinesDir: "/tmp/baselines", updateScreenshots: true, screenshotPixelTolerance: 0.02, screenshotChannelTolerance: 8, maxScreenshotBytes: 1024,
+			workers: 1,
 		}))
+	})
+
+	It("parses serve-browser's workers and chrome-instances, leaving chrome-instances unset by default", func() {
+		parsed, err := parseConfig([]string{"-workers=12", "-chrome-instances=3"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.workers).To(Equal(12))
+		Expect(parsed.chromeInstances).To(HaveValue(Equal(3)))
+
+		parsed, err = parseConfig(nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsed.workers).To(Equal(1))
+		Expect(parsed.chromeInstances).To(BeNil())
+	})
+
+	It("refuses workers and chrome-instances on a worker daemon", func() {
+		Expect(run(context.Background(), []string{"-chrome-instances=2"}, io.Discard, strings.NewReader(""))).To(MatchError(ContainSubstring("only valid for serve-browser")))
+		Expect(run(context.Background(), []string{"-workers=4"}, io.Discard, strings.NewReader(""))).To(MatchError(ContainSubstring("only valid for serve-browser")))
+	})
+
+	It("fails serve-browser on an invalid BILOBA_CHROME_INSTANCES before launching anything", func() {
+		GinkgoT().Setenv("BILOBA_CHROME_INSTANCES", "lots")
+		err := runBrowserHost(context.Background(), []string{"-workers=4", "-chrome-path=/nonexistent/chrome"}, io.Discard, strings.NewReader(""))
+		Expect(err).To(MatchError(`BILOBA_CHROME_INSTANCES must be a positive integer, got "lots"`))
+	})
+
+	It("launches the Chromes serve-browser is asked for and lists them all in its ready line", func(ctx SpecContext) {
+		GinkgoT().Setenv("BILOBA_CHROME_INSTANCES", "")
+		stdoutReader, stdoutWriter := io.Pipe()
+		stdinReader, stdinWriter := io.Pipe()
+		done := make(chan error, 1)
+		go func() {
+			done <- runBrowserHost(context.Background(), []string{"-workers=5", "-chrome-instances=2"}, stdoutWriter, stdinReader)
+			stdoutWriter.Close()
+		}()
+		var ready browserReady
+		Expect(json.NewDecoder(stdoutReader).Decode(&ready)).To(Succeed())
+		go io.Copy(io.Discard, stdoutReader)
+
+		Expect(ready.WSURLs).To(HaveLen(2))
+		Expect(ready.WSURLs[0]).To(Equal(ready.WSURL))
+		Expect(ready.WSURLs[1]).NotTo(Equal(ready.WSURL))
+		Expect(ready.InstancesNotice).To(Equal("Biloba: launched 2 Chrome instances for 5 parallel processes"))
+		Expect(ready.Notice).To(HavePrefix("Biloba: using chrome-headless-shell"))
+		for _, wsURL := range ready.WSURLs {
+			attached, err := engine.StartBrowser(ctx, engine.BrowserConfig{WebSocketURL: wsURL})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(attached.Close()).To(Succeed())
+		}
+
+		stdinWriter.Close()
+		Eventually(done).WithTimeout(30 * time.Second).Should(Receive(BeNil()))
+	})
+
+	It("launches one Chrome, with no instances notice, by default", func(ctx SpecContext) {
+		GinkgoT().Setenv("BILOBA_CHROME_INSTANCES", "")
+		stdoutReader, stdoutWriter := io.Pipe()
+		stdinReader, stdinWriter := io.Pipe()
+		done := make(chan error, 1)
+		go func() {
+			done <- runBrowserHost(context.Background(), nil, stdoutWriter, stdinReader)
+			stdoutWriter.Close()
+		}()
+		var ready browserReady
+		Expect(json.NewDecoder(stdoutReader).Decode(&ready)).To(Succeed())
+		go io.Copy(io.Discard, stdoutReader)
+
+		Expect(ready.WSURLs).To(Equal([]string{ready.WSURL}))
+		Expect(ready.InstancesNotice).To(BeEmpty())
+
+		stdinWriter.Close()
+		Eventually(done).WithTimeout(30 * time.Second).Should(Receive(BeNil()))
 	})
 
 	DescribeTable("rejects invalid launch configuration",
@@ -321,6 +393,9 @@ var _ = Describe("bilobad", func() {
 		Entry("invalid chrome-swiftshader value", "-chrome-swiftshader=maybe"),
 		Entry("attach and chrome-gpu", "-chrome-ws-url=ws://example.test", "-chrome-gpu=true"),
 		Entry("invalid chrome-gpu value", "-chrome-gpu=maybe"),
+		Entry("zero chrome-instances", "-chrome-instances=0"),
+		Entry("negative chrome-instances", "-chrome-instances=-1"),
+		Entry("zero workers", "-workers=0"),
 	)
 
 	It("parses the chrome-gpu tri-state flag", func() {

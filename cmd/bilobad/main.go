@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 
 	"github.com/onsi/biloba/engine"
@@ -37,14 +38,22 @@ type config struct {
 	screenshotPixelTolerance   float64
 	screenshotChannelTolerance int
 	maxScreenshotBytes         int
+	// workers and chromeInstances are serve-browser's: how many test processes the shared Chromes
+	// serve, and the explicit chromeInstances option (nil when not given).
+	workers         int
+	chromeInstances *int
 }
 
 type browserReady struct {
+	// WSURL is the first Chrome's; WSURLs lists every Chrome launched, WSURL first.
 	WSURL  string             `json:"wsURL"`
+	WSURLs []string           `json:"wsURLs"`
 	PID    int                `json:"pid"`
 	Launch hostLaunchMetadata `json:"launch"`
 	// Notice is the one line saying which Chrome was launched, worded as the Go client words it.
 	Notice string `json:"notice"`
+	// InstancesNotice is the line saying how many Chromes were launched, "" when only one was.
+	InstancesNotice string `json:"instancesNotice"`
 }
 
 type hostLaunchMetadata struct {
@@ -93,6 +102,9 @@ func run(ctx context.Context, args []string, stdout io.Writer, stdin io.Reader) 
 	config, err := parseConfig(args)
 	if err != nil {
 		return err
+	}
+	if config.workers != 1 || config.chromeInstances != nil {
+		return fmt.Errorf("workers and chrome-instances are only valid for serve-browser")
 	}
 	var debug *debugHub
 	browserConfig := engine.BrowserConfig{ExecutablePath: config.chromePath, WebSocketURL: config.chromeWSURL, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, ArtifactDir: config.artifactDir, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader, GPU: config.chromeGPU}
@@ -161,8 +173,21 @@ func parseConfig(args []string) (config, error) {
 	flags.Float64Var(&result.screenshotPixelTolerance, "screenshot-pixel-tolerance", 0, "fraction of pixels allowed to differ")
 	flags.IntVar(&result.screenshotChannelTolerance, "screenshot-channel-tolerance", 0, "per-channel pixel delta allowed")
 	flags.IntVar(&result.maxScreenshotBytes, "max-screenshot-bytes", protocol.MaxScreenshotBytes, "maximum decoded PNG bytes")
+	flags.IntVar(&result.workers, "workers", 1, "serve-browser: how many parallel test processes the shared Chromes serve")
+	chromeInstances := flags.Int("chrome-instances", 0, "serve-browser: how many Chromes to launch (default: automatic; BILOBA_CHROME_INSTANCES overrides it)")
 	if err := flags.Parse(args); err != nil {
 		return config{}, err
+	}
+	instancesSet := false
+	flags.Visit(func(f *flag.Flag) { instancesSet = instancesSet || f.Name == "chrome-instances" })
+	if instancesSet {
+		if *chromeInstances < 1 {
+			return config{}, fmt.Errorf("chrome-instances must be a positive integer")
+		}
+		result.chromeInstances = chromeInstances
+	}
+	if result.workers < 1 {
+		return config{}, fmt.Errorf("workers must be a positive integer")
 	}
 	result.chromeMode = engine.ChromeMode(mode)
 	if mode != "" && result.chromeMode != engine.ChromeModeHeadlessShell && result.chromeMode != engine.ChromeModeHeadless && result.chromeMode != engine.ChromeModeHeadful {
@@ -260,13 +285,26 @@ func runBrowserHost(ctx context.Context, args []string, stdout io.Writer, stdin 
 	if config.chromeWSURL != "" || config.attachedLaunch != nil {
 		return fmt.Errorf("serve-browser does not accept attachment options")
 	}
-	browser, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: config.chromePath, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader, GPU: config.chromeGPU})
+	instances, err := engine.ChromeInstanceCount(config.workers, runtime.NumCPU(), config.chromeInstances, os.Getenv(engine.ChromeInstancesEnvVar))
+	if err != nil {
+		return err
+	}
+	browsers, err := engine.StartBrowsers(ctx, engine.BrowserConfig{ExecutablePath: config.chromePath, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader, GPU: config.chromeGPU}, instances)
 	if err != nil {
 		return augmentChromeNotFoundError(err)
 	}
-	defer browser.Close()
-	launch := browser.LaunchMetadata()
-	ready, err := json.Marshal(browserReady{WSURL: browser.WebSocketURL(), PID: os.Getpid(), Launch: launchMetadataForHost(launch), Notice: engine.ChromeNotice(launch.Mode, launch.Product, launch.ReportedExecutable())})
+	defer func() {
+		for _, browser := range browsers {
+			_ = browser.Close()
+		}
+	}()
+	// Every Chrome runs the same binary with the same flags, so the first one's launch describes them all.
+	launch := browsers[0].LaunchMetadata()
+	wsURLs := make([]string, len(browsers))
+	for i, browser := range browsers {
+		wsURLs[i] = browser.WebSocketURL()
+	}
+	ready, err := json.Marshal(browserReady{WSURL: wsURLs[0], WSURLs: wsURLs, PID: os.Getpid(), Launch: launchMetadataForHost(launch), Notice: engine.ChromeNotice(launch.Mode, launch.Product, launch.ReportedExecutable()), InstancesNotice: engine.ChromeInstancesNotice(instances, config.workers)})
 	if err != nil {
 		return fmt.Errorf("marshal browser ready message: %w", err)
 	}

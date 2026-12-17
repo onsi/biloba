@@ -1,9 +1,9 @@
 import {afterAll, beforeAll, expect, inject, it} from "vitest";
 
-import {claimState, connectWorker, expectOwnStateOnly, expectScreenshotIsolation, rendezvous, type Worker} from "./harness.js";
+import {claimState, connectWorker, expectDealtChrome, expectOwnStateOnly, expectScreenshotIsolation, rendezvous, type Worker} from "./harness.js";
 
 // One of three files, therefore one of three vitest worker processes, each with its own bilobad
-// attached to the run's single shared Chrome.  See worker-gamma.e2e.test.ts for the teardown half.
+// attached to one of the run's shared Chromes.  See worker-gamma.e2e.test.ts for the teardown half.
 const NAME = "alpha";
 let worker: Worker;
 
@@ -18,6 +18,8 @@ it("runs in its own worker process alongside the others", async () => {
   expect(pids.has(process.pid)).toBe(true);
   expect(pids.has(inject("chromePid")), "workers must be separate from the browser host").toBe(false);
 });
+
+it("drives the Chrome its Vitest worker id deals it", async () => { await expectDealtChrome(worker); });
 
 it("keeps its browser state to itself while the other workers write theirs", async () => {
   await claimState(worker);

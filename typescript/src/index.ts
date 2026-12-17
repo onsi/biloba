@@ -1,6 +1,7 @@
 import {automationDetected, booleanEnvironment, connectWithTransport, resolveDiagnosticsPolicy, resolveVisualConnectOptions, stripStackHeader} from "./internal/client.js";
 import {resolveDaemonExecutable} from "./internal/daemon-resolver.js";
 import {
+  selectChromeWsURL,
   startSharedBrowser as spawnSharedBrowser,
   type SharedBrowserProcess,
   type StartSharedBrowserOptions,
@@ -941,7 +942,7 @@ export async function connect(options: ConnectOptions = {}): Promise<Browser> {
   });
   const daemon = await spawnDaemon({
     executable,
-    ...(options.chromeConnection ? {chromeWsUrl: options.chromeConnection.wsURL, attachedLaunchMetadata: Buffer.from(JSON.stringify({mode: options.chromeConnection.launch.mode, executablePath: options.chromeConnection.launch.executablePath, chromeArgs: options.chromeConnection.launch.chromeArgs, width: options.chromeConnection.launch.windowSize.width, height: options.chromeConnection.launch.windowSize.height, attached: true, autoInstalled: options.chromeConnection.launch.autoInstalled, ...(options.chromeConnection.launch.chromeProduct && {chromeProduct: options.chromeConnection.launch.chromeProduct}), ...(options.chromeConnection.launch.chromeExecutable && {chromeExecutable: options.chromeConnection.launch.chromeExecutable})})).toString("base64")} : options.chromeWsUrl ? {chromeWsUrl: options.chromeWsUrl} : {}),
+    ...(options.chromeConnection ? {chromeWsUrl: selectChromeWsURL(options.chromeConnection, process.env), attachedLaunchMetadata: Buffer.from(JSON.stringify({mode: options.chromeConnection.launch.mode, executablePath: options.chromeConnection.launch.executablePath, chromeArgs: options.chromeConnection.launch.chromeArgs, width: options.chromeConnection.launch.windowSize.width, height: options.chromeConnection.launch.windowSize.height, attached: true, autoInstalled: options.chromeConnection.launch.autoInstalled, ...(options.chromeConnection.launch.chromeProduct && {chromeProduct: options.chromeConnection.launch.chromeProduct}), ...(options.chromeConnection.launch.chromeExecutable && {chromeExecutable: options.chromeConnection.launch.chromeExecutable})})).toString("base64")} : options.chromeWsUrl ? {chromeWsUrl: options.chromeWsUrl} : {}),
     ...(options.chromePath && {chromePath: options.chromePath}),
     ...(launchMode && {mode: launchMode}),
     ...(options.chromeArgs && {chromeArgs: options.chromeArgs}),
@@ -965,6 +966,8 @@ function validateLaunchOptions(options: ConnectOptions): void {
   if (options.windowSize && (!Number.isInteger(options.windowSize.width) || !Number.isInteger(options.windowSize.height) || options.windowSize.width <= 0 || options.windowSize.height <= 0)) throw new BilobaError({code: "INVALID_ARGUMENT", message: "windowSize dimensions must be positive integers"});
   if (options.autoInstall && options.mode !== undefined && options.mode !== "headless-shell") throw new BilobaError({code: "INVALID_ARGUMENT", message: "autoInstall is only valid in headless-shell mode"});
   for (const argument of options.chromeArgs ?? []) if (!/^--[A-Za-z0-9][A-Za-z0-9-]*(=.*)?$/.test(argument)) throw new BilobaError({code: "INVALID_ARGUMENT", message: `invalid Chrome argument ${JSON.stringify(argument)}`});
+  const wsURLs = options.chromeConnection?.wsURLs;
+  if (wsURLs !== undefined && (!Array.isArray(wsURLs) || wsURLs.length === 0 || !wsURLs.every((url) => typeof url === "string" && url.length > 0))) throw new BilobaError({code: "INVALID_ARGUMENT", message: "chromeConnection.wsURLs must be a non-empty array of websocket URLs"});
   if (options.chromeConnection && (options.chromeWsUrl !== undefined || options.mode !== undefined || options.chromePath !== undefined || options.autoInstall !== undefined || options.chromeArgs !== undefined || options.windowSize !== undefined || options.chromeSandbox !== undefined || options.chromeSwiftShader !== undefined || options.chromeGPU !== undefined)) throw new BilobaError({code: "INVALID_ARGUMENT", message: "chromeConnection conflicts with process launch options"});
 }
 

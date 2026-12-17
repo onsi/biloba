@@ -6,13 +6,14 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import type {TestProject} from "vitest/node";
 
-import {startSharedBrowser, type SharedBrowserProcess} from "../../src/index.js";
+import {startSharedBrowser, type SharedBrowserConnection, type SharedBrowserProcess} from "../../src/index.js";
 
 const fixturePath = fileURLToPath(new URL("../../../fixtures/graft-parity.html", import.meta.url));
 
 declare module "vitest" {
   export interface ProvidedContext {
     chromeWsUrl: string;
+    chromeConnection: SharedBrowserConnection;
     chromePid: number;
     baseUrl: string;
     rendezvousDir: string;
@@ -24,9 +25,11 @@ let browser: SharedBrowserProcess | undefined;
 let server: Server | undefined;
 let rendezvousDir: string | undefined;
 
-// One Chrome for the whole run, started here in the main process - before any worker exists - and
-// handed to every worker.  That is the topology this suite exists to prove: N test-runner worker
-// *processes*, one bilobad each, all attached to this single browser.
+// The run's shared Chromes, started here in the main process - before any worker exists - and handed
+// to every worker.  That is the topology this suite exists to prove: N test-runner worker *processes*,
+// one bilobad each, dealt across the shared browsers by Vitest worker id.  The worker run asks for two
+// Chromes for its three workers, so two workers share one Chrome and the third has the other; the
+// crash run's single worker gets one.
 export async function setup(project: TestProject): Promise<void> {
   const daemonExecutable = process.env.BILOBA_DAEMON_EXECUTABLE;
   if (!daemonExecutable) {
@@ -50,9 +53,12 @@ export async function setup(project: TestProject): Promise<void> {
   if (!address || typeof address === "string") throw new Error("fixture server did not bind TCP");
 
   rendezvousDir = await mkdtemp(join(tmpdir(), "biloba-e2e-rendezvous-"));
-  browser = await startSharedBrowser({executable: daemonExecutable});
+  const workers = project.config.maxWorkers;
+  browser = await startSharedBrowser({executable: daemonExecutable, maxWorkers: workers, chromeInstances: 2});
+  if (browser.wsURLs.length !== Math.min(workers, 2)) throw new Error(`expected ${Math.min(workers, 2)} Chromes for ${workers} workers, got ${browser.wsURLs.length}`);
 
   project.provide("chromeWsUrl", browser.wsURL);
+  project.provide("chromeConnection", browser.connection);
   project.provide("chromePid", browser.pid);
   project.provide("baseUrl", `http://127.0.0.1:${address.port}`);
   project.provide("rendezvousDir", rendezvousDir);

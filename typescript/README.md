@@ -31,13 +31,15 @@ The former `biloba@biloba` plugin has been removed; it only ever carried the Go 
 
 ## The short version
 
-Each `vitest` worker process spawns a small Go daemon (`bilobad`) and talks to it over framed JSON on stdin/stdout.  Every daemon attaches to one shared Chrome:
+Each `vitest` worker process spawns a small Go daemon (`bilobad`) and talks to it over framed JSON on stdin/stdout.  Every daemon attaches to a shared Chrome:
 
 ```
 vitest worker 1  ──▶  bilobad  ──┐
-vitest worker 2  ──▶  bilobad  ──┼──▶  one shared Chrome
+vitest worker 2  ──▶  bilobad  ──┼──▶  a shared Chrome
 vitest worker 3  ──▶  bilobad  ──┘
 ```
+
+A run with more than four workers gets a few shared Chromes (one per four workers, at most one per eight cores), and `connect({chromeConnection})` deals the workers out to them by Vitest worker number.  `chromeInstances` on `startSharedBrowser`, or `BILOBA_CHROME_INSTANCES` (which wins), sets the count.
 
 Polling happens on the daemon.  An assertion with a 1s timeout and a 5ms interval is *one* request, not two hundred - the retry loop runs next to Chrome and answers once with the outcome and the trajectory it took.
 
@@ -87,7 +89,7 @@ The daemon has to be built first; the `make` targets in the repository root do t
 ```bash
 make driver-test     # TypeScript unit tests + the Go driver packages
 make driver-parity   # the shared Go/TypeScript behavior contract, against a real Chrome
-make driver-e2e      # the real topology: three worker processes, one bilobad each, one Chrome
+make driver-e2e      # the real topology: three worker processes, one bilobad each, two shared Chromes
 ```
 
 Within this directory, `pnpm test`, `pnpm typecheck`, and `pnpm build` cover the unit-test loop.  `src/generated/protocol.ts` is generated from the Go protocol definition — run `go generate ./protocol` from the repository root after changing the wire structs, rather than editing it.

@@ -1,6 +1,6 @@
 import {afterAll, beforeAll, expect, it} from "vitest";
 
-import {claimState, connectWorker, expectOwnStateOnly, expectScreenshotIsolation, rendezvous, type Worker} from "./harness.js";
+import {claimState, connectWorker, expectDealtChrome, expectOwnStateOnly, expectScreenshotIsolation, rendezvous, type Worker} from "./harness.js";
 
 // The worker that leaves early.  Its job is to prove that one worker finishing - closing its
 // browser handle, which stops its bilobad and disposes its browser context - takes nothing away
@@ -16,6 +16,8 @@ it("runs in its own worker process alongside the others", async () => {
   const peers = await rendezvous("connected", NAME, 3);
   expect(new Set(peers.map((peer) => peer["pid"])).size).toBe(3);
 });
+
+it("drives the Chrome its Vitest worker id deals it", async () => { await expectDealtChrome(worker); });
 
 it("keeps its browser state to itself while the other workers write theirs", async () => {
   await claimState(worker);

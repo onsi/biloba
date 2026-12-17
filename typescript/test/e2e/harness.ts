@@ -12,20 +12,21 @@ export interface Worker {
 }
 
 /**
- * Attaches this worker process to the run's single shared Chrome, through a bilobad of its own.
- * One daemon per worker, one Chrome for all of them.
+ * Attaches this worker process to one of the run's shared Chromes, through a bilobad of its own: the
+ * one `connect` deals it by Vitest worker id.  The page URL names the worker, so a spec can find
+ * which Chrome is showing it.
  */
 export async function connectWorker(name: string): Promise<Worker> {
   const workerRoot = join(inject("rendezvousDir"), "visual", name);
   const browser = await connect({
     daemonExecutable: inject("daemonExecutable"),
-    chromeWsUrl: inject("chromeWsUrl"),
+    chromeConnection: inject("chromeConnection"),
     artifactDir: join(workerRoot, "artifacts"),
     screenshotBaselinesDir: join(workerRoot, "baselines"),
   });
   const session = await browser.openSession();
   await session.prepare();
-  await session.navigate(inject("baseUrl"));
+  await session.navigate(`${inject("baseUrl")}/?worker=${name}`);
   return {name, browser, session, baseUrl: inject("baseUrl")};
 }
 
@@ -93,4 +94,24 @@ export async function expectScreenshotIsolation(worker: Worker): Promise<void> {
   const paths = peers.map((peer) => String(peer["path"]));
   expect(new Set(paths).size).toBe(3);
   expect((await readFile(path)).subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+}
+
+/**
+ * Asserts this worker drives the Chrome its Vitest worker id deals it - (VITEST_POOL_ID - 1) mod k -
+ * by asking every Chrome which pages it is showing, and that the three workers use both Chromes.
+ */
+export async function expectDealtChrome(worker: Worker): Promise<void> {
+  const connection = inject("chromeConnection");
+  const urls = connection.wsURLs ?? [connection.wsURL];
+  expect(urls).toHaveLength(2);
+  const showing: string[] = [];
+  for (const wsURL of urls) {
+    const targets = await (await fetch(`http://${new URL(wsURL).host}/json/list`)).json() as {url: string}[];
+    if (targets.some((target) => target.url.endsWith(`?worker=${worker.name}`))) showing.push(wsURL);
+  }
+  const pool = Number(process.env.VITEST_POOL_ID);
+  expect(showing, `${worker.name} (VITEST_POOL_ID ${pool}) should be on Chrome ${(pool - 1) % urls.length}`).toEqual([urls[(pool - 1) % urls.length]]);
+  const peers = await rendezvous("dealt", worker.name, 3, {pool, chrome: showing[0]});
+  expect(new Set(peers.map((peer) => peer["pool"])).size, "each worker has its own VITEST_POOL_ID").toBe(3);
+  expect(new Set(peers.map((peer) => peer["chrome"])).size, "three workers on two Chromes use both").toBe(2);
 }

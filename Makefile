@@ -76,8 +76,9 @@ driver-parity:
 	$(GINKGO) --randomize-all --focus="TypeScript driver parity contract" .
 	cd typescript && pnpm install --frozen-lockfile && BILOBA_DAEMON_EXECUTABLE="$(CURDIR)/.bin/bilobad" pnpm test:parity
 
-## driver-e2e: the topology itself - three vitest worker processes, one bilobad each, all sharing a
-## single Chrome.  Every other suite approximates this from inside one process; this one does not.
+## driver-e2e: the topology itself - three vitest worker processes, one bilobad each, dealt across two
+## shared Chromes (two workers share one).  Every other suite approximates this from inside one
+## process; this one does not.
 ## The suite's rendezvous barriers double as the proof that the workers really are concurrent: run
 ## the files serially and they time out rather than passing vacuously.
 driver-e2e:

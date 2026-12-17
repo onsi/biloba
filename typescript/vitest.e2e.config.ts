@@ -2,9 +2,10 @@ import {defineConfig} from "vitest/config";
 
 // The multi-worker end-to-end suite.  Every knob here is load-bearing:
 //
-//   globalSetup      starts exactly one Chrome, in the main process, and provides its websocket
-//                    URL to the workers - so the browser is genuinely shared rather than one
-//                    browser per file pretending to be.
+//   globalSetup      starts two Chromes, in the main process, and provides their connection to
+//                    the workers - so the browsers are genuinely shared rather than one browser per
+//                    file pretending to be.  connect() deals the three workers to them by
+//                    VITEST_POOL_ID, so two workers share one Chrome and the third has the other.
 //   pool: "forks"    each test file gets its own OS process.  This is the point: the topology
 //                    claim is about worker *processes*, and a thread pool would not test it.
 //   fileParallelism  the files must run at the same time, or the rendezvous barriers below never
