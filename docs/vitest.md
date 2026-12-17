@@ -158,7 +158,7 @@ From Chrome 159 a headless Chrome with no GPU no longer falls back to a software
 
 One Chrome can only do so much rendering at once: in our measurements a single `chrome-headless-shell` levels off at around four or five cores' worth of work, however many workers are driving it.  So once a run has more than four workers, `startSharedBrowser` launches more than one Chrome, and `connect({chromeConnection})` deals the workers out to them round-robin by Vitest's worker number (`VITEST_POOL_ID`, which runs from 1 to `maxWorkers`): worker `p` drives Chrome `(p-1) mod k`.  The global setup and test files above need no change.
 
-The count `k` is automatic: one Chrome for every four workers, but no more than one for every eight CPU cores, and always at least one.  A run of four or fewer workers, or any run on a machine with eight or fewer cores (most CI runners), keeps a single Chrome.  On a 36-core machine, 16 workers get four Chromes and 35 get five.  When it launches more than one, `startSharedBrowser` prints a second line saying so:
+The count `k` is automatic: one Chrome for every four workers, but no more than one for every eight CPU cores, and always at least one.  A run of four or fewer workers, or any run on a machine with eight or fewer cores (most CI runners), keeps a single Chrome, and so does a headful run (`mode: "headful"`), where several visible browsers add noise rather than speed.  On a 36-core machine, 16 workers get four Chromes and 35 get five.  When it launches more than one, `startSharedBrowser` prints a second line saying so:
 
 ```
 Biloba: launched 5 Chrome instances for 35 parallel processes
@@ -172,7 +172,7 @@ browser = await startSharedBrowser({mode: "headless-shell", maxWorkers: project.
 
 A `startSharedBrowser` called anywhere other than Vitest's main process - inside a test file, say - plans for one worker, and so launches one Chrome, unless you pass `maxWorkers`.
 
-`chromeInstances: n` asks for exactly `n` instead.  It is clamped to `maxWorkers`, but not to the core cap, so it can ask for more Chromes than the automatic rule would give a small machine.  The `BILOBA_CHROME_INSTANCES` environment variable sets the count too, and it wins over `chromeInstances`.  That is the reverse of Biloba's other environment variables, where an option set in code wins (`chromePath` over `BILOBA_CHROME_HEADLESS_SHELL`, for example).  The right number of Chromes depends on the machine a run is on rather than on the suite, so it is a choice to make when you run: to try counts out on a new machine, or to pin one in CI.
+`chromeInstances: n` asks for exactly `n` instead.  It is clamped to `maxWorkers`, but not to the core cap, so it can ask for more Chromes than the automatic rule would give a small machine.  The `BILOBA_CHROME_INSTANCES` environment variable sets the count too, and it wins over `chromeInstances`; either one still gets what it asks for in a headful run.  That is the reverse of Biloba's other environment variables, where an option set in code wins (`chromePath` over `BILOBA_CHROME_HEADLESS_SHELL`, for example).  The right number of Chromes depends on the machine a run is on rather than on the suite, so it is a choice to make when you run: to try counts out on a new machine, or to pin one in CI.
 
 ```bash
 BILOBA_CHROME_INSTANCES=3 npx vitest run
@@ -606,7 +606,7 @@ The Vitest hooks replay the test's console errors and page errors after it finis
 | `JAVASCRIPT_ERROR` | Your expression threw in the page. |
 | `INVALID_ARGUMENT` | The request was malformed - a cookie with no domain, say. |
 | `PAGE_CRASHED` | This session's renderer died.  The browser is fine; navigate again to recover.  Chrome can take several seconds to announce a crash on Linux, and a call in that window fails with a different code; navigate after a call has failed with `PAGE_CRASHED`, since a navigation sent before the announcement may leave the session dead. |
-| `BROWSER_GONE` | The shared Chrome exited or crashed underneath this worker. |
+| `BROWSER_GONE` | The shared Chrome this worker drives exited or crashed underneath it (on a big run, one of several; workers on the other Chromes are unaffected). |
 | `DRIVER_CLOSED` | This worker's daemon died.  `daemonDetail` carries its stderr. |
 
 The last three exist so that a crash reports itself as a crash.  Chrome doesn't fail calls to a dead renderer - it stops answering them - so without a dedicated signal a crashed page looks exactly like an assertion that never came true, and sends you off to debug a test that was fine.

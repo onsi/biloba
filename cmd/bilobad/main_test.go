@@ -320,6 +320,19 @@ var _ = Describe("bilobad", func() {
 		Expect(run(context.Background(), []string{"-workers=4"}, io.Discard, strings.NewReader(""))).To(MatchError(ContainSubstring("only valid for serve-browser")))
 	})
 
+	DescribeTable("how many Chromes serve-browser launches",
+		func(args []string, cores int, env string, expected int) {
+			parsed, err := parseConfig(args)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(browserHostInstances(parsed, cores, env)).To(Equal(expected))
+		},
+		Entry("automatic, a large run", []string{"-workers=16"}, 36, "", 4),
+		Entry("automatic, headless", []string{"-workers=16", "-chrome-mode=headless"}, 36, "", 4),
+		Entry("automatic, headful: one", []string{"-workers=16", "-chrome-mode=headful"}, 36, "", 1),
+		Entry("headful, chrome-instances still asks for more", []string{"-workers=16", "-chrome-mode=headful", "-chrome-instances=3"}, 36, "", 3),
+		Entry("headful, the environment variable still asks for more", []string{"-workers=16", "-chrome-mode=headful"}, 36, "2", 2),
+	)
+
 	It("fails serve-browser on an invalid BILOBA_CHROME_INSTANCES before launching anything", func() {
 		GinkgoT().Setenv("BILOBA_CHROME_INSTANCES", "lots")
 		err := runBrowserHost(context.Background(), []string{"-workers=4", "-chrome-path=/nonexistent/chrome"}, io.Discard, strings.NewReader(""))

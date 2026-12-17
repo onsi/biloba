@@ -277,6 +277,12 @@ func parseConfig(args []string) (config, error) {
 // Chrome does not need one at all; otherwise it runs the same runner-neutral search the Go suite
 // does, so `bilobad` works with no flags wherever `ginkgo` does - and fails with the reason rather
 // than with a bare exec error when it does not.
+// browserHostInstances is how many Chromes serve-browser launches, by the rule both clients share.  A
+// headful run (chrome-mode headful) is one Chrome unless chrome-instances or env asks for more.
+func browserHostInstances(config config, cores int, env string) (int, error) {
+	return engine.ChromeInstanceCount(config.workers, cores, config.chromeMode == engine.ChromeModeHeadful, config.chromeInstances, env)
+}
+
 func runBrowserHost(ctx context.Context, args []string, stdout io.Writer, stdin io.Reader) error {
 	config, err := parseConfig(args)
 	if err != nil {
@@ -285,7 +291,7 @@ func runBrowserHost(ctx context.Context, args []string, stdout io.Writer, stdin 
 	if config.chromeWSURL != "" || config.attachedLaunch != nil {
 		return fmt.Errorf("serve-browser does not accept attachment options")
 	}
-	instances, err := engine.ChromeInstanceCount(config.workers, runtime.NumCPU(), config.chromeInstances, os.Getenv(engine.ChromeInstancesEnvVar))
+	instances, err := browserHostInstances(config, runtime.NumCPU(), os.Getenv(engine.ChromeInstancesEnvVar))
 	if err != nil {
 		return err
 	}

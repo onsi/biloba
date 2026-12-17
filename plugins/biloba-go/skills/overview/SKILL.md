@@ -9,7 +9,7 @@ Biloba is a browser-testing framework for Go, built on [chromedp](https://github
 
 ## The three principles — and what they mean for your specs
 
-**1. Performance via parallelization.** A shared Chrome process drives one isolated *root tab* (`b`) per Ginkgo parallel process, reused between specs via `b.Prepare()`. Past four processes Biloba launches a few Chromes (one per four processes, at most one per eight cores) and deals the processes out to them; `biloba.ChromeInstances(n)` or `BILOBA_CHROME_INSTANCES` sets the count. → `setup`
+**1. Performance via parallelization.** A shared Chrome serves one isolated *root tab* (`b`) per Ginkgo parallel process, reused between specs via `b.Prepare()`. A big run (more than four processes, on a machine with more than eight cores) gets a few Chromes, each shared by several processes; every process still has its own isolated tab, so nothing a spec sees changes. `biloba.ChromeInstances(n)` or `BILOBA_CHROME_INSTANCES` sets the count. → `setup`
 
 - Run with `ginkgo -p`. Specs must be independent; Biloba's per-tab isolation makes that cheap.
 - `b` is special: never closed, reused spec-to-spec. `b.NewTab()` tabs and spawned tabs are closed by `Prepare()`. → `setup`

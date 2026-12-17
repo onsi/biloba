@@ -16,6 +16,7 @@ Failure *artifacts* (outlines, screenshots, poll trajectory) → `debug-failures
 | Symptom | Cause | Fix | § |
 |---|---|---|---|
 | Passes focused, fails when run with the suite | Network handlers accumulated across an `Ordered` container | assert `hold.Count()`; own `b.NewTab()` | [6](#6-network-handlers-in-an-ordered-container) |
+| Fails only in a big run on a many-core machine | The run is on several Chromes; each process's tab is isolated either way, so suspect load or timing first | hunt with `BILOBA_CHROME_INSTANCES=1` to rule the topology in or out | `flake-hunt` |
 | Fails only under `-p` / load | Single-shot `b.Run` read racing an async settle | `Eventually(b.Run).WithArguments(expr)` | [1](#1-reads-you-take-yourself) |
 | Fails at an assertion, not at the interaction before it | `b.Immediate()` acted a frame early | delete the `Immediate()` | [2](#2-actions-that-dont-poll) |
 | Times out *consistently*, not intermittently | Value is stably wrong — product bug, not a short timeout | read the poll trajectory; fix product-side | [4](#4-layout-geometry-and-document-order) |

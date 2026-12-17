@@ -237,7 +237,7 @@ Consider Biloba's own test suite: at the time of writing it consists of 185 spec
 
 #### Serve your app from a stable origin
 
-Biloba's performance story is reuse across specs - one Chrome process, one reused Root Tab.  There's one more thing worth reusing that isn't Biloba's to reuse for you: **the origin your app is served from.**
+Biloba's performance story is reuse across specs - a shared Chrome, one reused Root Tab.  There's one more thing worth reusing that isn't Biloba's to reuse for you: **the origin your app is served from.**
 
 The Go reflex is one `httptest.NewServer` per spec.  That hands every spec its own server on an ephemeral port, so **every spec serves the app from a new origin and every asset URL changes** - and the renderer starts cold on each navigation.
 
@@ -344,7 +344,7 @@ The same "pragmatic simulation over slow, flakey exactness" philosophy drives wh
 Chrome ships two headless implementations:
 
 - **`chrome-headless-shell`** - the original, lightweight headless build (a thin wrapper around Chromium's `//content` module).  It's fast, has minimal dependencies, and - crucially - lets one Chrome process drive many isolated browser contexts _concurrently_.
-- **"new" headless** (the default meaning of `--headless` in modern Chrome) - the _full, real_ Chrome browser running without a visible window.  It's higher fidelity (pixel-accurate compositing, extensions, the works) but markedly slower per operation, and its real windowing model serializes work on the browser's UI thread - so parallel Ginkgo processes sharing one browser stop scaling.
+- **"new" headless** (the default meaning of `--headless` in modern Chrome) - the _full, real_ Chrome browser running without a visible window.  It's higher fidelity (pixel-accurate compositing, extensions, the works) but markedly slower per operation, and its real windowing model serializes work on the browser's UI thread - so parallel Ginkgo processes sharing a browser stop scaling.
 
 For automated _logic and behavior_ testing - Biloba's whole reason for being - the lightweight shell is the right tool: in Biloba's own suite it is roughly **an order of magnitude faster** and restores the across-process parallelism that makes a Biloba suite fly.  So, **by default, `SpinUpChrome` drives `chrome-headless-shell`.**  This is the browser-level expression of the same trade Biloba makes everywhere: favor fast, stable, good-enough simulation, and let you opt into realism when you actually need it.
 
@@ -452,6 +452,8 @@ Nothing in the bootstrap changes: `SpinUpChrome` writes a connection file for ev
 
 Only a `SpinUpChrome` in a `SynchronizedBeforeSuite` launches several, since that is the one call that serves every process.  Called anywhere else - in a `BeforeSuite`, which runs on every process (see [Bootstrapping: Three Ways](#bootstrapping-three-ways)), or in a spec - it launches one Chrome for its own process.
 
+A headful run (`BILOBA_INTERACTIVE`, see [Debugging](#debugging)) is automatically a single Chrome, however many processes there are: several visible browsers add noise rather than speed.
+
 `biloba.ChromeInstances(n)` asks for exactly `n` instead.  It is clamped to the number of parallel processes, but not to the core cap, so it can ask for more Chromes than the automatic rule would give a small machine:
 
 ```go
@@ -462,7 +464,7 @@ var _ = SynchronizedBeforeSuite(func() {
 })
 ```
 
-The `BILOBA_CHROME_INSTANCES` environment variable sets the count too, and it wins over `ChromeInstances`.  That is the reverse of Biloba's other environment variables, where an option set in code wins (`HeadlessShellPath` over `BILOBA_CHROME_HEADLESS_SHELL`, for example).  The right number of Chromes depends on the machine a run is on rather than on the suite, so it is a choice to make when you run: to try counts out on a new machine, or to pin one in CI.
+The `BILOBA_CHROME_INSTANCES` environment variable sets the count too, and it wins over `ChromeInstances`.  Either one still gets what it asks for in a headful run.  That is the reverse of Biloba's other environment variables, where an option set in code wins (`HeadlessShellPath` over `BILOBA_CHROME_HEADLESS_SHELL`, for example).  The right number of Chromes depends on the machine a run is on rather than on the suite, so it is a choice to make when you run: to try counts out on a new machine, or to pin one in CI.
 
 ```bash
 BILOBA_CHROME_INSTANCES=3 ginkgo -p
@@ -494,7 +496,7 @@ var _ = BeforeEach(func() {
 }, OncePerOrdered)
 ```
 
-When running in parallel, this results in a **shared** browser and a **reused** root tab and is the most-performant configuration with decent, typically good-enough, isolation.
+When running in parallel, this results in a **shared** browser (a few, for a large run) and a **reused** root tab and is the most-performant configuration with decent, typically good-enough, isolation.
 
 You can favor stronger isolation by spinning up a new browser for each parallel process:
 
@@ -4716,7 +4718,7 @@ The configuration outlined above has to be added to your code.  But sometimes yo
 BILOBA_INTERACTIVE=true ginkgo
 ```
 
-Biloba will run with `headless` set to `false` and will emit the failure message when a spec fails and then pause until you send a `^C` signal to end the suite.  The pause comes before the spec's `AfterEach` and cleanup nodes, so the browser still shows the page the spec failed on.  You should generally do this with a small handful of focused spec and only in serial (running in non-headless mode in parallel is... a lot).
+Biloba will run with `headless` set to `false` and will emit the failure message when a spec fails and then pause until you send a `^C` signal to end the suite.  The pause comes before the spec's `AfterEach` and cleanup nodes, so the browser still shows the page the spec failed on.  You should generally do this with a small handful of focused spec and only in serial (running in non-headless mode in parallel is... a lot, which is why a headful run launches a single Chrome unless you ask for more with [`BILOBA_CHROME_INSTANCES`](#running-several-chrome-instances)).
 
 ## Nurturing Maintainable Suites
 
@@ -4808,7 +4810,7 @@ A hunt is a measurement, and a few things can spoil it:
 
 - **Run one hunt at a time, on an otherwise idle machine.**  Two hunts at once, or a hunt next to a build or a second test run (or a second agent), overload the machine and fail unrelated specs all over the suite.  Those failures say nothing about your code.
 - **Don't edit the tree during a hunt.**  Compiling once protects your Go code but not fixtures or assets read from disk at run time.  If many unrelated specs fail in one run and pass in the next, or a run's log has no `SUCCESS!`/`FAIL!` verdict at the end, suspect the run rather than the specs and throw it out.
-- **Hunt at the right parallelism.**  Parallelism widens race windows, which is why a hunt runs with `--procs`.  But Biloba specs spend most of their time waiting on the shared Chrome, so once Chrome saturates the machine's cores, adding processes just produces timeouts that come from the machine.  Run the suite once each at 2, 4, 6, and 8 processes (and on a many-core machine, where a big run gets [several Chromes](#running-several-chrome-instances), 12, 16, and 24) and watch the wall clock: it drops and then flattens.  Hunt where it flattens.
+- **Hunt at the right parallelism.**  Parallelism widens race windows, which is why a hunt runs with `--procs`.  But Biloba specs spend most of their time waiting on the shared Chrome, so once Chrome saturates the machine's cores, adding processes just produces timeouts that come from the machine.  Run the suite once each at 2, 4, 6, and 8 processes (and on a many-core machine, where a big run gets [several Chromes](#running-several-chrome-instances), 12, 16, and 24) and watch the wall clock: it drops and then flattens.  Hunt where it flattens.  If failures show up only in a big run, hunt again with `BILOBA_CHROME_INSTANCES=1` at the same `--procs` to rule the several-Chrome topology in or out.
 - **A focused hunt can't confirm a fix.**  Hunting a single file with `--focus-file` is a fine way to iterate, but it puts every process behind a handful of specs and never produces the cross-file interleavings a full randomized suite does.  On the suite mentioned above, a refactor of a shared test helper passed 20 out of 20 focused runs and then flaked repeatedly in full-suite runs.  For anything that touches shared helpers or fixtures, only a full-suite hunt counts.
 - **Check your visual baselines before you start.**  A failing [`b.HaveScreenshot`](#visual-assertions) uses its entire timeout before it fails.  One visual flake in a hunt costs little, but a stale baseline fails every visual spec on every run and turns a hunt of minutes into hours.  A single run of the suite will tell you if a baseline is stale.
 

@@ -13,7 +13,7 @@ vitest worker 2  ──▶  bilobad  ──┼──▶  a shared Chrome
 vitest worker 3  ──▶  bilobad  ──┘
 ```
 
-This preserves parallelism without launching a browser per test file. Past four workers, `startSharedBrowser` launches a few Chromes (one per four workers, at most one per eight cores) and `connect({chromeConnection})` deals the workers out to them; `chromeInstances` or `BILOBA_CHROME_INSTANCES` sets the count (→ `biloba-vitest:setup`). Each root `Session` owns an isolated browser context. Reuse it across tests with `session.prepare()`; open sibling tabs only for flows that need them.
+This preserves parallelism without launching a browser per test file. A big run (more than four workers, on a machine with more than eight cores) gets a few Chromes, each shared by several workers: `startSharedBrowser` launches them (one per four workers, at most one per eight cores) and `connect({chromeConnection})` deals the workers out to them. `chromeInstances` or `BILOBA_CHROME_INSTANCES` sets the count (→ `biloba-vitest:setup`). Each root `Session` owns an isolated browser context. Reuse it across tests with `session.prepare()`; open sibling tabs only for flows that need them.
 
 ## Principles
 

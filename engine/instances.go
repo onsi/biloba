@@ -21,8 +21,10 @@ const ChromeInstancesEnvVar = "BILOBA_CHROME_INSTANCES"
 // is not nil.  Otherwise the count is automatic: one Chrome per four processes, at most one per eight
 // cores.  One chrome-headless-shell saturates at around four to five cores of rendering, so past four
 // processes a second browser removes contention, while past one Chrome per eight cores more only add
-// load.  Whatever chose it, the count is at least one and never more than procs.
-func ChromeInstanceCount(procs, cores int, explicit *int, env string) (int, error) {
+// load.  A headful run (a visible browser, someone watching it) is automatically one Chrome, as extra
+// windows are noise rather than speed; only explicit and env ask for more.  Whatever chose it, the
+// count is at least one and never more than procs.
+func ChromeInstanceCount(procs, cores int, headful bool, explicit *int, env string) (int, error) {
 	var n int
 	if env = strings.TrimSpace(env); env != "" {
 		parsed, err := strconv.Atoi(env)
@@ -32,6 +34,8 @@ func ChromeInstanceCount(procs, cores int, explicit *int, env string) (int, erro
 		n = parsed
 	} else if explicit != nil {
 		n = *explicit
+	} else if headful {
+		n = 1
 	} else {
 		n = min(ceilDiv(procs, 4), ceilDiv(cores, 8))
 	}

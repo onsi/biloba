@@ -47,12 +47,12 @@ var _ = BeforeEach(func() {
 ```
 
 - `GinkgoT()` is the seam: Chrome errors become suite failures.
-- `SpinUpChrome` runs **once** (process 1) and writes connection info to disk; `ConnectToChrome` runs on **every** parallel process and opens that process's reusable root tab `b`.
+- `SpinUpChrome` runs **once** (process 1) and writes connection info to disk (a file per process, naming the Chrome that process drives); `ConnectToChrome` runs on **every** parallel process and opens that process's reusable root tab `b`.
 - `b.Prepare()` resets `b` between specs (closes other tabs, clears state, navigates to `about:blank`). `OncePerOrdered` keeps it from resetting between `It`s inside an `Ordered` container — which is also why network/dialog handlers **accumulate** inside an `Ordered` block (see `flaky-specs`).
 
 ## 2. Get `chrome-headless-shell`
 
-`SpinUpChrome` drives **`chrome-headless-shell`** by default — the lightweight headless build that is ~an order of magnitude faster and lets one Chrome process drive many isolated contexts in parallel. It's a standalone binary, separate from your Chrome install. Lookup order:
+`SpinUpChrome` drives **`chrome-headless-shell`** by default — the lightweight headless build that is ~an order of magnitude faster and lets one Chrome process drive many isolated contexts in parallel (a big run gets a few Chromes; see `ChromeInstances` below). It's a standalone binary, separate from your Chrome install. Lookup order:
 
 1. `biloba.HeadlessShellPath("/path/to/chrome-headless-shell")`
 2. `BILOBA_CHROME_HEADLESS_SHELL` env var
@@ -148,7 +148,7 @@ Then pick one of two shapes deliberately — different trades, not better and wo
 - `biloba.ChromeSandbox(enabled)` — override the automatic Linux `--no-sandbox` decision (see above).
 - `biloba.ChromeSwiftShader(enabled)` — override the default `--enable-unsafe-swiftshader` (on in both headless modes; see **WebGL** above).
 - `biloba.ChromeGPU(enabled)` — opt in to hardware WebGL with `--enable-gpu` in headless Chrome (off by default; SwiftShader stays on as the fallback).
-- `biloba.ChromeInstances(n)` — how many Chromes the parallel processes are dealt across (process `p` drives Chrome `(p-1) mod n`), clamped to the process count. Without it the count is automatic: one per four processes, at most one per eight cores, so small runs and small machines (most CI) keep one; a run with more than one prints one line saying how many it launched. The `BILOBA_CHROME_INSTANCES` env var wins over the option — unlike Biloba's other env vars, because the right count belongs to the machine, so sweep it at run time (`BILOBA_CHROME_INSTANCES=3 ginkgo -p`) and pin what you find in CI. Only a `SpinUpChrome` in `SynchronizedBeforeSuite` launches several; the bootstrap doesn't change.
+- `biloba.ChromeInstances(n)` — how many Chromes the parallel processes are dealt across (process `p` drives Chrome `(p-1) mod n`), clamped to the process count. Without it the count is automatic: one per four processes, at most one per eight cores, so small runs and small machines (most CI) keep one, and a headful run (`BILOBA_INTERACTIVE`) is automatically one; a run with more than one prints one line saying how many it launched. The option, or the `BILOBA_CHROME_INSTANCES` env var, still gets what it asks for in a headful run. The env var wins over the option — unlike Biloba's other env vars, because the right count belongs to the machine, so sweep it at run time (`BILOBA_CHROME_INSTANCES=3 ginkgo -p`) and pin what you find in CI. Only a `SpinUpChrome` in `SynchronizedBeforeSuite` launches several; the bootstrap doesn't change.
 
 `ConnectToChrome(GinkgoT(), ...)` carries Biloba-specific config — mostly failure artifacts (outlines, screenshots, inline images) → `debug-failures`. Under CI or an AI agent, **failure artifacts need zero config**: Biloba auto-detects and emits a DOM outline plus screenshot files on disk.
 

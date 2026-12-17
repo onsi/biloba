@@ -116,6 +116,16 @@ setInterval(() => {}, 1000);
       expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--workers=9"]);
     });
 
+    it("tells the host the mode along with the worker count, so a headful run is planned as one Chrome there", async () => {
+      // The count is the engine's rule, applied by the host: headful is automatically one Chrome,
+      // and chromeInstances or BILOBA_CHROME_INSTANCES still ask for more (cmd/bilobad's specs).
+      const {executable, argumentsPath} = await fakeHost({wsURL: chromes[0], launch});
+
+      browser = await startSharedBrowser({executable, mode: "headful", maxWorkers: 16, output: () => {}});
+
+      expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--workers=16", "--chrome-mode=headful"]);
+    });
+
     it("reads a host that lists no wsURLs as one Chrome", async () => {
       const {executable} = await fakeHost({wsURL: chromes[0], launch});
       browser = await startSharedBrowser({executable, output: () => {}});

@@ -187,7 +187,7 @@ Fast browser test suites foster better discipline and open the door to more stab
 
 ### What about Lightpanda?
 
-[Lightpanda](https://github.com/lightpanda-io/browser) is a headless browser built for automation that speaks the Chrome DevTools Protocol. We pointed Biloba at it and ran Biloba's own suite plus the real-world app suite described above. The gains were modest. Specs that passed on both browsers ran about 1.5× faster in Biloba's suite and about 1.2× faster in the real-world app. Biloba already avoids most of what makes Chrome slow: it reuses tabs on one shared chrome-headless-shell, and a round trip to Chrome takes well under a millisecond. Most of a spec's time goes to the app's own JavaScript, which runs on V8 in both browsers, and to its server.
+[Lightpanda](https://github.com/lightpanda-io/browser) is a headless browser built for automation that speaks the Chrome DevTools Protocol. We pointed Biloba at it and ran Biloba's own suite plus the real-world app suite described above. The gains were modest. Specs that passed on both browsers ran about 1.5× faster in Biloba's suite and about 1.2× faster in the real-world app. Biloba already avoids most of what makes Chrome slow: it reuses tabs on a shared chrome-headless-shell, and a round trip to Chrome takes well under a millisecond. Most of a spec's time goes to the app's own JavaScript, which runs on V8 in both browsers, and to its server.
 
 The cost was steep: 17% of Biloba's specs and 28% of the real-world app's specs failed. Lightpanda has no layout engine, so element geometry, viewport and scroll checks don't work, and neither do visibility checks that depend on layout. Screenshots aren't real renders, so visual regression is out. Each connection gets one page, so there are no new or spawned tabs. Downloads, much of network interception, the accessibility tree and realistic input are also missing. If you'd still like a faster DOM-only lane built on Lightpanda, [open an issue](https://github.com/onsi/biloba/issues) and we can explore it.
 
@@ -232,7 +232,7 @@ Set up Biloba (https://github.com/onsi/biloba) browser tests with Vitest for thi
      claude plugin marketplace add onsi/biloba --scope project
      claude plugin install biloba-vitest@biloba --scope project
    If the biloba-vitest skills aren't available in this session afterwards, stop and ask me to restart Claude Code, then carry on from step 2.
-2. Read the biloba-vitest:overview and biloba-vitest:setup skills and follow setup: add vitest and biloba as dev dependencies with this project's package manager, run npx biloba install-chrome, start one shared Chrome in Vitest's global setup, and connect a session per test file.
+2. Read the biloba-vitest:overview and biloba-vitest:setup skills and follow setup: add vitest and biloba as dev dependencies with this project's package manager, run npx biloba install-chrome, start the shared Chrome in Vitest's global setup, and connect a session per test file.
 3. Work out how the tests should start and serve the app (ask me if it isn't obvious). Then write a first test against a real page with biloba-vitest:write-tests.
 4. Run the suite until it passes, gitignore the failure screenshots directory, add a script to package.json that runs it, and tell me how to run it myself.
 ```
@@ -247,7 +247,7 @@ The same instinct shapes `b.HaveScreenshot`, Biloba's visual-regression matcher:
 
 ## Vitest Support
 
-Biloba's TypeScript client lets a `vitest` suite drive Chrome through Biloba.  Read [**Biloba for Vitest**](https://onsi.github.io/biloba/vitest.html) to learn more.  Each `vitest` worker process spawns a small [Go daemon](https://onsi.github.io/biloba/vitest.html#why-theres-a-daemon) (`bilobad`) and talks to it over framed JSON on stdin/stdout.  Every daemon attaches to one shared Chrome — the same "one browser, one isolated tab per parallel process" model that makes the Go suites fast.
+Biloba's TypeScript client lets a `vitest` suite drive Chrome through Biloba.  Read [**Biloba for Vitest**](https://onsi.github.io/biloba/vitest.html) to learn more.  Each `vitest` worker process spawns a small [Go daemon](https://onsi.github.io/biloba/vitest.html#why-theres-a-daemon) (`bilobad`) and talks to it over framed JSON on stdin/stdout.  Every daemon attaches to a shared Chrome — the same "a shared browser, one isolated tab per parallel process" model that makes the Go suites fast.  (A big run gets a few shared Chromes, by one rule both clients share.)
 
 To [get started](https://onsi.github.io/biloba/vitest.html#getting-set-up):
 
@@ -374,7 +374,7 @@ describe("a simple chat app", () => {
 
 ### Running Vitest Tests
 
-Start one Chrome for the whole run in vitest's global setup and hand its connection to the workers.  Register that setup — and a process pool, so each test file really is its own worker with its own daemon — in your vitest config:
+Start the shared Chrome for the whole run in vitest's global setup and hand its connection to the workers.  Register that setup — and a process pool, so each test file really is its own worker with its own daemon — in your vitest config:
 
 ```ts
 // vitest.config.ts
@@ -398,7 +398,7 @@ npx vitest           # watch mode
 npx vitest run chat  # just the files whose path matches "chat"
 ```
 
-Every worker shares the one Chrome that global setup started, so adding workers costs a daemon and a tab rather than a browser.  See the [setup section of the Vitest docs](https://onsi.github.io/biloba/vitest.html#getting-set-up) for the `global-setup.ts` and per-file `connect`/`openSession` boilerplate.
+Every worker shares the Chrome that global setup started (a big run gets a few, each shared by several workers), so adding workers costs a daemon and a tab rather than a browser.  See the [setup section of the Vitest docs](https://onsi.github.io/biloba/vitest.html#getting-set-up) for the `global-setup.ts` and per-file `connect`/`openSession` boilerplate.
 
 ---
 

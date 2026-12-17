@@ -266,7 +266,7 @@ func ChromeGPU(enabled bool) SpinUpOption {
 /*
 ChromeInstances sets how many Chromes SpinUpChrome launches.  The Ginkgo parallel processes are spread across them round-robin: process p drives Chrome (p-1) mod n.
 
-Without it the count is automatic: one Chrome per four parallel processes, at most one per eight CPU cores, and at least one - so a run of four or fewer processes, or a run on a machine with eight or fewer cores, keeps a single shared Chrome.  ChromeInstances(n) asks for exactly n, clamped to the number of parallel processes (and at least 1) but not to the core cap.
+Without it the count is automatic: one Chrome per four parallel processes, at most one per eight CPU cores, and at least one - so a run of four or fewer processes, or a run on a machine with eight or fewer cores, keeps a single shared Chrome.  A headful run (BILOBA_INTERACTIVE) is automatically a single Chrome too.  ChromeInstances(n) asks for exactly n, clamped to the number of parallel processes (and at least 1) but not to the core cap.
 
 Only a SpinUpChrome in a SynchronizedBeforeSuite, which serves every process, launches several; called anywhere else (a BeforeSuite on every process, or a spec) it launches one Chrome for its own process.
 
@@ -537,7 +537,9 @@ func chromeInstanceCount(cfg *spinUpConfig, parallelTotal int) (int, error) {
 	if !spinUpServesEveryProcess() {
 		parallelTotal = 1
 	}
-	return engine.ChromeInstanceCount(parallelTotal, numCPU(), cfg.instances, os.Getenv(engine.ChromeInstancesEnvVar))
+	// BILOBA_INTERACTIVE launches a visible browser, which the automatic count keeps to one Chrome.
+	headful := os.Getenv("BILOBA_INTERACTIVE") != ""
+	return engine.ChromeInstanceCount(parallelTotal, numCPU(), headful, cfg.instances, os.Getenv(engine.ChromeInstancesEnvVar))
 }
 
 // launchedChrome is one Chrome SpinUpChrome started.  launched is set whenever the process started,

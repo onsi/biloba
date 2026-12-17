@@ -2,7 +2,7 @@
 
 ### Features
 
-- A large parallel run now gets several Chromes: one per four parallel processes (Ginkgo processes or Vitest workers), at most one per eight CPU cores, so runs of four or fewer processes and machines with eight or fewer cores keep one. Processes are dealt to Chromes round-robin with no change to either client's bootstrap. Go's `ChromeInstances(n)` and TypeScript's `chromeInstances` on `startSharedBrowser` set the count, and the `BILOBA_CHROME_INSTANCES` environment variable overrides both. `startSharedBrowser` also takes `maxWorkers`, to plan for the run's real worker count.
+- A large parallel run now gets several Chromes: one per four parallel processes (Ginkgo processes or Vitest workers), at most one per eight CPU cores, so runs of four or fewer processes, machines with eight or fewer cores, and headful runs keep one. Processes are dealt to Chromes round-robin with no change to either client's bootstrap. Go's `ChromeInstances(n)` and TypeScript's `chromeInstances` on `startSharedBrowser` set the count, and the `BILOBA_CHROME_INSTANCES` environment variable overrides both. `startSharedBrowser` also takes `maxWorkers`, to plan for the run's real worker count.
 
 ### Fixes
 

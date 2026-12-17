@@ -36,7 +36,7 @@ Selectors: CSS strings, `XPath` (`xpath`), or `Locator`s. `b.Immediate()` opts o
 
 ## Lifecycle
 
-- `biloba.SpinUpChrome(GinkgoT(), ...SpinUpOption)` — start Chrome (process 1). Options: `HighFidelityHeadless()`, `AutoInstallHeadlessShell()`, `HeadlessShellPath(p)`, `StartingWindowSize(w,h)`, `ChromeFlags(...)`, `ChromeSandbox(enabled)` (overrides the automatic Linux `--no-sandbox`), `ChromeSwiftShader(enabled)` (overrides the default `--enable-unsafe-swiftshader`), `ChromeGPU(enabled)` (opts in to hardware WebGL; off by default). → `setup`
+- `biloba.SpinUpChrome(GinkgoT(), ...SpinUpOption)` — start Chrome (process 1; a large parallel run gets several, and each process connects to its own). Options: `HighFidelityHeadless()`, `AutoInstallHeadlessShell()`, `HeadlessShellPath(p)`, `StartingWindowSize(w,h)`, `ChromeFlags(...)`, `ChromeSandbox(enabled)` (overrides the automatic Linux `--no-sandbox`), `ChromeSwiftShader(enabled)` (overrides the default `--enable-unsafe-swiftshader`), `ChromeGPU(enabled)` (opts in to hardware WebGL; off by default), `ChromeInstances(n)` (how many Chromes the parallel processes are dealt across; automatic by default, `BILOBA_CHROME_INSTANCES` overrides it; only in a `SynchronizedBeforeSuite`). → `setup`
 - `biloba.ConnectToChrome(GinkgoT(), ...BilobaConfig)` — open this process's root tab `b`. Config → `debug-failures`
 - `b.Prepare()` — reset the root tab between specs (`BeforeEach`, `OncePerOrdered`).
 - `b.Context` — the tab's `chromedp` context (escape hatch).

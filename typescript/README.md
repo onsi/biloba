@@ -39,7 +39,7 @@ vitest worker 2  ──▶  bilobad  ──┼──▶  a shared Chrome
 vitest worker 3  ──▶  bilobad  ──┘
 ```
 
-A run with more than four workers gets a few shared Chromes (one per four workers, at most one per eight cores), and `connect({chromeConnection})` deals the workers out to them by Vitest worker number.  `chromeInstances` on `startSharedBrowser`, or `BILOBA_CHROME_INSTANCES` (which wins), sets the count.
+A big run (more than four workers, on a machine with more than eight cores) gets a few shared Chromes (one per four workers, at most one per eight cores; a headful run gets one), and `connect({chromeConnection})` deals the workers out to them by Vitest worker number.  `chromeInstances` on `startSharedBrowser`, or `BILOBA_CHROME_INSTANCES` (which wins), sets the count.
 
 Polling happens on the daemon.  An assertion with a 1s timeout and a 5ms interval is *one* request, not two hundred - the retry loop runs next to Chrome and answers once with the outcome and the trajectory it took.
 

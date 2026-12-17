@@ -89,10 +89,12 @@ func debuggerAnswers(webSocketURL string) bool {
 
 var _ = Describe("ChromeInstances", func() {
 	// These specs stand in for process 1's SynchronizedBeforeSuite, and start from an unset
-	// BILOBA_CHROME_INSTANCES (a run under BILOBA_CHROME_INSTANCES=n proves the suite on n Chromes).
-	// OncePerOrdered, so an Ordered container's BeforeAll sees both, and both are restored after it.
+	// BILOBA_CHROME_INSTANCES (a run under BILOBA_CHROME_INSTANCES=n proves the suite on n Chromes)
+	// and BILOBA_INTERACTIVE.  OncePerOrdered, so an Ordered container's BeforeAll sees all of it, and
+	// all of it is restored after.
 	BeforeEach(func() {
 		GinkgoT().Setenv("BILOBA_CHROME_INSTANCES", "")
+		GinkgoT().Setenv("BILOBA_INTERACTIVE", "")
 		DeferCleanup(biloba.SetSpinUpServesEveryProcessForTest(true))
 	}, OncePerOrdered)
 
@@ -117,6 +119,20 @@ var _ = Describe("ChromeInstances", func() {
 			Ω(count(9)).Should(Equal(2))
 			DeferCleanup(biloba.SetNumCPUForTest(4))
 			Ω(count(16)).Should(Equal(1))
+		})
+
+		It("is automatically one for a headful (BILOBA_INTERACTIVE) run, however large", func() {
+			GinkgoT().Setenv("BILOBA_INTERACTIVE", "true")
+			Ω(count(35)).Should(Equal(1))
+			Ω(count(8)).Should(Equal(1))
+		})
+
+		It("is still what the option or BILOBA_CHROME_INSTANCES asks for in a headful run", func() {
+			GinkgoT().Setenv("BILOBA_INTERACTIVE", "true")
+			Ω(count(8, biloba.ChromeInstances(3))).Should(Equal(3))
+			GinkgoT().Setenv("BILOBA_CHROME_INSTANCES", "2")
+			Ω(count(8, biloba.ChromeInstances(3))).Should(Equal(2))
+			Ω(count(35)).Should(Equal(2))
 		})
 
 		It("is the option's value, which is not capped by the cores", func() {

@@ -32,7 +32,7 @@ A timeout whose message ends `This tab's page clock is paused at <t>; timers and
 | `JAVASCRIPT_ERROR` | Page evaluation threw. |
 | `INVALID_ARGUMENT` | The request itself is malformed (e.g. a cookie with no domain and no navigated origin). |
 | `PAGE_CRASHED` | This session's renderer died; the browser is fine. Navigate again to recover. Chrome can take several seconds to announce a crash on Linux, and a call in that window fails with a different code; navigate after `PAGE_CRASHED`, not before, since a navigation sent before the announcement may leave the session dead. |
-| `BROWSER_GONE` | The shared Chrome exited or crashed. |
+| `BROWSER_GONE` | The shared Chrome this worker drives exited or crashed (on a big run, one of several; the workers on the others are unaffected). |
 | `DRIVER_CLOSED` | This worker's daemon died; inspect `daemonDetail` and stderr. |
 
 The crash codes exist because Chrome just stops answering calls to a dead renderer or browser; without them a crash would read as an assertion that never came true. Do not turn crash codes into assertion timeouts. They identify which layer died and whether recovery is possible.

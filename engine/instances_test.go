@@ -19,7 +19,7 @@ var _ = Describe("ChromeInstanceCount", Label("no-browser"), func() {
 
 	DescribeTable("how many Chromes a run launches",
 		func(procs, cores int, explicit *int, env string, expected int) {
-			count, err := engine.ChromeInstanceCount(procs, cores, explicit, env)
+			count, err := engine.ChromeInstanceCount(procs, cores, false, explicit, env)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(count).To(Equal(expected))
 		},
@@ -57,9 +57,26 @@ var _ = Describe("ChromeInstanceCount", Label("no-browser"), func() {
 		Entry("blank env is unset", 8, 36, n(2), "  ", 2),
 	)
 
+	DescribeTable("how many Chromes a headful run launches",
+		func(procs, cores int, explicit *int, env string, expected int) {
+			count, err := engine.ChromeInstanceCount(procs, cores, true, explicit, env)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(count).To(Equal(expected))
+		},
+		// automatic: one, however large the run
+		Entry("automatic, 35 processes on 36 cores", 35, 36, nil, "", 1),
+		Entry("automatic, 8 processes on 36 cores", 8, 36, nil, "", 1),
+		// explicit and env still get what they ask for
+		Entry("explicit", 8, 36, n(3), "", 3),
+		Entry("explicit beyond procs", 3, 36, n(5), "", 3),
+		Entry("env", 35, 36, nil, "4", 4),
+		Entry("env beats explicit", 8, 36, n(2), "3", 3),
+		Entry("explicit one", 8, 36, n(1), "", 1),
+	)
+
 	DescribeTable("rejects an invalid BILOBA_CHROME_INSTANCES",
 		func(env string) {
-			_, err := engine.ChromeInstanceCount(8, 36, nil, env)
+			_, err := engine.ChromeInstanceCount(8, 36, false, nil, env)
 			Expect(err).To(MatchError(ContainSubstring("BILOBA_CHROME_INSTANCES must be a positive integer, got %q", env)))
 		},
 		Entry("not a number", "many"),

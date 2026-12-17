@@ -136,7 +136,7 @@ Every command Biloba sends Chrome runs under a deadline, so an unresponsive brow
 | `page_crashed: this tab's renderer crashed` | Chrome reported the crash (promptly on macOS, several seconds later on Linux). From then on every command on the tab but a navigation fails at once with this, and a command waiting on the renderer when the report arrives is interrupted with it | usually the page itself (OOM, a bad WASM/canvas path). Recoverable: navigate once you've seen `page_crashed` (a navigation sent before the announcement can leave the tab dead on Linux), or move to `b.NewTab()` |
 | `tab_closed: this tab was closed` | Chrome detached the tab: the page closed itself (`window.close()`), its opener closed it, or `Close()` did. Every command on it fails at once with this, a navigation included, and one already waiting when it closes is interrupted | not recoverable: a spec that closes a popup on purpose should stop using that tab (its `Close()` still succeeds); otherwise find what closed it, and run the rest of the spec on another tab |
 | `frame_detached: the document this frame handle was found in is gone` | the frame handle's iframe was removed or navigated, or its tab navigated or `Prepare()`d, since `b.Frame` found it | a handle belongs to one document: call `b.Frame(...)` again after whatever replaces the frame, and don't carry a handle across that change |
-| `browser_gone: the connection to Chrome is closed` | the browser process exited — crashed, OOM-killed, or reaped | not recoverable; the rest of the suite will fail too. Check the machine's memory and whether anything is killing Chrome |
+| `browser_gone: the connection to Chrome is closed` | the browser process exited — crashed, OOM-killed, or reaped | not recoverable; the rest of the specs on that Chrome will fail too (on a big run that is the processes sharing it, one Chrome of several). Check the machine's memory and whether anything is killing Chrome |
 
 The deadline is generous on purpose (a healthy command answers in milliseconds), so hitting it is a real signal, not a tight-timeout artifact. `WithTimeout` doesn't move it: that knob bounds how long Biloba keeps *retrying*, which is a different question from whether Chrome is alive.
 
@@ -188,7 +188,7 @@ Keep the `?? null` so a crashed page doesn't turn the snapshot itself into a fai
 | `BILOBA_OUTLINE_MAX=131072` | raise the outline byte cap; `0`/`off` = no truncation |
 | `BILOBA_INLINE_SCREENSHOTS=iterm\|kitty\|sixel\|none` | force an inline-image protocol, or `none` to disable the blob (the file path is still printed — use `none` in CI and in Claude Code, where base64 is noise) |
 | `BILOBA_PROBE_TERMINAL=true` | actively query the TTY for Sixel support when env detection finds nothing |
-| `BILOBA_INTERACTIVE=true` | headful high-fidelity run that pauses on failure until `^C` |
+| `BILOBA_INTERACTIVE=true` | headful high-fidelity run (one Chrome, unless `BILOBA_CHROME_INSTANCES` says otherwise) that pauses on failure until `^C` |
 
 Inline images are auto-detected (Kitty, iTerm2, Sixel/VS Code) and only emitted when the terminal supports them.
 

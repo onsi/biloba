@@ -8,7 +8,7 @@ Pre-1.0: the public API may shift. Read `docs/index.md` for the canonical narrat
 
 Every design decision traces back to one of these. When in doubt, weigh changes against them:
 
-1. **Performance via parallelization.** One shared Chrome process; each Ginkgo parallel process drives its own isolated *root tab* (`b`), reused between specs via `b.Prepare()`. Creating tabs is cheaper than creating browsers; reusing a tab is cheaper than creating one.
+1. **Performance via parallelization.** A shared Chrome (one, or a few for large parallel runs, by a rule both clients share); each Ginkgo parallel process drives its own isolated *root tab* (`b`), reused between specs via `b.Prepare()`. Creating tabs is cheaper than creating browsers; reusing a tab is cheaper than creating one.
 
 2. **Stability via pragmatism.** Biloba favors a good-enough simulation over realistic emulation. A click is `element.click()` after synchronous, atomic visibility/enabled checks run *in the browser* — not scroll-into-view + compute centroid + dispatch mouse events across multiple async round-trips. Atomicity in single-threaded JS is what kills flakiness *within an attempt*; **poll-by-default** (every action/getter retries until the deadline — see the dual-API section) is what kills it *across* attempts. We knowingly trade away a class of realism bugs (occlusion, scroll) for speed and stability, and tell users they can drop to `chromedp` when they want the realistic path.
 
@@ -20,7 +20,7 @@ Every design decision traces back to one of these. When in doubt, weigh changes 
 - **Selectors.** A `selector any` is either a CSS string, or an `XPath` (a `string` type built by the `b.XPath()` DSL in `xpath.go`). The bridge prefixes `s` for CSS and `x` for XPath. Never fetch-then-act on an element handle — always pass a selector into the action so the find-and-act happens atomically in one JS snippet.
 - **Frames.** `>>>` reaches same-origin iframes. A cross-origin iframe gets a *frame handle* — `b.Frame(query)` in Go, `session.waitForFrame()` in TypeScript — scoped to one frame document: evaluation is pinned to that document's JavaScript context (`engine.ScopeToFrameContext`), and a handle whose document is gone fails as stale rather than acting on its replacement. Same-process frames share their tab's renderer attachment, so pointer points and screenshot clips are translated into the tab (`engine/frame_geometry.go`, used by both clients) and tab-level commands are refused on a frame (`refusedOnFrame` in Go, `tabOnly` in the engine) — otherwise they would act on the embedding page. Out-of-process frames (full Chrome runs cross-site frames in their own target) are reached through an attachment to that target (`engine.AttachFrameTargetContext`). A frame feature lands in both clients together.
 - **Tabs.** `b` is the reusable root tab (never closed). `b.NewTab()` makes an isolated tab (its own `BrowserContextID`, i.e. incognito-like). Spawned tabs inherit their opener's context. `b.Prepare()` closes everything but the root and resets state.
-- **TypeScript client.** `typescript/` (the `biloba` npm package) spawns one `bilobad` (`cmd/bilobad/`) per Vitest worker and speaks the framed JSON protocol in `protocol/`, whose TypeScript types are generated from the Go wire structs (`go generate ./protocol`). `bilobad` drives Chrome through `engine/`, the runner-neutral core. `engine/biloba.js` is a generated copy of `biloba.js` (and `engine/clock.js` of `clock.js`, the page clock): run `go generate ./engine` after editing either, so a change reaches both clients.
+- **TypeScript client.** `typescript/` (the `biloba` npm package) spawns one `bilobad` (`cmd/bilobad/`) per Vitest worker and speaks the framed JSON protocol in `protocol/`, whose TypeScript types are generated from the Go wire structs (`go generate ./protocol`). `bilobad` drives Chrome through `engine/`, the runner-neutral core; Vitest's global setup launches the shared Chrome(s) with `bilobad serve-browser`, and each worker attaches to one by `VITEST_POOL_ID`. `engine/biloba.js` is a generated copy of `biloba.js` (and `engine/clock.js` of `clock.js`, the page clock): run `go generate ./engine` after editing either, so a change reaches both clients.
 - **chromedp escape hatch.** Every tab exposes `b.Context`; Biloba deliberately does not hide chromedp/cdproto. CDP features Biloba doesn't wrap (e.g. CPU throttling) are expected to be done through `b.Context` until/unless Biloba grows native support. A feature one client has and the other lacks is a parity gap to close through a shared engine helper, not an escape-hatch recipe.
 
 ## The dual immediate/matcher API convention
@@ -49,7 +49,7 @@ make test     # or: ginkgo -r -p --randomize-all --randomize-suites
 ```
 
 Repo-specific testing conventions (see `biloba_suite_test.go`):
-- A shared `b` is set up in `SynchronizedBeforeSuite` (spin up Chrome on process 1, connect on all). `b.Prepare()` runs in a `BeforeEach` with `OncePerOrdered`.
+- A shared `b` is set up in `SynchronizedBeforeSuite` (spin up Chrome — or several, for a large run — on process 1, connect on all). `b.Prepare()` runs in a `BeforeEach` with `OncePerOrdered`.
 - Specs serve HTML from `./fixtures/*.html` via a `ghttp` server at `fixtureServer`. Add a fixture file when you need new DOM to test against.
 - Biloba is wired to a custom `*bilobaT` (`gt`) that **captures** `Fatal`/`Fatalf` into `gt.failures` instead of aborting. To assert that a Biloba call *should* fail the test, call it and then `ExpectFailures(<string or matcher>...)`. An `AfterEach` guards that every expected failure was asserted.
 - Use the `no-browser` label only for specs that never touch the browser. Under a `no-browser` label filter the root and engine suites start no Chrome, so `b` (and engine's `browser`) is nil: a labelled spec must not touch `b`, `ConnectToChrome` or `browser`. `make test-no-browser` (or `--label-filter=no-browser`) is the fast, Chrome-free loop.
@@ -59,7 +59,7 @@ Repo-specific testing conventions (see `biloba_suite_test.go`):
 
 | Concern | Go | Test |
 |---|---|---|
-| Setup, config, Chrome lifecycle | `biloba.go` | `biloba_suite_test.go` |
+| Setup, config, Chrome lifecycle; how many Chromes a run launches (`ChromeInstances`, `BILOBA_CHROME_INSTANCES`; shared by both clients) | `biloba.go`; engine: `engine/instances.go`; TypeScript: `typescript/src/internal/browser-manager.ts` | `biloba_suite_test.go`, `chrome_instances_test.go`; `engine/instances_test.go`; `typescript/test/chrome-instances.test.ts` |
 | CDP dispatch, the `runCDP` deadline backstop | `cdp.go` | `cdp_test.go`, `cdp_internal_test.go` |
 | Poll config (`WithTimeout`/`WithPolling`/`WithContext`/`Immediate`) and `pollOrImmediate`; the four-bucket guards | `polling.go` | `polling_guards_test.go` |
 | DOM query/interaction methods & matchers | `dom.go` | `dom_test.go` |
