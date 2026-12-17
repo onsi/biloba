@@ -225,12 +225,25 @@ var _ = Describe("Key events a typed key produces", func() {
 		Ω("#cancels-enter").Should(b.HaveValue("a"))
 	})
 
+	It("adds no paragraph of the browser's own to an editor that handles Enter on keydown, as CodeMirror does", func() {
+		b.Type("#handles-enter", biloba.Keys.Enter)
+		Eventually("#events li").Should(b.EachHaveInnerText("keydown:Enter", "keyup:Enter"))
+		Ω("#handles-enter p").Should(b.EachHaveInnerText("one two", "handled"))
+	})
+
 	Describe("a keydown the page leaves alone", func() {
 		It("types a newline into a textarea on Enter", func() {
 			b.Type("#plain-textarea", biloba.Keys.Enter)
 			Eventually("#events li").Should(b.EachHaveInnerText(
 				"keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "input:insertLineBreak", "keyup:Enter"))
 			Ω("#plain-textarea").Should(b.HaveValue("\n"))
+		})
+
+		It("splits the paragraph in a contenteditable on Enter", func() {
+			b.Type("#plain-editable", biloba.Keys.Enter)
+			Eventually("#events li").Should(b.EachHaveInnerText(
+				"keydown:Enter", "keypress:Enter", "beforeinput:insertParagraph", "input:insertParagraph", "keyup:Enter"))
+			Ω("#plain-editable p").Should(b.HaveCount(2))
 		})
 
 		It("types a printable key", func() {

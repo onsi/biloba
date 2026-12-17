@@ -24,6 +24,12 @@
         <input id="solo-input" type="text" data-log />
     </form>
 
+    <!-- an editor that cancels nothing: Enter splits the paragraph -->
+    <div id="plain-editable" contenteditable data-log><p>one two</p></div>
+
+    <!-- an editor that handles Enter itself on keydown and cancels it, as CodeMirror does, so the browser must not add a paragraph of its own -->
+    <div id="handles-enter" contenteditable data-log><p>one two</p></div>
+
     <!-- every event a field sees, in order, as type:key (key events) or type:inputType (input events) -->
     <ol id="events"></ol>
 
@@ -46,6 +52,11 @@
 
         document.getElementById("cancels-enter").addEventListener("keydown", (e) => {
             if (e.key === "Enter") e.preventDefault()
+        })
+        document.getElementById("handles-enter").addEventListener("keydown", (e) => {
+            if (e.key !== "Enter") return
+            e.preventDefault()
+            e.currentTarget.querySelector("p").insertAdjacentHTML("afterend", "<p>handled</p>")
         })
         document.getElementById("cancels-every-key").addEventListener("keydown", (e) => e.preventDefault())
 
