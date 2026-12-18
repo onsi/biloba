@@ -954,6 +954,16 @@ var _ = Describe("DOM manipulators and matchers", func() {
 					b.Immediate().SetValue("#text-input", b.ValueLabel("nope"))
 					ExpectFailures(ContainSubstring("ValueLabel is only supported for <select> elements: #text-input"))
 				})
+
+				It("refuses it at once rather than polling until the timeout", func() {
+					start := time.Now()
+					b.WithTimeout(10*time.Second).SetValue("#text-input", b.ValueLabel("nope"))
+					ExpectFailures(SatisfyAll(
+						ContainSubstring("ValueLabel is only supported for <select> elements: #text-input"),
+						Not(ContainSubstring("Timed out after")),
+					))
+					Ω(time.Since(start)).Should(BeNumerically("<", 5*time.Second))
+				})
 			})
 
 			Context("when the input is a controlled (React/Vue-style) input", func() {
@@ -1023,6 +1033,16 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			It("fails if not provided a boolean value", func() {
 				b.Immediate().SetValue("#red", "true")
 				ExpectFailures(ContainSubstring("Checkboxes only accept boolean values: #red"))
+			})
+
+			It("refuses a non-boolean at once, before waiting for the checkbox to be visible", func() {
+				start := time.Now()
+				b.WithTimeout(10*time.Second).SetValue("#green", "true")
+				ExpectFailures(SatisfyAll(
+					ContainSubstring("Checkboxes only accept boolean values: #green"),
+					Not(ContainSubstring("Timed out after")),
+				))
+				Ω(time.Since(start)).Should(BeNumerically("<", 5*time.Second))
 			})
 		})
 

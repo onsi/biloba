@@ -51,6 +51,9 @@ type HandlerResponse struct {
 	// Fatal marks an error no amount of polling can fix: the selector names a pseudo-element, which only
 	// the computed-style reads accept.
 	Fatal bool `json:"fatal"`
+	// Argument marks a fatal error as an argument the element can never take (a ValueLabel on a text
+	// input) rather than a selector that can never work.
+	Argument bool `json:"argument"`
 	// Multiple marks a getValue result as a <select multiple>'s selected values; MultipleEach marks which
 	// matches of getValueForEach are one.  Only the Go client reads them, to type those arrays as []string.
 	Multiple     bool   `json:"multiple"`

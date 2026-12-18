@@ -339,6 +339,17 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			Expect("#check-input").NotTo(b.BeChecked())
 			Expect("#check-changed").To(b.HaveInnerText("no")) // no click => no change event
 		})
+
+		It("refuses a value that is not a boolean at once, and clicks nothing", func() {
+			start := time.Now()
+			b.Realistic().WithTimeout(10*time.Second).SetValue("#check-input", "yes")
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("checkboxes only accept boolean values"),
+				Not(ContainSubstring("Timed out after")),
+			))
+			Expect(time.Since(start)).To(BeNumerically("<", 5*time.Second))
+			Expect("#check-input").NotTo(b.BeChecked())
+		})
 	})
 
 	Describe("realistic SetValue on radios", func() {
@@ -766,12 +777,14 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			Expect("#text-input").To(b.HaveValue(""))
 		})
 
-		It("refuses a ValueLabel, which only a <select> takes, and types nothing", func() {
-			b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#text-input", b.ValueLabel("Sonnet"))
+		It("refuses a ValueLabel, which only a <select> takes, at once, and types nothing", func() {
+			start := time.Now()
+			b.Realistic().WithTimeout(10*time.Second).SetValue("#text-input", b.ValueLabel("Sonnet"))
 			ExpectFailures(SatisfyAll(
-				ContainSubstring("Timed out after"),
 				ContainSubstring("ValueLabel is only supported for <select> elements"),
+				Not(ContainSubstring("Timed out after")),
 			))
+			Expect(time.Since(start)).To(BeNumerically("<", 5*time.Second))
 			Expect("#text-input").To(b.HaveValue("old")) // untouched
 		})
 	})

@@ -694,7 +694,6 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     });
 
     describe("typed text values", () => {
-      const fast = {timeoutMs: 60, intervalMs: 5};
       const typed = async (value: SerializableValue) => {
         await tab.locator("#text-input").realistic().setValue(value);
         return await tab.locator("#text-input").value();
@@ -707,11 +706,20 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         expect(await typed(null)).toBe("");
       });
 
-      it("refuses an option label, which only a select takes, and types nothing", async () => {
-        const failure = await tab.locator("#text-input").realistic().setValue(optionLabel("Sonnet"), fast).catch((error: unknown) => error);
-        expect(failure).toMatchObject({code: "TIMEOUT"});
-        expect(JSON.stringify((failure as BilobaError).trajectory)).toContain("ValueLabel is only supported for <select> elements");
+      it("refuses an option label on anything but a select, and a checkbox value that is not a boolean, at once in either mode", async () => {
+        const started = Date.now();
+        const refusals: [string, SerializableValue, RegExp][] = [
+          ["#text-input", optionLabel("Sonnet"), /ValueLabel is only supported for <select> elements/],
+          ["#check-input", "yes", /checkboxes only accept boolean values/i],
+        ];
+        for (const [selector, value, message] of refusals) {
+          for (const locator of [tab.locator(selector), tab.locator(selector).realistic()]) {
+            await expect(locator.setValue(value, {timeoutMs: 10_000})).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringMatching(message)});
+          }
+        }
+        expect(Date.now() - started).toBeLessThan(5_000);
         expect(await tab.locator("#text-input").value()).toBe("old");
+        expect(await tab.locator("#check-input").value()).toBe(false);
       });
     });
 

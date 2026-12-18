@@ -1398,7 +1398,7 @@ ValueLabel wraps a string so that SetValue targets a <select> option by its labe
 	tab.SetValue("#model", tab.ValueLabel("Sonnet"))            // selects the <option> labelled "Sonnet"
 	Eventually("#model").Should(tab.SetValue(tab.ValueLabel("Sonnet")))
 
-By default SetValue matches a <select> option by its value attribute; wrap the argument in ValueLabel to match by label instead.  For a multi-select, pass a slice whose entries are ValueLabels (you may mix labels and raw values).  ValueLabel is only meaningful for <select> elements.
+By default SetValue matches a <select> option by its value attribute; wrap the argument in ValueLabel to match by label instead.  For a multi-select, pass a slice whose entries are ValueLabels (you may mix labels and raw values).  ValueLabel is only meaningful for <select> elements: SetValue fails at once, without polling, when given one for anything else.
 
 Read https://onsi.github.io/biloba/#form-elements to learn more about working with form elements
 */

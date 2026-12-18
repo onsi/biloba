@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/onsi/biloba/engine"
+	"github.com/onsi/gomega"
 
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
@@ -425,7 +427,7 @@ func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
 	handler := func(r *bilobaJSResponse) (engine.HandlerResponse, error) {
 		return engine.HandlerResponse{Success: r.Success, Err: r.Err, Result: r.Result, Found: r.Found}, r.Error()
 	}
-	return engine.RealisticSetValue(value, engine.RealisticSetValueOps{
+	done, err := engine.RealisticSetValue(value, engine.RealisticSetValueOps{
 		Handler: func(name string, args ...any) (engine.HandlerResponse, error) {
 			return handler(b.runBilobaHandler(name, selector, args...))
 		},
@@ -455,6 +457,11 @@ func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
 			})
 		},
 	})
+	if engineErr := (*engine.Error)(nil); errors.As(err, &engineErr) && engineErr.Code == engine.CodeInvalidArgument {
+		// a value the element can never take (a ValueLabel on a text input): stop the poll on it
+		return false, gomega.StopTrying(err.Error())
+	}
+	return done, err
 }
 
 // realisticHover implements Hover for realistic mode: it scrolls into view and moves the real

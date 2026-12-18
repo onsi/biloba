@@ -213,6 +213,9 @@ if (!window["_biloba"]) {
     // exported handlers turns it into a fatal response, which Go turns into gomega.StopTrying and the engine
     // into CodeInvalidSelector, so a programmer error stops the poll instead of burning the timeout.
     let refuse = (message) => { throw { refused: message } }
+    // refuseArgument is refuse for an argument the element can never take (a ValueLabel on a text input, a
+    // string for a checkbox): fatal the same way, but the engine reports it as an invalid argument.
+    let refuseArgument = (message) => { throw { refused: message, argument: true } }
     // A locator that names a pseudo-element (Locator.PseudoElement) is not an element: only the computed-style
     // reads can see one, and they take the pseudo apart with splitPseudo before they resolve the host.  The
     // validation pass below refuses it everywhere else before anything resolves; sel/selEach refuse it too, as
@@ -1200,12 +1203,9 @@ if (!window["_biloba"]) {
             return rRes(measurePoint(u.result))
         })
     }
-    b.setValue = one(b.isVisible, b.isEnabled, (n, v) => {
-        // a ValueLabel argument arrives as {__biloba_value_label: "..."}; labelOf unwraps it (or returns null)
-        let labelOf = (val) => (val && typeof val == "object" && "__biloba_value_label" in val) ? val.__biloba_value_label : null
-        if (labelOf(v) !== null && n.type != "select-one") {
-            return rErr(`ValueLabel is only supported for <select> elements`)
-        }
+    // a ValueLabel argument arrives as {__biloba_value_label: "..."}; labelOf unwraps it (or returns null)
+    let labelOf = (val) => (val && typeof val == "object" && "__biloba_value_label" in val) ? val.__biloba_value_label : null
+    let setValueOn = one(b.isVisible, b.isEnabled, (n, v) => {
         if (n.type == "select-one") {
             let label = labelOf(v)
             if (label !== null) {
@@ -1225,7 +1225,6 @@ if (!window["_biloba"]) {
                 n.blur()
             }
         } else if (n.type == "checkbox") {
-            if (typeof v != "boolean") return rErr("Checkboxes only accept boolean values")
             n.focus()
             n.checked = v
             n.blur()
@@ -1267,6 +1266,14 @@ if (!window["_biloba"]) {
         n.dispatchEvent(new Event('change', { bubbles: true }))
         return r()
     })
+    // a value the element can never take is the caller's mistake, so it is refused at once (fatal: a poll
+    // stops on it) rather than after waiting for the element to become visible and enabled
+    b.setValue = (s, v) => {
+        let n = sel(s)
+        if (n && labelOf(v) !== null && n.type != "select-one") refuseArgument("ValueLabel is only supported for <select> elements" + ann(s))
+        if (n && n.type == "checkbox" && typeof v != "boolean") refuseArgument("Checkboxes only accept boolean values" + ann(s))
+        return setValueOn(s, v)
+    }
     b.getAttribute = one((n, a) => rRes(n.getAttribute(a)))
     b.getAttributeForEach = each((ns, a) => rRes(ns.map(n => n.getAttribute(a))))
     // getAttributesForEach backs CurrentAttributesForEach: a pure snapshot of the named raw HTML
@@ -1573,7 +1580,7 @@ if (!window["_biloba"]) {
     // into the fatal error response Go and the engine stop polling on.  An async handler's refusal arrives as
     // a rejection.
     let refusal = (e) => {
-        if (e && e.refused) return { error: e.refused, fatal: true }
+        if (e && e.refused) return e.argument ? { error: e.refused, fatal: true, argument: true } : { error: e.refused, fatal: true }
         throw e
     }
     let guarded = (name, f) => (...args) => {

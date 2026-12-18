@@ -905,7 +905,11 @@ func (s *Session) runHandlerWithAwait(ctx context.Context, name string, selector
 		return response, err
 	}
 	if response.Err != "" && response.Fatal {
-		return response, &Error{Code: CodeInvalidSelector, Operation: name, Message: response.Err}
+		code := CodeInvalidSelector
+		if response.Argument {
+			code = CodeInvalidArgument
+		}
+		return response, &Error{Code: code, Operation: name, Message: response.Err}
 	}
 	if response.Err != "" {
 		code := CodeActionFailed
