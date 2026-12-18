@@ -744,6 +744,29 @@ describe("Biloba TypeScript client", () => {
     });
   });
 
+  it("reads and asserts a select's chosen option label as VALUE_LABEL operations", async () => {
+    browser = await connectClient();
+    const session = await browser.openSession();
+
+    await session.locator("#model").expectSelectedLabel("Sonnet");
+    expect(requests.at(-1)).toMatchObject({
+      method: "Assert",
+      request: {assertion: {kind: "VALUE_LABEL", locator: {kind: "CSS", value: "#model"}, expectation: {kind: "EQUAL", expectedJson: "\"Sonnet\""}}},
+    });
+
+    await session.locator("#model").selectedLabel();
+    expect(requests.at(-1)).toMatchObject({
+      method: "Assert",
+      request: {assertion: {kind: "VALUE_LABEL", locator: {kind: "CSS", value: "#model"}, expectation: {kind: "ANYTHING"}}},
+    });
+
+    await session.locator("select").currentSelectedLabels().catch(() => undefined);
+    expect(requests.at(-1)).toMatchObject({
+      method: "Dom",
+      request: {operation: {kind: "VALUE_LABELS", locator: {kind: "CSS", value: "select"}}},
+    });
+  });
+
   it("serializes a typed DOM read as one server-owned operation", async () => {
     browser = await connectClient();
     const session = await browser.openSession();

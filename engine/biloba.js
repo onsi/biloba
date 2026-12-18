@@ -957,6 +957,25 @@ if (!window["_biloba"]) {
     b.getValueP = poll(getValueImpl) // GetValue: poll until the element is present ("" is a valid value)
     // getValueForEach backs CurrentValueForEach: a pure snapshot of each match's rationalized value.
     b.getValueForEach = each((ns) => rRes(ns.map(n => getValueImpl(n).result)))
+    // optionLabel is what ValueLabel matches on (setValue) and what getValueLabel reads back: the option's
+    // visible text, whitespace-normalized by the browser (option.text).
+    let optionLabel = (o) => o.text
+    let getValueLabelImpl = (n) => {
+        if (n.type == "select-multiple") return rRes([...n.selectedOptions].map(optionLabel))
+        if (n.type == "select-one") return rRes(n.selectedOptions.length ? optionLabel(n.selectedOptions[0]) : "")
+        return rErr(`a value label is only defined for <select> elements, but this is ${n.tagName == "INPUT" ? `an <input type="${n.type}">` : `a <${n.tagName.toLowerCase()}>`}`)
+    }
+    b.getValueLabel = one(getValueLabelImpl)
+    b.getValueLabelP = poll(getValueLabelImpl) // GetValueLabel: poll until the element is present ("" is a valid label)
+    b.getValueLabelForEach = each((ns) => {
+        let labels = []
+        for (let n of ns) {
+            let res = getValueLabelImpl(n)
+            if (res.error) return res
+            labels.push(res.result)
+        }
+        return rRes(labels)
+    })
     b.setValue = one(b.isVisible, b.isEnabled, (n, v) => {
         // a ValueLabel argument arrives as {__biloba_value_label: "..."}; labelOf unwraps it (or returns null)
         let labelOf = (val) => (val && typeof val == "object" && "__biloba_value_label" in val) ? val.__biloba_value_label : null
@@ -966,7 +985,7 @@ if (!window["_biloba"]) {
         if (n.type == "select-one") {
             let label = labelOf(v)
             if (label !== null) {
-                let o = [...n.options].find(o => o.text == label)
+                let o = [...n.options].find(o => optionLabel(o) == label)
                 if (!o) return rErr(`Select input does not have option with label "${label}"`)
                 v = o.value
             } else if (!n.querySelector(`[value="${v}"]`)) {
@@ -996,7 +1015,7 @@ if (!window["_biloba"]) {
             let optionsToSelect = []
             for (value of v) {
                 let label = labelOf(value)
-                let o = label !== null ? options.find(o => o.text == label) : options.find(o => o.value == value)
+                let o = label !== null ? options.find(o => optionLabel(o) == label) : options.find(o => o.value == value)
                 if (!o) return rErr(`The "${label !== null ? label : value}" option does not exist`)
                 if (!b.isEnabled(o).success) return rErr(`The "${label !== null ? label : value}" option is not enabled`)
                 optionsToSelect.push(o)

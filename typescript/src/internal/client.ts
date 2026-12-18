@@ -1623,6 +1623,10 @@ class ClientLocator implements Locator {
     return await this.#assert({kind: "VALUE", locator: this.#locator, expectation: wireExpectation(expected)}, options);
   }
 
+  async expectSelectedLabel(expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> {
+    return await this.#assert({kind: "VALUE_LABEL", locator: this.#locator, expectation: wireExpectation(expected)}, options);
+  }
+
   async expectAllText(expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> {
     return await this.#assert({kind: "ALL_TEXT", locator: this.#locator, expectation: wireExpectation(expected)}, options);
   }
@@ -1707,6 +1711,7 @@ class ClientLocator implements Locator {
   async currentProperties(names: readonly string[]): Promise<readonly Readonly<Record<string, unknown>>[]> { return await this.#domRead({kind: "PROPERTIES_FOR_EACH", names: wireNames(names)}, {mode: "immediate"}); }
   async currentProperty<T = unknown>(name: string): Promise<readonly T[]> { return await this.#domRead<readonly T[]>({kind: "PROPERTY_FOR_EACH", name}, {mode: "immediate"}); }
   async currentValues<T = unknown>(): Promise<readonly T[]> { return await this.#domRead<readonly T[]>({kind: "VALUES"}, {mode: "immediate"}); }
+  async currentSelectedLabels<T = string | readonly string[]>(): Promise<readonly T[]> { return await this.#domRead<readonly T[]>({kind: "VALUE_LABELS"}, {mode: "immediate"}); }
 
   async getAttribute(name: string, options: WaitOptions = {}): Promise<string | null> {
     const value = await this.attributes([name], options);
@@ -1720,6 +1725,11 @@ class ClientLocator implements Locator {
 
   async value<T = unknown>(options: WaitOptions = {}): Promise<T> {
     const result = await this.#assert({kind: "VALUE", locator: this.#locator, expectation: {kind: "ANYTHING"}}, options);
+    return result.observed as T;
+  }
+
+  async selectedLabel<T = string | readonly string[]>(options: WaitOptions = {}): Promise<T> {
+    const result = await this.#assert({kind: "VALUE_LABEL", locator: this.#locator, expectation: {kind: "ANYTHING"}}, options);
     return result.observed as T;
   }
 

@@ -316,6 +316,11 @@ func (s *Session) Values(ctx context.Context, selector Selector) (Observation, e
 	return response.observation(response.Result), err
 }
 
+func (s *Session) ValueLabels(ctx context.Context, selector Selector) (Observation, error) {
+	response, err := s.handler(ctx, "getValueLabelForEach", selector)
+	return response.observation(response.Result), err
+}
+
 func encodeNameSpecs(operation string, names []NameSpec) ([]any, error) {
 	if len(names) == 0 {
 		return nil, invalidArgument(operation, "at least one name is required")

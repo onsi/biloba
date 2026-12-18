@@ -1240,7 +1240,7 @@ One poll, one read, and `blockID` holds what the matcher saw when it passed.
 |---|---|
 | Contents & classes | `HaveInnerText`, `HaveTextContent`, `HaveText`, `HaveClass`, `HaveAttribute`, `HaveJSONAttribute`, `HaveComputedStyle` |
 | Counting | `HaveCount`, `HaveDistinctCount` |
-| Properties & values | `HaveProperty`, `HaveValue` |
+| Properties & values | `HaveProperty`, `HaveValue`, `HaveValueLabel` |
 | Collections | `EachHaveInnerText`, `EachHaveTextContent`, `EachHaveProperty`, `EachHaveClass` - these capture the whole slice they asserted over |
 | [Geometry](#geometry) | `HaveBoundingBox`, `HaveScrollOffset`, `HaveOffsetTopWithin`, `HaveOffsetLeftWithin`, `HaveGapBetween`, `HaveComputedStyleNumeric` |
 | [JavaScript](#running-arbitrary-javascript) | `EvaluateTo` |
@@ -1297,7 +1297,7 @@ Eventually(`window.__saveLog`).Should(b.EvaluateTo(ContainElement(HaveKeyWithVal
 Ω(log[0].Seq).Should(Equal(1))
 ```
 
-Finally, the same decode rules power an **optional trailing pointer** on the value-getters - `GetProperty`, `GetAttribute`, `GetValue`, and their `Current*ForEach` snapshots - just like [`b.Run`](#running-arbitrary-javascript) and `b.GetJSValue` have always had:
+Finally, the same decode rules power an **optional trailing pointer** on the value-getters - `GetProperty`, `GetAttribute`, `GetValue`, `GetValueLabel`, and their `Current*ForEach` snapshots - just like [`b.Run`](#running-arbitrary-javascript) and `b.GetJSValue` have always had:
 
 ```go
 var width int
@@ -2140,7 +2140,21 @@ Because the value of a `<select>` is the `value` attribute of the selected `<opt
 b.SetValue("#model", b.ValueLabel("Sonnet")) // selects the <option> whose visible text is "Sonnet"
 ```
 
-`ValueLabel` works for single- and multi-select elements (for a `<select multiple>` pass a slice whose entries are `ValueLabel`s; you may mix labels and raw values).  To read a label back, assert on the option's `textContent`; to read the selection, assert on the `<select>`'s `value` property.
+`ValueLabel` works for single- and multi-select elements (for a `<select multiple>` pass a slice whose entries are `ValueLabel`s; you may mix labels and raw values).
+
+To read the label back, use `b.GetValueLabel` and `b.HaveValueLabel`, which are to `b.GetValue` and `b.HaveValue` what `ValueLabel` is to `SetValue`:
+
+```go
+Eventually("#model").Should(b.HaveValueLabel("Sonnet"))                // the visible label of the chosen option
+Expect("#model").To(b.HaveValueLabel(ContainSubstring("Son")))         // any Gomega matcher works
+Expect("#model").To(b.HaveValue("claude-sonnet-4-6"))                  // the value attribute, as before
+
+label := b.GetValueLabel("#model")                                     // "Sonnet" (an any; pass a *string to decode)
+var labels []string
+b.GetValueLabel("#away-team", &labels)                                 // a <select multiple>: the labels in document order
+```
+
+The label is the option's text exactly as `ValueLabel` matches it (with the whitespace collapsed the way the browser does).  A single `<select>` yields a `string` (`""` when nothing is selected) and a `<select multiple>` a `[]string` (empty when nothing is selected), so `b.HaveValueLabel(ConsistOf("Riker", "Geordi"))` works as you would expect.  `b.HaveValueLabel` supports `.Capture(&label)` like `b.HaveValue`, and `b.CurrentValueLabelForEach(selector)` snapshots the label(s) of every matching `<select>`.  The element must be a `<select>`: pointing these at an `<input>` or a `<div>` is an error that names what Biloba found (a polling call keeps retrying until the timeout, `b.Immediate()` fails at once).  Asserting on the `option:checked` element's text still works if you prefer it.
 
 But `checkboxes`, `radio` buttons, and `<select multiple>` elements all behavior differently.  Biloba rationalizes all these differences for you through `GetValue`/`SetValue`/`HaveValue`
 
@@ -2213,6 +2227,7 @@ Lastly, `SetValue` will fail if the value does not exist (i.e. no matching radio
 - `b.GetValue(selector)` returns a `[]string` that contains the `value` attributes of all of the `selected` options.  If none are selected then `[]string{}` is returned
 - `b.SetValue(selector, []string{"value1", "value2"})` and `Expect(select).To(b.SetValue([]string{"value1", "value2"}))` will ensure that exactly the options with values of `"value1"` or `"value2"` are selected.
 - `b.HaveValue()` will receive the same `[]string` slice returned by `selector` and match against it.
+- `b.GetValueLabel(selector)` and `b.HaveValueLabel()` do the same with the options' visible labels instead of their `value` attributes - see [`ValueLabel`](#form-elements) above.
 
 
 Let's look at a concrete example.  Let's say you've got:

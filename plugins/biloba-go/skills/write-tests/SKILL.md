@@ -94,7 +94,7 @@ Eventually("#dashboard-root").Should(b.Exist())     // proves the navigation lan
 | visible text | `b.HaveInnerText("…")` / `b.HaveTextContent(…)` / `b.HaveText(…)` (whitespace-collapsed) |
 | a DOM/JS property | `b.HaveProperty("href", …)` / `b.HaveClass("active")`; JSON attr `b.HaveJSONAttribute("data-state", HaveKeyWithValue(…))` (getter `b.GetJSONAttribute(sel, attr, &out)`) |
 | actually clickable (visible+enabled+topmost) | `b.BeClickable()` |
-| form value | `b.HaveValue(…)` |
+| form value | `b.HaveValue(…)`; a `<select>`'s chosen label: `b.HaveValueLabel(…)` |
 | tab URL / title / spawned tab | `b.HaveURL(…)` / `b.HaveTitle(…)` / `b.HaveSpawnedTab(…)`; getters `b.GetLocation()`/`b.GetTitle()` |
 | the app applied a server response | `b.GetJSValue("window.__storeLog", &log)` — app-state barrier (below); *not* the DOM, *not* a Go-side HTTP read |
 | a network request was made | `Eventually(b).Should(b.HaveMadeRequest(…))` |
@@ -199,7 +199,7 @@ To send keys *into* an element use `b.Type(sel, ...)` — it focuses and polls. 
 
 **`b.SetValue` and frameworks.** It writes through the input's native value setter, so it drives **controlled** React/Vue/Solid inputs (`onChange` fires, state updates) — no need to make an input uncontrolled. It does **not** blur, so an `onBlur` commit / inline-edit-unmount handler won't fire; pair with `b.Blur(sel)`.
 
-**`<select>`.** `b.SetValue(sel, v)` matches the option's underlying **`value`**, not its visible label (`input`+`change` fire with `bubbles:true`, so React `onChange` runs — no realistic mode needed). Pick by label with `b.SetValue("#model", b.ValueLabel("Sonnet"))`. Assert labels via `option.textContent`, the selection via `b.HaveProperty("value", id)`.
+**`<select>`.** `b.SetValue(sel, v)` matches the option's underlying **`value`**, not its visible label (`input`+`change` fire with `bubbles:true`, so React `onChange` runs — no realistic mode needed). Pick by label with `b.SetValue("#model", b.ValueLabel("Sonnet"))`. Assert the chosen label with `b.HaveValueLabel("Sonnet")` (a `[]string` for `<select multiple>`; `b.GetValueLabel` reads it) and the chosen value with `b.HaveValue(id)`.
 
 ### Selecting text (highlight / annotation / editor UIs)
 

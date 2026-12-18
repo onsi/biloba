@@ -1552,6 +1552,8 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 			observation, operationErr = s.session.PropertyForEach(ctx, selector, operation.Name)
 		case protocol.DOMValues:
 			observation, operationErr = s.session.Values(ctx, selector)
+		case protocol.DOMValueLabels:
+			observation, operationErr = s.session.ValueLabels(ctx, selector)
 		case protocol.DOMState:
 			state, ok := states[operation.State]
 			if !ok {
@@ -1975,6 +1977,8 @@ func (s *engineSession) assertion(assertion protocol.Assertion) (engine.Assertio
 			observation, readErr = s.session.TextForEach(ctx, selector)
 		case protocol.AssertionValue:
 			observation, readErr = s.session.Value(ctx, selector)
+		case protocol.AssertionValueLabel:
+			observation, readErr = s.session.ValueLabel(ctx, selector)
 		case protocol.AssertionURL:
 			observation, readErr = s.session.URL(ctx)
 		case protocol.AssertionEvaluate:

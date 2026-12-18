@@ -688,6 +688,7 @@ export interface Locator {
   expectNotAttribute(name: string, expected: ExpectedValue, options?: WaitOptions & {exact?: boolean | undefined}): Promise<AssertionResult>;
   expectProperty(name: string, expected: ExpectedValue, options?: WaitOptions & {exact?: boolean | undefined}): Promise<AssertionResult>;
   expectValue(expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
+  expectSelectedLabel(expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
   expectAllText(expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
   expectChecked(options?: WaitOptions): Promise<AssertionResult>;
   expectNotChecked(options?: WaitOptions): Promise<AssertionResult>;
@@ -747,9 +748,11 @@ export interface Locator {
   currentProperties(names: readonly string[]): Promise<readonly Readonly<Record<string, unknown>>[]>;
   currentProperty<T = unknown>(name: string): Promise<readonly T[]>;
   currentValues<T = unknown>(): Promise<readonly T[]>;
+  currentSelectedLabels<T = string | readonly string[]>(): Promise<readonly T[]>;
   getAttribute(name: string, options?: WaitOptions): Promise<string | null>;
   getProperty<T = unknown>(name: string, options?: WaitOptions): Promise<T>;
   value<T = unknown>(options?: WaitOptions): Promise<T>;
+  selectedLabel<T = string | readonly string[]>(options?: WaitOptions): Promise<T>;
   exists(): Promise<boolean>;
   boundingBox(options?: WaitOptions): Promise<Box>;
   scrollOffset(options?: WaitOptions): Promise<ScrollOffset>;

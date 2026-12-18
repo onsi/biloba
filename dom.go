@@ -1145,6 +1145,121 @@ func (b *Biloba) HaveValue(expected any) *ValueMatcher {
 }
 
 /*
+GetValueLabel returns the visible label of the selected option of the first <select> matched by selector - the label [Biloba.ValueLabel] matches on when setting - where [Biloba.GetValue] returns the option's value attribute:
+
+	tab.GetValueLabel("#model") // "Sonnet" - a string for a single select
+	tab.GetValueLabel("#away-team") // []string{"Riker", "Geordi"} for a <select multiple>, in document order
+
+A select with no selected option yields "" (single) or an empty []string (multiple).  The element must be a <select>; anything else is an error naming what it found, which fails the spec (a polling call retries until the timeout, an [Biloba.Immediate] call fails at once).
+
+GetValueLabel polls by default: it waits until an element matching selector is present, then returns the label.  Configure the wait with WithTimeout/WithPolling/WithContext, or opt into act-once/fail-fast with Immediate().
+
+Pass an optional trailing pointer to have the label decoded into a Go type for you (same rules as [ValueMatcher.Capture]).  The value is still returned as before:
+
+	var labels []string
+	tab.GetValueLabel("#away-team", &labels)
+
+Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
+Read https://onsi.github.io/biloba/#form-elements to learn more about working with form elements
+*/
+func (b *Biloba) GetValueLabel(selector any, args ...any) any {
+	b.gt.Helper()
+	target, ok := b.decodeTarget("GetValueLabel", args)
+	if !ok {
+		return nil
+	}
+	var result any
+	matcher := gcustom.MakeMatcher(func(sel any) (bool, error) {
+		r := b.runBilobaHandler("getValueLabelP", sel)
+		if r.Error() != nil {
+			return false, r.Error()
+		}
+		if !r.Success {
+			return false, nil
+		}
+		result = valueLabelResult(r.Result)
+		return true, nil
+	}).WithMessage("have a value label")
+	if b.pollOrImmediate(selector, matcher) {
+		b.decodeResult("GetValueLabel", target, result)
+	}
+	return result
+}
+
+/*
+CurrentValueLabelForEach(selector) returns a snapshot []any of the selected option label(s) for every element matching selector, following the rules of [Biloba.GetValueLabel] (a string per single select, a []string per multiple select).  If no elements match it returns an empty slice; a match that is not a <select> fails the spec.
+
+Unlike [Biloba.GetValueLabel], CurrentValueLabelForEach does not poll - it captures whatever is present right now.
+
+Pass an optional trailing pointer to have the slice decoded into a Go type for you (same rules as [ValueMatcher.Capture]):
+
+	var labels []string
+	tab.CurrentValueLabelForEach("select.model", &labels)
+
+Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
+Read https://onsi.github.io/biloba/#form-elements to learn more about working with form elements
+*/
+func (b *Biloba) CurrentValueLabelForEach(selector any, args ...any) []any {
+	b.gt.Helper()
+	b.guardConfig("CurrentValueLabelForEach")
+	target, ok := b.decodeTarget("CurrentValueLabelForEach", args)
+	if !ok {
+		return nil
+	}
+	r := b.runBilobaHandler("getValueLabelForEach", selector)
+	if r.Error() != nil {
+		b.gt.Fatalf("Failed to get value label for each:\n%s", r.Error())
+		return r.ResultAnySlice()
+	}
+	values := r.ResultAnySlice()
+	for i, value := range values {
+		values[i] = valueLabelResult(value)
+	}
+	b.decodeResult("CurrentValueLabelForEach", target, values)
+	return values
+}
+
+/*
+HaveValueLabel returns a Gomega matcher to assert that the selected option of the first <select> matching selector has the expected visible label - the one [Biloba.ValueLabel] picks by - where [Biloba.HaveValue] matches the option's value attribute.  If you pass in a Gomega matcher it will be used.
+
+For example:
+
+	Eventually("#model").Should(tab.HaveValueLabel("Sonnet"))
+	Expect("#model").To(tab.HaveValueLabel(ContainSubstring("Son")))
+	Expect("select.multi-select").To(tab.HaveValueLabel(ConsistOf("Riker", "Geordi"))) // a []string of the selected options' labels
+
+A single select hands the matcher a string, a <select multiple> a []string in document order; nothing selected is "" or an empty []string.  The element must be a <select>; anything else is an error naming what it found.
+
+It returns a [ValueMatcher], so you can keep the label that satisfied the assertion with .Capture(&label).
+
+Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
+Read https://onsi.github.io/biloba/#form-elements to learn more about working with form elements
+*/
+func (b *Biloba) HaveValueLabel(expected any) *ValueMatcher {
+	var data = map[string]any{}
+	var matcher = matcherOrEqual(expected)
+	data["Matcher"] = matcher
+	return capturableResult(b.probing("HaveValueLabel", gcustom.MakeMatcher(func(selector any) (bool, error) {
+		r := b.runBilobaHandler("getValueLabel", selector)
+		if r.Error() != nil {
+			return false, r.Error()
+		}
+		data["Result"] = valueLabelResult(r.Result)
+		b.recordProbe(probeKey("HaveValueLabel", selector), data["Result"])
+		return matcher.Match(data["Result"])
+	}).WithTemplate("HaveValueLabel for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
+}
+
+// valueLabelResult gives the label the Go type it documents: the JSON-decoded []any of a <select multiple>
+// becomes a []string (so Equal([]string{...}) and ConsistOf("A", "B") work), a single select stays a string.
+func valueLabelResult(result any) any {
+	if _, multiple := result.([]any); multiple {
+		return toStringSlice(result)
+	}
+	return toString(result)
+}
+
+/*
 SetValue() has two modes of operation:
 
 When invoked with a selector and a value:

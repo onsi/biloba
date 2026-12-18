@@ -32,6 +32,16 @@ const daemonExecutable = process.env.BILOBA_DAEMON_EXECUTABLE;
 // The Go suite's own fixtures, so the pointer, screencast, and clock specs here drive the pages Go's
 // pointer_test.go, screencast_test.go, and clock_test.go do.
 const goFixture = (name: string) => fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
+// The Go fixtures this server hands out as they are, by request path.
+const goFixtures = new Set([
+  "/pointer.html",
+  "/screencast.html",
+  "/clock.html",
+  "/key_events.html",
+  "/webgl.html",
+  "/locator-attributes.html",
+  "/select_labels.html",
+]);
 
 // This is the only test that drives the real daemon against a real Chrome, so it fails loudly when
 // it is not configured rather than skipping.  A suite that silently reports 4 skipped, exit 0 looks
@@ -63,7 +73,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       if (request.url === "/slow-download") { response.setHeader("content-disposition", "attachment; filename=slow.bin"); response.write(Buffer.alloc(1024)); const timer = setInterval(() => { if (response.destroyed) { clearInterval(timer); return; } response.write(Buffer.alloc(1024)); }, 50); setTimeout(() => { clearInterval(timer); response.end(); }, 1_000); return; }
       if (request.url === "/echo-request") { const chunks: Buffer[] = []; request.on("data", (chunk: Buffer) => chunks.push(chunk)); request.on("end", () => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify({method: request.method, header: request.headers["x-modified"], body: Buffer.concat(chunks).toString("utf8")})); }); return; }
       if (request.url?.startsWith("/network-json") || request.url?.startsWith("/callback")) { response.setHeader("content-type", "text/plain"); response.setHeader("x-duplicate", ["first", "second"]); response.end(request.url.startsWith("/callback") ? "callback" : "network"); return; }
-      if (request.url === "/pointer.html" || request.url === "/screencast.html" || request.url === "/clock.html" || request.url === "/key_events.html" || request.url === "/webgl.html" || request.url === "/locator-attributes.html") { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
+      if (request.url && goFixtures.has(request.url)) { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
       if (request.url === "/released") { pointerReleases++; response.end(); return; }
       if (request.url === "/user-agent") { response.setHeader("content-type", "text/plain"); response.end(request.headers["user-agent"] ?? ""); return; }
       if (request.url === "/empty") { response.statusCode = 202; response.end(); return; }
@@ -607,6 +617,55 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       expect(await tab.locator("#plain-textarea").value()).toBe("\n");
       await tab.locator("#solo-input").type(Keys.Enter);
       expect((await events(tab)).slice(5)).toEqual(["keydown:Enter", "keypress:Enter", "beforeinput:insertLineBreak", "submit", "keyup:Enter"]);
+    });
+  });
+
+  describe("a select's chosen option by label", () => {
+    // fixtures/select_labels.html, the page dom_test.go reads labels from
+    let tab: Session;
+    const fast = {timeoutMs: 100, intervalMs: 5};
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => { await tab.navigate(`${baseUrl}/select_labels.html`); });
+
+    it("reads and asserts the label of a single select, apart from its value", async () => {
+      expect(await tab.locator("#model").selectedLabel()).toBe("Sonnet 4.6");
+      expect(await tab.locator("#model").value()).toBe("claude-sonnet-4-6");
+      await tab.locator("#model").expectSelectedLabel("Sonnet 4.6");
+      await tab.locator("#model").expectSelectedLabel(contains("Son"));
+      await expect(tab.locator("#model").expectSelectedLabel("claude-sonnet-4-6", fast)).rejects.toMatchObject({code: "TIMEOUT"});
+      await tab.locator("#model").selectOption(optionLabel("Opus"));
+      expect(await tab.locator("#model").selectedLabel()).toBe("Opus");
+    });
+
+    it("reads the labels of a multiple select in document order", async () => {
+      expect(await tab.locator("#team").selectedLabel()).toEqual(["Commander Riker", "Lt. Cmdr. La Forge"]);
+      await tab.locator("#team").expectSelectedLabel(["Commander Riker", "Lt. Cmdr. La Forge"]);
+      await tab.locator("#team").setValue(["data", optionLabel("Captain Picard")]);
+      expect(await tab.locator("#team").selectedLabel()).toEqual(["Captain Picard", "Data"]);
+    });
+
+    it("answers an empty label for a select with nothing selected", async () => {
+      expect(await tab.locator("#none-selected").selectedLabel()).toBe("");
+      expect(await tab.locator("#empty-team").selectedLabel()).toEqual([]);
+    });
+
+    it("snapshots the labels of every match", async () => {
+      expect(await tab.locator(".pick").currentSelectedLabels()).toEqual(["One", ["Three", "Four"]]);
+      expect(await tab.locator("#non-existing").currentSelectedLabels()).toEqual([]);
+    });
+
+    it("fails, naming the element, when the target is not a select", async () => {
+      // the page's complaint is the retry reason of each attempt, not part of the timeout's message
+      const retryReason = async (attempt: Promise<unknown>) => {
+        const error = await attempt.then(() => undefined, (rejected: unknown) => rejected);
+        expect(error).toMatchObject({code: "TIMEOUT"});
+        return (error as {trajectory: {retryReason?: string}[]}).trajectory[0]?.retryReason;
+      };
+      expect(await retryReason(tab.locator("#text-input").selectedLabel(fast))).toContain('a value label is only defined for <select> elements, but this is an <input type="text">');
+      expect(await retryReason(tab.locator("#not-a-select").expectSelectedLabel("hi", fast))).toContain("but this is a <div>");
+      expect(await retryReason(tab.locator("#text-input").selectedLabel({mode: "immediate"}))).toContain("a value label is only defined for <select> elements");
     });
   });
 

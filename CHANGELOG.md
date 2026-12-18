@@ -4,6 +4,7 @@
 
 - Go: the always-shown `Biloba: using ...` report entry from `SpinUpChrome` now carries how many Chromes the run launched, including one, as its value (`{"instances": 3, "parallelProcesses": 12}` in a JSON report). The entry's name is unchanged.
 - Go and TypeScript: locators filter by attribute. Go's `Locator.HavingAttribute(name, value...)` and `NotHavingAttribute(name, value...)`, and TypeScript's `filter({hasAttribute, notHasAttribute})` (a name, or `{name, value}`), keep elements that have the attribute, or whose attribute equals the value exactly, so a role, text, or label locator can be narrowed the way CSS `[attr=value]` narrows a CSS selector. `NotHavingAttribute` with a value keeps elements whose attribute is absent or different.
+- Go and TypeScript: read a `<select>`'s chosen option by its visible label, the label `ValueLabel`/`optionLabel` pick by. Go has `b.GetValueLabel` (a `string`, or a `[]string` for `<select multiple>`; takes the usual trailing decode pointer), `b.HaveValueLabel` (a capturable matcher), and the `b.CurrentValueLabelForEach` snapshot. TypeScript has `locator.selectedLabel()`, `expectSelectedLabel(expected)`, and `currentSelectedLabels()`. Pointing them at something other than a `<select>` is an error that names the element.
 
 ### Fixes
 

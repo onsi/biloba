@@ -440,6 +440,7 @@ const (
 	DOMPointerMoveToElement
 	DOMPointerDown
 	DOMPointerUp
+	DOMValueLabels
 )
 
 type NameSpec struct {
@@ -546,6 +547,7 @@ const (
 	AssertionProperty
 	AssertionAllText
 	AssertionRequest
+	AssertionValueLabel
 )
 
 type ExpectationKind uint8
@@ -1797,6 +1799,7 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 		"IN_VIEWPORT": DOMInViewport, "DOCUMENT_ORDER": DOMDocumentOrder, "COMPUTED_STYLE": DOMComputedStyle,
 		"COMPUTED_STYLE_NUMBER": DOMComputedStyleNumber, "NORMALIZE_COLOR": DOMNormalizeColor,
 		"POINTER_MOVE": DOMPointerMove, "POINTER_MOVE_TO_ELEMENT": DOMPointerMoveToElement, "POINTER_DOWN": DOMPointerDown, "POINTER_UP": DOMPointerUp,
+		"VALUE_LABELS": DOMValueLabels,
 	}
 	kind, ok := kinds[operation.Kind]
 	if !ok {
@@ -2614,7 +2617,7 @@ func assertionFromWire(assertion *WireAssertion) (Assertion, *ProtocolError) {
 		"ATTRIBUTE": AssertionAttribute, "VALUE": AssertionValue, "URL": AssertionURL,
 		"EVALUATE": AssertionEvaluate, "EXISTS": AssertionExists, "ENABLED": AssertionEnabled,
 		"CLICKABLE": AssertionClickable, "PROPERTY": AssertionProperty, "ALL_TEXT": AssertionAllText,
-		"REQUEST": AssertionRequest,
+		"REQUEST": AssertionRequest, "VALUE_LABEL": AssertionValueLabel,
 	}
 	kind, exists := kinds[assertion.Kind]
 	if !exists {

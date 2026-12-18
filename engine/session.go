@@ -749,6 +749,11 @@ func (s *Session) Value(ctx context.Context, selector Selector) (Observation, er
 	return response.observation(response.Result), err
 }
 
+func (s *Session) ValueLabel(ctx context.Context, selector Selector) (Observation, error) {
+	response, err := s.handler(ctx, "getValueLabel", selector)
+	return response.observation(response.Result), err
+}
+
 func (s *Session) URL(ctx context.Context) (Observation, error) {
 	var location string
 	err := s.serial(ctx, "read URL", func(opCtx context.Context) error {

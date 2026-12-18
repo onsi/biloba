@@ -325,6 +325,15 @@ await session.locator("a.home").expectAttribute("href", "/");
 await session.getByRole("heading", {name: "Dashboard"}).expectVisible();
 ```
 
+A `<select>` is set with `selectOption`, by the option's `value` or, with `optionLabel`, by its visible label. `expectValue` and `value()` read the chosen option's `value`; `expectSelectedLabel` and `selectedLabel()` read its label. A single select gives a string (`""` when nothing is selected) and a `<select multiple>` an array of strings in document order. Pointing the label reads at anything but a `<select>` is an error naming the element. `currentSelectedLabels()` snapshots every match without polling.
+
+```ts
+await session.locator("#model").selectOption(optionLabel("Sonnet"));
+await session.locator("#model").expectSelectedLabel("Sonnet");
+await session.locator("#model").expectValue("claude-sonnet-4-6");
+const labels = await session.locator("#away-team").selectedLabel();   // ["Riker", "Geordi"]
+```
+
 Two assertions live on the session rather than a locator, because they're about the page as a whole:
 
 ```ts

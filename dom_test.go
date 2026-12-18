@@ -457,6 +457,164 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			})
 		})
 
+		Describe("reading a select's chosen option by label", func() {
+			BeforeEach(func() {
+				b.Navigate(fixtureServer + "/select_labels.html")
+				Eventually("#model").Should(b.Exist())
+			})
+
+			Describe("GetValueLabel", func() {
+				It("returns the selected option's normalized label for a single select", func() {
+					Ω(b.GetValueLabel("#model")).Should(Equal("Sonnet 4.6"))
+					Ω(b.GetValue("#model")).Should(Equal("claude-sonnet-4-6"))
+				})
+
+				It("follows the selection, and reads the same label ValueLabel sets by", func() {
+					b.SetValue("#model", b.ValueLabel("Opus"))
+					Ω(b.GetValueLabel("#model")).Should(Equal("Opus"))
+				})
+
+				It("returns the labels of the selected options, in document order, for a multiple select", func() {
+					Ω(b.GetValueLabel("#team")).Should(Equal([]string{"Commander Riker", "Lt. Cmdr. La Forge"}))
+					b.SetValue("#team", []any{"data", b.ValueLabel("Captain Picard")})
+					Ω(b.GetValueLabel("#team")).Should(Equal([]string{"Captain Picard", "Data"}))
+				})
+
+				It("returns \"\" for a single select with nothing selected, and an empty slice for a multiple select", func() {
+					Ω(b.GetValueLabel("#none-selected")).Should(Equal(""))
+					Ω(b.GetValueLabel("#empty-team")).Should(Equal([]string{}))
+				})
+
+				It("decodes into the optional trailing pointer", func() {
+					var label string
+					Ω(b.GetValueLabel("#model", &label)).Should(Equal("Sonnet 4.6"))
+					Ω(label).Should(Equal("Sonnet 4.6"))
+
+					var labels []string
+					b.GetValueLabel("#team", &labels)
+					Ω(labels).Should(Equal([]string{"Commander Riker", "Lt. Cmdr. La Forge"}))
+				})
+
+				It("polls until the select appears", func() {
+					go func() {
+						defer GinkgoRecover()
+						<-time.After(time.Millisecond * 100)
+						b.Run(`document.querySelector("#team").id = "delayed-team"`)
+					}()
+					Ω(b.GetValueLabel("#delayed-team")).Should(Equal([]string{"Commander Riker", "Lt. Cmdr. La Forge"}))
+				})
+
+				It("times out if the element never exists, and fails fast under Immediate()", func() {
+					b.WithTimeout(time.Millisecond * 60).GetValueLabel("#non-existing")
+					ExpectFailures(SatisfyAll(ContainSubstring("Timed out after"), ContainSubstring("have a value label")))
+
+					Ω(b.Immediate().GetValueLabel("#non-existing")).Should(BeNil())
+					ExpectFailures(ContainSubstring("have a value label"))
+				})
+
+				It("fails, naming the element, when the target is not a select", func() {
+					Ω(b.Immediate().GetValueLabel("#text-input")).Should(BeNil())
+					ExpectFailures(ContainSubstring(`a value label is only defined for <select> elements, but this is an <input type="text">: #text-input`))
+
+					b.Immediate().GetValueLabel("#not-a-select")
+					ExpectFailures(ContainSubstring("a value label is only defined for <select> elements, but this is a <div>: #not-a-select"))
+				})
+
+				It("keeps retrying a non-select while polling, then reports it at the deadline", func() {
+					b.WithTimeout(time.Millisecond * 60).GetValueLabel("#not-a-select")
+					ExpectFailures(SatisfyAll(
+						ContainSubstring("Timed out after"),
+						ContainSubstring("but this is a <div>: #not-a-select"),
+					))
+				})
+
+				It("rejects more than one trailing argument", func() {
+					var a, c string
+					Ω(b.GetValueLabel("#model", &a, &c)).Should(BeNil())
+					ExpectFailures("GetValueLabel accepts at most one trailing pointer to decode into, but got 2 extra arguments")
+				})
+			})
+
+			Describe("CurrentValueLabelForEach", func() {
+				It("returns a snapshot of each match's label(s): a string per single select, a []string per multiple", func() {
+					Ω(b.CurrentValueLabelForEach(".pick")).Should(Equal([]any{"One", []string{"Three", "Four"}}))
+				})
+
+				It("decodes into the optional trailing pointer", func() {
+					var labels []any
+					b.CurrentValueLabelForEach(".pick", &labels)
+					Ω(labels).Should(HaveLen(2))
+				})
+
+				It("returns an empty slice when no elements match", func() {
+					Ω(b.CurrentValueLabelForEach("#non-existing")).Should(BeEmpty())
+				})
+
+				It("fails when a match is not a select", func() {
+					b.CurrentValueLabelForEach("#model, #text-input")
+					ExpectFailures(ContainSubstring("but this is an <input type=\"text\">"))
+				})
+			})
+
+			Describe("HaveValueLabel", func() {
+				It("matches the selected option's label", func() {
+					Ω("#model").Should(b.HaveValueLabel("Sonnet 4.6"))
+					Ω("#model").ShouldNot(b.HaveValueLabel("claude-sonnet-4-6"))
+					Ω("#none-selected").Should(b.HaveValueLabel(""))
+				})
+
+				It("polls under Eventually until the label matches", func() {
+					go func() {
+						defer GinkgoRecover()
+						<-time.After(time.Millisecond * 100)
+						b.SetValue("#model", b.ValueLabel("Haiku"))
+					}()
+					Eventually("#model").Should(b.HaveValueLabel("Haiku"))
+				})
+
+				It("works with nested matchers", func() {
+					Ω("#model").Should(b.HaveValueLabel(ContainSubstring("Son")))
+					Ω("#team").Should(b.HaveValueLabel(ConsistOf("Lt. Cmdr. La Forge", "Commander Riker")))
+					Ω("#team").Should(b.HaveValueLabel(HaveExactElements("Commander Riker", "Lt. Cmdr. La Forge")))
+					Ω("#empty-team").Should(b.HaveValueLabel(BeEmpty()))
+				})
+
+				It("hands a multiple select's sub-matcher a []string", func() {
+					Ω("#team").Should(b.HaveValueLabel(Equal([]string{"Commander Riker", "Lt. Cmdr. La Forge"})))
+				})
+
+				It("captures the label(s) that satisfied the assertion", func() {
+					var label string
+					Ω("#model").Should(b.HaveValueLabel(ContainSubstring("Son")).Capture(&label))
+					Ω(label).Should(Equal("Sonnet 4.6"))
+
+					var labels []string
+					Ω("#team").Should(b.HaveValueLabel(HaveLen(2)).Capture(&labels))
+					Ω(labels).Should(Equal([]string{"Commander Riker", "Lt. Cmdr. La Forge"}))
+				})
+
+				It("renders a failure message through the sub-matcher", func() {
+					matcher := b.HaveValueLabel("Haiku")
+					match, err := matcher.Match("#model")
+					Ω(err).ShouldNot(HaveOccurred())
+					Ω(match).Should(BeFalse())
+					Ω(matcher.FailureMessage("#model")).Should(Equal("HaveValueLabel for #model:\nExpected\n    <string>: Sonnet 4.6\nto equal\n    <string>: Haiku"))
+				})
+
+				It("errors if the DOM element does not exist", func() {
+					match, err := b.HaveValueLabel("foo").Match("#non-existing")
+					Ω(match).Should(BeFalse())
+					Ω(err).Should(MatchError("could not find DOM element matching selector: #non-existing"))
+				})
+
+				It("errors, naming the element, if the target is not a select", func() {
+					match, err := b.HaveValueLabel("hello").Match("#text-input")
+					Ω(match).Should(BeFalse())
+					Ω(err).Should(MatchError(`a value label is only defined for <select> elements, but this is an <input type="text">: #text-input`))
+				})
+			})
+		})
+
 		Describe("SetValue", func() {
 			Context("when called directly", func() {
 				It("sets the value correctly", func() {
