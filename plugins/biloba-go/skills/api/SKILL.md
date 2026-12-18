@@ -58,7 +58,7 @@ Shallow `*Biloba` clones (like `Realistic()`); not reset by `Prepare()`. Use per
 
 `b.Pointer()` is its own small bucket: it accepts every knob and keeps the view, `MoveToElement` polls with those knobs, and `MoveTo`/`Down`/`Up` dispatch immediately and ignore them.
 
-Configuring anything that resolves to a **bare matcher** — a `(matcher)` method (`b.HaveScreenshot(name)`, `b.Exist()`, …), or the under-applied dual form (`b.WithTimeout(d).Click()`) — is also a hard error. Configure the `Eventually`, not the matcher.
+Configuring anything that resolves to a **bare matcher** — every `Have*`/`Be*`/`Each*`/`Exist`/`MatchColor`/`EvaluateTo`/… method (`b.WithTimeout(d).HaveValue("x")`, `b.Immediate().BeVisible()`, `b.WithTimeout(d).HaveScreenshot(name)`), or the under-applied dual form (`b.WithTimeout(d).Click()`) — is also a hard error, never a silent no-op. Configure the `Eventually`, not the matcher: `Eventually(sel).WithTimeout(d).Should(b.HaveValue("x"))`.
 
 **Separate from all four: the CDP backstop.** Every command Biloba sends Chrome carries a deadline (30s; 2min for `RunAsync`, whose length is set by the promise your page awaits) so an unresponsive Chrome fails the spec instead of hanging the suite. Not configurable and not a knob — `WithTimeout` bounds retries, not liveness, and does **not** shorten it. Every bucket gets it, including the two that reject every knob. Failures read `deadline_exceeded` / `page_crashed` / `tab_closed` / `browser_gone` → `debug-failures`.
 

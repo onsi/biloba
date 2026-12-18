@@ -137,6 +137,7 @@ When you're asserting against a tab, the [Biloba.HaveMadeRequest] alias reads mo
 Read https://onsi.github.io/biloba/#stubbing-and-observing-the-network to learn more about working with the network in Biloba
 */
 func (b *Biloba) RequestMatching(url any) *RequestQuery {
+	b.guardBareMatcher("RequestMatching")
 	return &RequestQuery{urlMatcher: matcherOrEqual(url)}
 }
 
@@ -150,7 +151,8 @@ HaveMadeRequest() is an alias for [Biloba.RequestMatching] that reads as an asse
 Read https://onsi.github.io/biloba/#stubbing-and-observing-the-network to learn more about working with the network in Biloba
 */
 func (b *Biloba) HaveMadeRequest(url any) *RequestQuery {
-	return b.RequestMatching(url)
+	b.guardBareMatcher("HaveMadeRequest")
+	return &RequestQuery{urlMatcher: matcherOrEqual(url)}
 }
 
 /*
@@ -286,6 +288,7 @@ A request stops counting when the page that made it navigates away: Chrome cance
 Read https://onsi.github.io/biloba/#stubbing-and-observing-the-network to learn more about working with the network in Biloba
 */
 func (b *Biloba) BeNetworkIdle() types.GomegaMatcher {
+	b.guardBareMatcher("BeNetworkIdle")
 	report := &networkIdleReport{}
 	return gcustom.MakeMatcher(func(_ *Biloba) (bool, error) {
 		if err := b.validateFrameObservation("inspect its in-flight requests"); err != nil {

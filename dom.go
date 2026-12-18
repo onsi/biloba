@@ -150,6 +150,7 @@ Exist() is a Gomega matcher that passes if the selector exists.  Use it like thi
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) Exist() types.GomegaMatcher {
+	b.guardBareMatcher("Exist")
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		return b.runBilobaHandler("exists", selector).MatcherResult()
 	}).WithMessage("exist")
@@ -188,6 +189,7 @@ It returns a [ValueMatcher], so you can keep the count that satisfied the assert
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) HaveCount(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveCount")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
@@ -215,6 +217,7 @@ It returns a [ValueMatcher], so you can keep the distinct count that satisfied t
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) HaveDistinctCount(attribute string, expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveDistinctCount")
 	var data = map[string]any{"Attribute": attribute}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
@@ -242,6 +245,7 @@ visibility is determined by non-zero offsetWidth and offsetHeight
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) BeVisible() types.GomegaMatcher {
+	b.guardBareMatcher("BeVisible")
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		return b.runBilobaHandler("isVisible", selector).MatcherResult()
 	}).WithMessage("be visible")
@@ -258,6 +262,7 @@ Use it like this:
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) BeEnabled() types.GomegaMatcher {
+	b.guardBareMatcher("BeEnabled")
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		return b.runBilobaHandler("isEnabled", selector).MatcherResult()
 	}).WithMessage("be enabled")
@@ -297,6 +302,7 @@ visibility is determined by non-zero offsetWidth and offsetHeight
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) EachBeVisible() types.GomegaMatcher {
+	b.guardBareMatcher("EachBeVisible")
 	data := map[string]any{}
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		r := b.runBilobaHandler("eachIsVisible", selector)
@@ -319,6 +325,7 @@ Use it like this:
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) EachBeEnabled() types.GomegaMatcher {
+	b.guardBareMatcher("EachBeEnabled")
 	data := map[string]any{}
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		r := b.runBilobaHandler("eachIsEnabled", selector)
@@ -345,6 +352,7 @@ Note that Biloba's plain Click() does NOT run this check (it clicks the element 
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) BeClickable() types.GomegaMatcher {
+	b.guardBareMatcher("BeClickable")
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		return b.runBilobaHandler("isClickable", selector).MatcherResult()
 	}).WithMessage("be clickable (visible, enabled, and not obscured)")
@@ -376,6 +384,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 M
 */
 func (b *Biloba) HaveInnerText(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveInnerText")
 	return b.HaveProperty("innerText", expected)
 }
 
@@ -409,6 +418,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 M
 */
 func (b *Biloba) EachHaveInnerText(args ...any) *ValueMatcher {
+	b.guardBareMatcher("EachHaveInnerText")
 	return b.eachHaveProperty("EachHaveInnerText", "innerText", anyStringSlice, args...)
 }
 
@@ -441,6 +451,7 @@ It returns a [ValueMatcher], so you can keep the textContent that satisfied the 
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) HaveTextContent(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveTextContent")
 	return b.HaveProperty("textContent", expected)
 }
 
@@ -473,6 +484,7 @@ It returns a [ValueMatcher], so you can keep the slice of textContents that sati
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) EachHaveTextContent(args ...any) *ValueMatcher {
+	b.guardBareMatcher("EachHaveTextContent")
 	return b.eachHaveProperty("EachHaveTextContent", "textContent", anyStringSlice, args...)
 }
 
@@ -650,6 +662,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 Read https://onsi.github.io/biloba/#properties to learn more about working with properties and attributes
 */
 func (b *Biloba) HaveJSONAttribute(attribute string, matcher types.GomegaMatcher) *ValueMatcher {
+	b.guardBareMatcher("HaveJSONAttribute")
 	data := map[string]any{"Attribute": attribute, "Matcher": matcher}
 	return capturableResult(b.probing("HaveJSONAttribute:"+attribute, gcustom.MakeMatcher(func(selector any) (bool, error) {
 		r := b.runBilobaHandler("getAttribute", selector, attribute)
@@ -722,6 +735,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 Read https://onsi.github.io/biloba/#properties to learn more about working with properties
 */
 func (b *Biloba) HaveProperty(property string, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("HaveProperty")
 	var data = map[string]any{}
 	data["Property"] = property
 	if len(expected) == 0 {
@@ -789,6 +803,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 Read https://onsi.github.io/biloba/#properties to learn more about working with properties
 */
 func (b *Biloba) EachHaveProperty(property string, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("EachHaveProperty")
 	return b.eachHaveProperty(fmt.Sprintf("EachHaveProperty %q", property), property, nil, expected...)
 }
 
@@ -1135,6 +1150,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 Read https://onsi.github.io/biloba/#form-elements to learn more about working with form elements
 */
 func (b *Biloba) HaveValue(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveValue")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
@@ -1439,6 +1455,7 @@ It returns a [ValueMatcher], so you can keep the element's full classList ([]str
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) HaveClass(expected string) *ValueMatcher {
+	b.guardBareMatcher("HaveClass")
 	var data = map[string]any{}
 	var matcher = gomega.ContainElement(expected)
 	data["Matcher"] = matcher
@@ -1461,6 +1478,7 @@ It returns a [ValueMatcher], so you can keep every match's classList with .Captu
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) EachHaveClass(expected string) *ValueMatcher {
+	b.guardBareMatcher("EachHaveClass")
 	var data = map[string]any{}
 	var matcher = gomega.HaveEach(gomega.ContainElement(expected))
 	data["Matcher"] = matcher
@@ -1495,6 +1513,7 @@ It returns a [ValueMatcher], so you can keep the text that satisfied the asserti
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) HaveText(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveText")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
@@ -1529,6 +1548,7 @@ Both forms return a [ValueMatcher], so you can keep the attribute value that sat
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) HaveAttribute(name string, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("HaveAttribute")
 	var data = map[string]any{}
 	data["Name"] = name
 	if len(expected) == 0 {
@@ -1575,6 +1595,7 @@ The selector must resolve to the input itself.  An element that has no "checked"
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) BeChecked() types.GomegaMatcher {
+	b.guardBareMatcher("BeChecked")
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		// isChecked (not getProperty) so an element with no "checked" property is an ERROR rather than
 		// an undefined that toBool() flattens to false - otherwise ShouldNot(b.BeChecked()) passes
@@ -1594,6 +1615,7 @@ Use it like this:
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) BeFocused() types.GomegaMatcher {
+	b.guardBareMatcher("BeFocused")
 	return gcustom.MakeMatcher(func(selector any) (bool, error) {
 		return b.runBilobaHandler("isFocused", selector).MatcherResult()
 	}).WithMessage("be focused")
@@ -1612,6 +1634,7 @@ It returns a [ValueMatcher], so you can keep the resolved value that satisfied t
 Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about selectors and handling the DOM
 */
 func (b *Biloba) HaveComputedStyle(property string, expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveComputedStyle")
 	var data = map[string]any{}
 	data["Property"] = property
 	var matcher = matcherOrEqual(expected)

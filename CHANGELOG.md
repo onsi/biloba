@@ -21,6 +21,7 @@
 - Go: an empty string selector is refused with an `invalid selector` error naming the problem, instead of panicking.
 - TypeScript: an invalid attribute filter on a selector in a secondary position (a box slot, the other side of a gap, relation, or style comparison, a drag target, a scroll container, a screenshot mask, an upload input) is refused like one on the primary selector.
 - Docs: `BeVisible`/`expectVisible` are described by their full test, `offsetWidth > 0 || offsetHeight > 0 || offsetParent != null` (a zero-size element still in the layout is visible); the radio and multi-select examples are corrected.
+- Go: configuring a call that returns a bare matcher now fails the spec instead of silently ignoring the knob. `b.WithTimeout(d).HaveValue("x")`, `b.Immediate().BeVisible()`, and the like were accepted and did nothing; every method that returns a matcher (`Have*`, `Be*`, `Each*`, `Exist`, `MatchColor`, `EvaluateTo`, the cookie, storage, network, download, frame, and tab queries, ...) now rejects `WithTimeout`, `WithPolling`, `WithContext`, and `Immediate`, as the under-applied form of a dual method and `HaveScreenshot` already did. Configure the `Eventually` instead: `Eventually(sel).WithTimeout(d).Should(b.HaveValue("x"))`.
 
 ## 0.26.0
 

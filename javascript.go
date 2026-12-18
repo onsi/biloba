@@ -35,6 +35,7 @@ Note the asymmetry: the matcher you pass in is applied to the raw JSON-decoded v
 Read https://onsi.github.io/biloba/#running-arbitrary-javascript to learn more about running JavaScript in Biloba
 */
 func (b *Biloba) EvaluateTo(expected any) *ValueMatcher {
+	b.guardBareMatcher("EvaluateTo")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher

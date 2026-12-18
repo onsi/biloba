@@ -51,6 +51,7 @@ Chain [CookieMatcher.Capture] to keep the cookie that satisfied the assertion:
 Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cookies and storage
 */
 func (b *Biloba) HaveCookie(name any) *CookieMatcher {
+	b.guardBareMatcher("HaveCookie")
 	return &CookieMatcher{
 		nameMatcher: matcherOrEqual(name),
 	}
@@ -64,6 +65,7 @@ CookieMatching() is an alias for [Biloba.HaveCookie] that reads as a predicate. 
 Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cookies and storage
 */
 func (b *Biloba) CookieMatching(name any) *CookieMatcher {
+	b.guardBareMatcher("CookieMatching")
 	return b.HaveCookie(name)
 }
 
@@ -273,6 +275,7 @@ It returns a [ValueMatcher], so you can [ValueMatcher.Capture] the count that sa
 Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cookies and storage
 */
 func (b *Biloba) HaveNumCookies(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveNumCookies")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher

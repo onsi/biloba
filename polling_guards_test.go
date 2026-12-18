@@ -4,10 +4,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"sort"
 	"time"
 
+	"github.com/onsi/biloba"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega/types"
 )
 
 // These specs exercise the four-bucket config enforcement: snapshot reads and one-shot mutations
@@ -192,5 +196,163 @@ var _ = Describe("Bucket-guard regression: clean calls are unaffected", func() {
 		b.LocalStorage().Set("k", "v")
 		Expect(b.LocalStorage().GetAll()).To(HaveKeyWithValue("k", "v"))
 		Expect(b.CaptureScreenshot()).NotTo(BeEmpty())
+	})
+})
+
+// bareMatchers lists, by name, a constructor thunk for every exported *Biloba method that returns a
+// Gomega matcher (or a type implementing one, like *ValueMatcher or the *Query refinements).  The
+// "completeness" spec below reflects over *Biloba and fails if a matcher-returning method is missing
+// here, so a new matcher cannot ship without both a b.guardBareMatcher call and a table entry.
+//
+// The dual methods (Click, SetValue, Type, ...) appear too: they return a matcher only in their
+// under-applied form, so each thunk passes the under-applied arguments.  Their fully-applied forms
+// poll and honor the knobs, and are covered by the polling specs elsewhere.
+var bareMatchers = map[string]func(b *biloba.Biloba){
+	"BeAbove":                  func(b *biloba.Biloba) { b.BeAbove("#other") },
+	"BeBelow":                  func(b *biloba.Biloba) { b.BeBelow("#other") },
+	"BeChecked":                func(b *biloba.Biloba) { b.BeChecked() },
+	"BeClickable":              func(b *biloba.Biloba) { b.BeClickable() },
+	"BeEnabled":                func(b *biloba.Biloba) { b.BeEnabled() },
+	"BeFocused":                func(b *biloba.Biloba) { b.BeFocused() },
+	"BeFollowedBy":             func(b *biloba.Biloba) { b.BeFollowedBy("#other") },
+	"BeInViewport":             func(b *biloba.Biloba) { b.BeInViewport() },
+	"BeLeftOf":                 func(b *biloba.Biloba) { b.BeLeftOf("#other") },
+	"BeNetworkIdle":            func(b *biloba.Biloba) { b.BeNetworkIdle() },
+	"BePrecededBy":             func(b *biloba.Biloba) { b.BePrecededBy("#other") },
+	"BeRightOf":                func(b *biloba.Biloba) { b.BeRightOf("#other") },
+	"BeVisible":                func(b *biloba.Biloba) { b.BeVisible() },
+	"Blur":                     func(b *biloba.Biloba) { b.Blur() },
+	"Click":                    func(b *biloba.Biloba) { b.Click() },
+	"CookieMatching":           func(b *biloba.Biloba) { b.CookieMatching("name") },
+	"DblClick":                 func(b *biloba.Biloba) { b.DblClick() },
+	"DownloadMatching":         func(b *biloba.Biloba) { b.DownloadMatching("report.csv") },
+	"DragTo":                   func(b *biloba.Biloba) { b.DragTo("#other") },
+	"EachBeEnabled":            func(b *biloba.Biloba) { b.EachBeEnabled() },
+	"EachBeVisible":            func(b *biloba.Biloba) { b.EachBeVisible() },
+	"EachHaveClass":            func(b *biloba.Biloba) { b.EachHaveClass("x") },
+	"EachHaveInnerText":        func(b *biloba.Biloba) { b.EachHaveInnerText("x") },
+	"EachHaveProperty":         func(b *biloba.Biloba) { b.EachHaveProperty("id", "x") },
+	"EachHaveTextContent":      func(b *biloba.Biloba) { b.EachHaveTextContent("x") },
+	"Encloses":                 func(b *biloba.Biloba) { b.Encloses("#other") },
+	"EvaluateTo":               func(b *biloba.Biloba) { b.EvaluateTo(1) },
+	"Exist":                    func(b *biloba.Biloba) { b.Exist() },
+	"Focus":                    func(b *biloba.Biloba) { b.Focus() },
+	"FrameMatching":            func(b *biloba.Biloba) { b.FrameMatching() },
+	"HaveAttribute":            func(b *biloba.Biloba) { b.HaveAttribute("id", "x") },
+	"HaveBoundingBox":          func(b *biloba.Biloba) { b.HaveBoundingBox(Not(BeNil())) },
+	"HaveBoundingBoxes":        func(b *biloba.Biloba) { b.HaveBoundingBoxes(Not(BeNil())) },
+	"HaveClass":                func(b *biloba.Biloba) { b.HaveClass("x") },
+	"HaveComputedStyle":        func(b *biloba.Biloba) { b.HaveComputedStyle("color", "x") },
+	"HaveComputedStyleNumeric": func(b *biloba.Biloba) { b.HaveComputedStyleNumeric("width", 1) },
+	"HaveCookie":               func(b *biloba.Biloba) { b.HaveCookie("name") },
+	"HaveCount":                func(b *biloba.Biloba) { b.HaveCount(1) },
+	"HaveDistinctCount":        func(b *biloba.Biloba) { b.HaveDistinctCount("id", 1) },
+	"HaveDownloaded":           func(b *biloba.Biloba) { b.HaveDownloaded("report.csv") },
+	"HaveFrame":                func(b *biloba.Biloba) { b.HaveFrame() },
+	"HaveGapBetween":           func(b *biloba.Biloba) { b.HaveGapBetween("#other", 1) },
+	"HaveInnerText":            func(b *biloba.Biloba) { b.HaveInnerText("x") },
+	"HaveJSONAttribute":        func(b *biloba.Biloba) { b.HaveJSONAttribute("data-x", Equal(1)) },
+	"HaveLocalStorageItem":     func(b *biloba.Biloba) { b.HaveLocalStorageItem("k", "v") },
+	"HaveMadeRequest":          func(b *biloba.Biloba) { b.HaveMadeRequest("/x") },
+	"HaveNumCookies":           func(b *biloba.Biloba) { b.HaveNumCookies(1) },
+	"HaveNumLocalStorageItems": func(b *biloba.Biloba) { b.HaveNumLocalStorageItems(1) },
+	"HaveNumSessionStorageItems": func(b *biloba.Biloba) {
+		b.HaveNumSessionStorageItems(1)
+	},
+	"HaveOffsetLeftWithin":    func(b *biloba.Biloba) { b.HaveOffsetLeftWithin("#other", 1) },
+	"HaveOffsetTopWithin":     func(b *biloba.Biloba) { b.HaveOffsetTopWithin("#other", 1) },
+	"HaveProperty":            func(b *biloba.Biloba) { b.HaveProperty("id", "x") },
+	"HaveSameComputedStyleAs": func(b *biloba.Biloba) { b.HaveSameComputedStyleAs("#other", "color") },
+	"HaveScreenshot":          func(b *biloba.Biloba) { b.HaveScreenshot("baseline") },
+	"HaveScrollOffset":        func(b *biloba.Biloba) { b.HaveScrollOffset(Not(BeNil())) },
+	"HaveSessionStorageItem":  func(b *biloba.Biloba) { b.HaveSessionStorageItem("k", "v") },
+	"HaveSpawnedTab":          func(b *biloba.Biloba) { b.HaveSpawnedTab() },
+	"HaveTab":                 func(b *biloba.Biloba) { b.HaveTab() },
+	"HaveText":                func(b *biloba.Biloba) { b.HaveText("x") },
+	"HaveTextContent":         func(b *biloba.Biloba) { b.HaveTextContent("x") },
+	"HaveTitle":               func(b *biloba.Biloba) { b.HaveTitle("x") },
+	"HaveURL":                 func(b *biloba.Biloba) { b.HaveURL("x") },
+	"HaveValue":               func(b *biloba.Biloba) { b.HaveValue("x") },
+	"HaveValueLabel":          func(b *biloba.Biloba) { b.HaveValueLabel("x") },
+	"Hover":                   func(b *biloba.Biloba) { b.Hover() },
+	"MatchColor":              func(b *biloba.Biloba) { b.MatchColor("#fff") },
+	"MiddleClick":             func(b *biloba.Biloba) { b.MiddleClick() },
+	"Overlaps":                func(b *biloba.Biloba) { b.Overlaps("#other") },
+	"RequestMatching":         func(b *biloba.Biloba) { b.RequestMatching("/x") },
+	"RightClick":              func(b *biloba.Biloba) { b.RightClick() },
+	"ScrollIntoView":          func(b *biloba.Biloba) { b.ScrollIntoView() },
+	"ScrollWheel":             func(b *biloba.Biloba) { b.ScrollWheel(0, 10) },
+	"SelectRange":             func(b *biloba.Biloba) { b.SelectRange(0, 1) },
+	"SelectText":              func(b *biloba.Biloba) { b.SelectText() },
+	"SetProperty":             func(b *biloba.Biloba) { b.SetProperty("id", "x") },
+	"SetUpload":               func(b *biloba.Biloba) { b.SetUpload("./fixtures/dom.html") },
+	"SetValue":                func(b *biloba.Biloba) { b.SetValue("x") },
+	"TabMatching":             func(b *biloba.Biloba) { b.TabMatching() },
+	"Tap":                     func(b *biloba.Biloba) { b.Tap() },
+	"Type":                    func(b *biloba.Biloba) { b.Type("x") },
+}
+
+var _ = Describe("Bare matchers reject every poll-config knob", func() {
+	knobs := []struct {
+		name  string
+		apply func(*biloba.Biloba) *biloba.Biloba
+	}{
+		{"WithTimeout", func(b *biloba.Biloba) *biloba.Biloba { return b.WithTimeout(time.Second) }},
+		{"WithPolling", func(b *biloba.Biloba) *biloba.Biloba { return b.WithPolling(time.Second) }},
+		{"WithContext", func(b *biloba.Biloba) *biloba.Biloba { return b.WithContext(context.Background()) }},
+		{"Immediate", func(b *biloba.Biloba) *biloba.Biloba { return b.Immediate() }},
+	}
+
+	names := make([]string, 0, len(bareMatchers))
+	for name := range bareMatchers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		construct := bareMatchers[name]
+		It(name+" rejects every knob", func() {
+			for _, knob := range knobs {
+				construct(knob.apply(b))
+				// A matcher built on another (HaveInnerText on HaveProperty) can trip two guards under
+				// the capturing test harness, where Fatalf does not stop the call; a real spec stops at
+				// the first.  The pointer verbs name themselves lowercase ("click", "double-click").
+				Expect(gt.failures).NotTo(BeEmpty(), name+" did not reject "+knob.name)
+				for _, failure := range gt.failures {
+					Expect(failure).To(And(
+						ContainSubstring("(...) returns a matcher - configure the Eventually/Expect that polls it"),
+						HaveSuffix(" with "+knob.name),
+					))
+				}
+				gt.failures = []string{}
+			}
+		})
+	}
+
+	It("accepts a config-free call", func() {
+		for _, name := range names {
+			bareMatchers[name](b)
+		}
+		ExpectFailures()
+	})
+
+	// This is what keeps the table from going stale: every exported *Biloba method whose return
+	// type is (or implements) types.GomegaMatcher must have an entry above - and so, because the
+	// table spec checks it, a guard - and every entry must name a method that still exists.
+	It("covers every exported *Biloba method that returns a matcher", func() {
+		matcherType := reflect.TypeOf((*types.GomegaMatcher)(nil)).Elem()
+		tabType := reflect.TypeOf(b)
+		found := []string{}
+		for i := 0; i < tabType.NumMethod(); i++ {
+			method := tabType.Method(i)
+			for j := 0; j < method.Type.NumOut(); j++ {
+				if method.Type.Out(j).Implements(matcherType) {
+					found = append(found, method.Name)
+					break
+				}
+			}
+		}
+		Expect(found).NotTo(BeEmpty())
+		Expect(names).To(ConsistOf(found), "add a b.guardBareMatcher(...) call and a bareMatchers entry for each new matcher, or remove the stale entry")
 	})
 })

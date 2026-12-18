@@ -174,6 +174,7 @@ FrameMatching() returns a [FrameQuery].  Refine it with WithURL/WithTitle/WithDO
 Read https://onsi.github.io/biloba/#working-with-cross-origin-iframes to learn more about frames
 */
 func (b *Biloba) FrameMatching() *FrameQuery {
+	b.guardBareMatcher("FrameMatching")
 	return &FrameQuery{}
 }
 
@@ -187,6 +188,7 @@ To wait for a frame and then use it, prefer [Biloba.Frame], which polls and retu
 Read https://onsi.github.io/biloba/#working-with-cross-origin-iframes to learn more about frames
 */
 func (b *Biloba) HaveFrame() *FrameQuery {
+	b.guardBareMatcher("HaveFrame")
 	return &FrameQuery{}
 }
 

@@ -76,6 +76,7 @@ When you're asserting against a tab, the [Biloba.HaveSpawnedTab] / [Biloba.HaveT
 Read https://onsi.github.io/biloba/#managing-tabs to learn more about managing tabs
 */
 func (b *Biloba) TabMatching() *TabQuery {
+	b.guardBareMatcher("TabMatching")
 	return &TabQuery{b: b}
 }
 
@@ -88,6 +89,7 @@ HaveSpawnedTab() returns a [TabQuery] whose matcher searches the tabs spawned by
 Read https://onsi.github.io/biloba/#managing-tabs to learn more about managing tabs
 */
 func (b *Biloba) HaveSpawnedTab() *TabQuery {
+	b.guardBareMatcher("HaveSpawnedTab")
 	return &TabQuery{b: b, scopeSpawned: true}
 }
 
@@ -99,6 +101,7 @@ HaveTab() returns a [TabQuery] whose matcher searches every tab associated with 
 Read https://onsi.github.io/biloba/#managing-tabs to learn more about managing tabs
 */
 func (b *Biloba) HaveTab() *TabQuery {
+	b.guardBareMatcher("HaveTab")
 	return &TabQuery{b: b}
 }
 

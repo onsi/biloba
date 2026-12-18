@@ -1197,7 +1197,7 @@ b.Immediate().Click("#go") // click once; fail immediately if #go isn't ready th
 
 Treat this as a footgun you reach for rarely.  Acting without polling is the classic way to reintroduce flakiness - the very thing poll-by-default exists to prevent.  When you simply want to bound the wait, prefer `b.WithTimeout(...)` over `b.Immediate()`.
 
-> The matcher form is driven by the `Eventually`/`Expect` you wrap it in, so passing any of these knobs to a bare-matcher form (e.g. `b.WithTimeout(d).Click()` with no selector) is an error - configure the `Eventually`, not the matcher.
+> A matcher is driven by the `Eventually`/`Expect` you wrap it in, so passing any of these knobs to a call that returns a bare matcher is an error - configure the `Eventually`, not the matcher.  That covers the under-applied form of a dual method (`b.WithTimeout(d).Click()` with no selector) and every `Have*`/`Be*`/`Each*` matcher (`b.WithTimeout(d).HaveValue("x")`, `b.Immediate().BeVisible()`): write `Eventually("#x").WithTimeout(d).Should(b.HaveValue("x"))` instead.
 
 #### Which methods honor which knobs
 

@@ -172,6 +172,7 @@ HaveURL returns a [ValueMatcher], so you can [ValueMatcher.Capture] the url that
 Read https://onsi.github.io/biloba/#navigation to learn more about navigation
 */
 func (b *Biloba) HaveURL(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveURL")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher
@@ -246,6 +247,7 @@ HaveTitle returns a [ValueMatcher], so you can [ValueMatcher.Capture] the title 
 Read https://onsi.github.io/biloba/#navigation to learn more about navigation
 */
 func (b *Biloba) HaveTitle(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveTitle")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher

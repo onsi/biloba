@@ -253,6 +253,11 @@ When you're asserting against a tab, the [Biloba.HaveDownloaded] alias reads mor
 Read https://onsi.github.io/biloba/#managing-downloads to learn more about managing Downloads in Biloba
 */
 func (b *Biloba) DownloadMatching(filename ...any) *DownloadQuery {
+	b.guardBareMatcher("DownloadMatching")
+	return newDownloadQuery(filename)
+}
+
+func newDownloadQuery(filename []any) *DownloadQuery {
 	q := &DownloadQuery{}
 	if len(filename) > 0 {
 		q.filenameMatcher = matcherOrEqual(filename[0])
@@ -270,7 +275,8 @@ HaveDownloaded() is an alias for [Biloba.DownloadMatching] that reads as an asse
 Read https://onsi.github.io/biloba/#managing-downloads to learn more about managing Downloads in Biloba
 */
 func (b *Biloba) HaveDownloaded(filename ...any) *DownloadQuery {
-	return b.DownloadMatching(filename...)
+	b.guardBareMatcher("HaveDownloaded")
+	return newDownloadQuery(filename)
 }
 
 /*

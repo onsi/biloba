@@ -241,6 +241,8 @@ Not every method polls. `guardConfig(name, allowed...)` enforces which config kn
 
 Snapshot/one-shot methods call `b.guardConfig("Name")` (no knobs) right after `b.gt.Helper()`; waiting commands pass `knobTimeout, knobContext`. A bare-matcher method (Cat 6) or the under-applied form of a dual method uses `guardBareMatcher` instead.
 
+**Every exported `*Biloba` method that returns a matcher** (`types.GomegaMatcher`, `*ValueMatcher`, or a `*...Query`/`*CookieMatcher` that implements it) calls `b.guardBareMatcher("Name")` as its first statement, so `b.WithTimeout(d).HaveValue(x)` fails instead of silently ignoring the knob. A new matcher also needs an entry in the `bareMatchers` table in `polling_guards_test.go`: the spec after it reflects over `*Biloba` and fails if a matcher-returning method is missing, so an unguarded matcher cannot slip in. An alias that delegates to another matcher (`HaveDownloaded` -> `DownloadMatching`) guards under its own name and builds the result without calling the other guarded method.
+
 **Naming conventions (poll-by-default).**
 - `Get*` (singular) → **polls** until the one element/value you asked about is present.
 - `Current*ForEach` → **snapshot** plural getter; no poll, `nil` per missing entry, empty slice when nothing matches (`CurrentPropertyForEach`, `CurrentAttributesForEach`, `CurrentValueForEach`, `CurrentInnerTextForEach`, `CurrentTextContentForEach`). Blessed wait pattern: `Eventually(sel).Should(b.HaveCount(n))` *then* read.

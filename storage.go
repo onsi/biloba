@@ -205,6 +205,7 @@ It returns a [ValueMatcher], so you can [ValueMatcher.Capture] the stored value 
 Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cookies and storage
 */
 func (b *Biloba) HaveLocalStorageItem(key string, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("HaveLocalStorageItem")
 	return haveStorageItem("localStorage", func(tab *Biloba) *Storage { return tab.LocalStorage() }, key, expected...)
 }
 
@@ -219,6 +220,7 @@ It returns a [ValueMatcher], so you can [ValueMatcher.Capture] the stored value 
 Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cookies and storage
 */
 func (b *Biloba) HaveSessionStorageItem(key string, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("HaveSessionStorageItem")
 	return haveStorageItem("sessionStorage", func(tab *Biloba) *Storage { return tab.SessionStorage() }, key, expected...)
 }
 
@@ -243,6 +245,7 @@ It returns a [ValueMatcher], so you can [ValueMatcher.Capture] the count that sa
 Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cookies and storage
 */
 func (b *Biloba) HaveNumLocalStorageItems(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveNumLocalStorageItems")
 	return haveNumStorageItems("LocalStorage", func(tab *Biloba) *Storage { return tab.LocalStorage() }, expected)
 }
 
@@ -254,5 +257,6 @@ It returns a [ValueMatcher], so you can [ValueMatcher.Capture] the count that sa
 Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cookies and storage
 */
 func (b *Biloba) HaveNumSessionStorageItems(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveNumSessionStorageItems")
 	return haveNumStorageItems("SessionStorage", func(tab *Biloba) *Storage { return tab.SessionStorage() }, expected)
 }

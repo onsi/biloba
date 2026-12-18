@@ -134,6 +134,7 @@ It returns a [ValueMatcher], so you can keep the [Box] that satisfied the assert
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) HaveBoundingBox(matcher types.GomegaMatcher) *ValueMatcher {
+	b.guardBareMatcher("HaveBoundingBox")
 	data := map[string]any{"Matcher": matcher}
 	return capturableResult(b.probing("HaveBoundingBox", gcustom.MakeMatcher(func(selector any) (bool, error) {
 		r := b.runBilobaHandler("boundingBoxP", selector)
@@ -396,6 +397,7 @@ It returns a [ValueMatcher], so you can keep the [ScrollOffset] that satisfied t
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) HaveScrollOffset(matcher types.GomegaMatcher) *ValueMatcher {
+	b.guardBareMatcher("HaveScrollOffset")
 	data := map[string]any{"Matcher": matcher}
 	return capturableResult(b.probing("HaveScrollOffset", gcustom.MakeMatcher(func(selector any) (bool, error) {
 		r := b.runBilobaHandler("scrollOffsetP", selector)
@@ -542,6 +544,7 @@ the presence-only form:
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) HaveOffsetTopWithin(container any, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("HaveOffsetTopWithin")
 	return b.haveOffsetWithin("HaveOffsetTopWithin", "top", container, expected...)
 }
 
@@ -553,6 +556,7 @@ only container it is a presence check; called with container and expected it als
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) HaveOffsetLeftWithin(container any, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("HaveOffsetLeftWithin")
 	return b.haveOffsetWithin("HaveOffsetLeftWithin", "left", container, expected...)
 }
 
@@ -645,6 +649,7 @@ Because it returns a matcher you poll, configure the Eventually/Expect that wrap
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) BeAbove(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("BeAbove")
 	return b.relationalMatcher("BeAbove", "be above", otherSelector, func(a, o Box) bool { return a.Bottom <= o.Top })
 }
 
@@ -655,6 +660,7 @@ entirely below the other element's box (subject.Top >= other.Bottom).
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) BeBelow(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("BeBelow")
 	return b.relationalMatcher("BeBelow", "be below", otherSelector, func(a, o Box) bool { return a.Top >= o.Bottom })
 }
 
@@ -665,6 +671,7 @@ box (subject.Right <= other.Left).
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) BeLeftOf(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("BeLeftOf")
 	return b.relationalMatcher("BeLeftOf", "be left of", otherSelector, func(a, o Box) bool { return a.Right <= o.Left })
 }
 
@@ -675,6 +682,7 @@ box (subject.Left >= other.Right).
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) BeRightOf(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("BeRightOf")
 	return b.relationalMatcher("BeRightOf", "be right of", otherSelector, func(a, o Box) bool { return a.Left >= o.Right })
 }
 
@@ -688,6 +696,7 @@ subject.Right >= other.Right):
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) Encloses(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("Encloses")
 	return b.relationalMatcher("Encloses", "enclose", otherSelector, func(a, o Box) bool {
 		return a.Top <= o.Top && a.Left <= o.Left && a.Bottom >= o.Bottom && a.Right >= o.Right
 	})
@@ -702,6 +711,7 @@ rectangles share any area):
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) Overlaps(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("Overlaps")
 	return b.relationalMatcher("Overlaps", "overlap", otherSelector, func(a, o Box) bool {
 		return a.Left < o.Right && a.Right > o.Left && a.Top < o.Bottom && a.Bottom > o.Top
 	})
@@ -760,6 +770,7 @@ including the presence-only form:
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) HaveGapBetween(otherSelector any, expected ...any) *ValueMatcher {
+	b.guardBareMatcher("HaveGapBetween")
 	data := map[string]any{"Other": fmt.Sprintf("%v", otherSelector)}
 	if len(expected) == 0 {
 		// the existence-only form: pass once both elements have resolved and laid out, without asking
@@ -843,6 +854,7 @@ Because it returns a matcher you poll, configure the Eventually/Expect that wrap
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) BeInViewport(options ...ViewportOption) types.GomegaMatcher {
+	b.guardBareMatcher("BeInViewport")
 	cfg := viewportConfig{}
 	for _, o := range options {
 		o(&cfg)
@@ -974,6 +986,7 @@ Because it returns a matcher you poll, configure the Eventually/Expect that wrap
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) BePrecededBy(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("BePrecededBy")
 	return b.documentOrderMatcher("BePrecededBy", "be preceded by", otherSelector, documentPositionPreceding)
 }
 
@@ -993,6 +1006,7 @@ silently, and how to write one that can't.
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) BeFollowedBy(otherSelector any) types.GomegaMatcher {
+	b.guardBareMatcher("BeFollowedBy")
 	return b.documentOrderMatcher("BeFollowedBy", "be followed by", otherSelector, documentPositionFollowing)
 }
 
@@ -1076,6 +1090,7 @@ MatchColor(expected) is a Gomega matcher that normalizes BOTH the actual value i
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) MatchColor(expected string) types.GomegaMatcher {
+	b.guardBareMatcher("MatchColor")
 	data := map[string]any{"Expected": expected}
 	return gcustom.MakeMatcher(func(actual any) (bool, error) {
 		actualStr, ok := actual.(string)
@@ -1139,6 +1154,7 @@ It returns a [ValueMatcher], so you can keep the number that satisfied the asser
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
 func (b *Biloba) HaveComputedStyleNumeric(property string, expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveComputedStyleNumeric")
 	// numeric values compare with BeNumerically (not Equal) so a plain int expected matches the float64
 	// the getter produces (Equal(7) would reject float64(7)).
 	matcher, ok := expected.(types.GomegaMatcher)

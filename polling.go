@@ -24,8 +24,11 @@ model:
     WithContext; WithPolling and Immediate are a hard error.
   - Snapshot queries (Count, the Current*ForEach getters, ...) and one-shot mutations (Run, the
     *Immediately actions, dialog/cookie/storage setters, ...) reject every knob.
-  - A call that resolves to a bare matcher (a Cat 6 matcher, or the under-applied matcher form of a
-    dual method) rejects every knob too - configure the Eventually/Expect that wraps it instead.
+  - A call that resolves to a bare matcher rejects every knob too - configure the Eventually/Expect
+    that wraps it instead.  That is every method that returns a matcher (HaveValue, BeVisible, Exist,
+    HaveCount, BeAbove, MatchColor, HaveCookie, ...) and the under-applied matcher form of a dual
+    method (b.Click()).  b.WithTimeout(d).HaveValue("x") is an error, not a silent no-op; write
+    Eventually(sel).WithTimeout(d).Should(b.HaveValue("x")).
 
 So WithTimeout applies to the polling methods and the waiting commands; setting it on a snapshot, a
 one-shot mutation, or a bare matcher is a hard error.
@@ -195,7 +198,9 @@ func (b *Biloba) guardConfig(method string, allowed ...configKnob) {
 
 // guardBareMatcher rejects every poll-config knob on a call that resolves to a bare Gomega matcher
 // (a Cat 6 matcher, or the under-applied matcher form of a dual method): you configure the
-// Eventually/Expect that wraps the matcher, not the matcher itself.
+// Eventually/Expect that wraps the matcher, not the matcher itself.  Every exported *Biloba method
+// that returns a matcher calls it first thing; polling_guards_test.go reflects over *Biloba and
+// fails when one is missing from its table, so a new matcher cannot ship unguarded.
 func (b *Biloba) guardBareMatcher(method string) {
 	b.gt.Helper()
 	for _, k := range allKnobs {
