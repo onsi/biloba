@@ -16,6 +16,7 @@
 - Go and TypeScript: a control disabled by an enclosing `<fieldset disabled>` is now treated as disabled. `Click`, `SetValue`, `BeEnabled`, and the realistic actions refuse it, as they already refused a control with its own `disabled` attribute (the fieldset's first `<legend>` stays exempt, as in the browser).
 - Go and TypeScript: `ValueLabel`/`optionLabel` and the label reads (`GetValueLabel`, `selectedLabel()`, ...) use the option's `label` attribute when it has one, which is what the browser displays, and its text otherwise. An option such as `<option label="Sonnet">internal</option>` is now selected by `"Sonnet"`, not by `"internal"`.
 - Go: the `GetValue` doc said an unselected radio group reads as `""`; it reads as `nil`.
+- Go and TypeScript: realistic `SetValue` on a text input types a non-string value's text (`42` types "42") in both clients, where the Go client panicked and the TypeScript client typed `<nil>` for a null value. Both clients now share one implementation of realistic `SetValue`.
 
 ## 0.26.0
 
