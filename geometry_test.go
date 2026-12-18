@@ -292,6 +292,14 @@ var _ = Describe("Geometry getters and matchers", func() {
 			Ω(m.FailureMessage([]string{"#col-1", "#col-late"})).Should(ContainSubstring("#col-late (selector 2 of 2) had no layout box"))
 		})
 
+		It("names the element that was present but not laid out in the getter's failure too", func() {
+			b.Immediate().GetBoundingBoxes("#col-1", "#col-late")
+			ExpectFailures(ContainSubstring("#col-late (selector 2 of 2) had no layout box"))
+
+			b.Immediate().GetBoundingBoxes("#hero", b.AllMatches(".col"))
+			ExpectFailures(ContainSubstring("match 4 of .col (selector 2 of 2) had no layout box"))
+		})
+
 		It("fails naming the selector that matched nothing", func() {
 			b.Immediate().GetBoundingBoxes("#col-1", "#nope", "#col-3")
 			ExpectFailures(ContainSubstring("could not find DOM element matching selector: #nope (selector 2 of 3)"))

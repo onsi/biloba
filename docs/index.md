@@ -2086,7 +2086,7 @@ var columns []biloba.Box
 Eventually([]any{"#col-1", "#col-2", b.ByTestID("col-3")}).Should(b.HaveBoundingBoxes(Satisfy(evenlySpaced)).Capture(&columns))
 ```
 
-Wrap a selector in `b.AllMatches(selector)` to expand its slot into the box of **every** element it matches, in document order, inline with the other slots and still in the same probe.  It suits min/max reductions over a row of elements next to a few single boxes.  A slot that matches nothing fails like any other, and an element in it with no layout box is named by its position (`match 3 of #tabs button (selector 2 of 2)`).  `AllMatches` only means something in these slots; passed to any other method it is an error:
+Wrap a selector in `b.AllMatches(selector)` to expand its slot into the box of **every** element it matches, in document order, inline with the other slots and still in the same probe.  It suits min/max reductions over a row of elements next to a few single boxes.  A slot that matches nothing fails like any other, and an element in it with no layout box is named by its position (`match 3 of #tabs button (selector 2 of 2)`).  The getter's timeout (or `Immediate()` failure) names an element with no layout box the same way, in both forms.  `AllMatches` only means something in these slots; passed to any other method it is an error:
 
 ```go
 boxes := b.GetBoundingBoxes("#rail", b.AllMatches("#tabs button"))   // [rail, tab1, tab2, ...]
@@ -2289,7 +2289,7 @@ Lastly, `SetValue` will fail if the value does not exist (i.e. no matching radio
 
 - `b.GetValue(selector)` returns a `[]string` that contains the `value` attributes of all of the `selected` options.  If none are selected then `[]string{}` is returned
 - `b.SetValue(selector, []string{"value1", "value2"})` and `Expect(select).To(b.SetValue([]string{"value1", "value2"}))` will ensure that exactly the options with values of `"value1"` or `"value2"` are selected.
-- `b.HaveValue()` will receive the same `[]string` slice returned by `selector` and match against it.
+- `b.HaveValue()` will receive the same `[]string` slice returned by `GetValue` and match against it, so `Equal([]string{"value1", "value2"})` works, and `.Capture(&values)` fills a `[]string`.  `b.CurrentValueForEach(selector)` holds a `[]string` for each multi-select match.
 - `b.GetValueLabel(selector)` and `b.HaveValueLabel()` do the same with the options' visible labels instead of their `value` attributes - see [`ValueLabel`](#form-elements) above.
 
 

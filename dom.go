@@ -1103,7 +1103,7 @@ func (b *Biloba) GetValue(selector any, args ...any) any {
 		if !r.Success {
 			return false, nil
 		}
-		result = r.Result
+		result = valueResult(r.Result)
 		return true, nil
 	}).WithMessage("have a value")
 	if b.pollOrImmediate(selector, matcher) {
@@ -1113,7 +1113,7 @@ func (b *Biloba) GetValue(selector any, args ...any) any {
 }
 
 /*
-CurrentValueForEach(selector) returns a snapshot []any of the rationalized form/input value for every element matching selector, following the rules of [Biloba.GetValue].  If no elements match it returns an empty slice.
+CurrentValueForEach(selector) returns a snapshot []any of the rationalized form/input value for every element matching selector, following the rules of [Biloba.GetValue] (a multiple select's entry is a []string).  If no elements match it returns an empty slice.
 
 Unlike [Biloba.GetValue], CurrentValueForEach does not poll - it captures whatever is present right now.  Gate on the matches being present first (e.g. Eventually(selector).Should(b.HaveCount(n))) when they appear asynchronously.
 
@@ -1138,6 +1138,9 @@ func (b *Biloba) CurrentValueForEach(selector any, args ...any) []any {
 		return r.ResultAnySlice()
 	}
 	values := r.ResultAnySlice()
+	for i, value := range values {
+		values[i] = valueResult(value)
+	}
 	b.decodeResult("CurrentValueForEach", target, values)
 	return values
 }
@@ -1169,8 +1172,8 @@ func (b *Biloba) HaveValue(expected any) *ValueMatcher {
 		if r.Error() != nil {
 			return false, r.Error()
 		}
-		data["Result"] = r.Result
-		b.recordProbe(probeKey("HaveValue", selector), r.Result)
+		data["Result"] = valueResult(r.Result)
+		b.recordProbe(probeKey("HaveValue", selector), data["Result"])
 		return matcher.Match(data["Result"])
 	}).WithTemplate("HaveValue for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
 }
@@ -1280,6 +1283,16 @@ func (b *Biloba) HaveValueLabel(expected any) *ValueMatcher {
 		b.recordProbe(probeKey("HaveValueLabel", selector), data["Result"])
 		return matcher.Match(data["Result"])
 	}).WithTemplate("HaveValueLabel for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
+}
+
+// valueResult gives a form value the Go type its docs promise: the JSON-decoded []any of a <select multiple>
+// becomes a []string (so Equal([]string{...}) and ConsistOf("a", "b") work); a string, a checkbox's bool and
+// a radio group's nil stay as they are.
+func valueResult(result any) any {
+	if _, multiple := result.([]any); multiple {
+		return toStringSlice(result)
+	}
+	return result
 }
 
 // valueLabelResult gives the label the Go type it documents: the JSON-decoded []any of a <select multiple>

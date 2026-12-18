@@ -423,6 +423,20 @@ var _ = Describe("DOM manipulators and matchers", func() {
 				Ω(b.Immediate().GetValue("#non-existing")).Should(BeNil())
 				ExpectFailures(ContainSubstring("have a value"))
 			})
+
+			It("returns a []string for a multiple select, and keeps a checkbox's bool and an unselected radio group's nil", func() {
+				Ω(b.GetValue("#party")).Should(Equal([]string{"luke", "han", "vader"}))
+				Ω(b.GetValue("#empty-party")).Should(Equal([]string{}))
+				Ω(b.GetValue("#check-boxes input[type='checkbox']")).Should(Equal(true))
+				Ω(b.GetValue("#unselectedradio-buttons input")).Should(BeNil())
+				Ω(b.GetValue("#radio-buttons input")).Should(Equal("toaster"))
+			})
+
+			It("decodes a multiple select into the trailing pointer", func() {
+				var values []string
+				Ω(b.GetValue("#party", &values)).Should(Equal([]string{"luke", "han", "vader"}))
+				Ω(values).Should(Equal([]string{"luke", "han", "vader"}))
+			})
 		})
 
 		Describe("CurrentValueForEach", func() {
@@ -435,6 +449,10 @@ var _ = Describe("DOM manipulators and matchers", func() {
 
 			It("returns an empty slice when no elements are found (it does not poll)", func() {
 				Ω(b.CurrentValueForEach("#non-existing")).Should(BeEmpty())
+			})
+
+			It("returns a []string for each multiple select", func() {
+				Ω(b.CurrentValueForEach("#party, #empty-party")).Should(Equal([]any{[]string{"luke", "han", "vader"}, []string{}}))
 			})
 		})
 
@@ -455,6 +473,19 @@ var _ = Describe("DOM manipulators and matchers", func() {
 				Ω(err).ShouldNot(HaveOccurred())
 				Ω(match).Should(BeFalse())
 				Ω(matcher.FailureMessage("#counter-input")).Should(Equal("HaveValue for #counter-input:\nExpected\n    <int>: 0\nto be ==\n    <int>: 1"))
+			})
+
+			It("hands a multiple select's sub-matcher a []string", func() {
+				Ω("#party").Should(b.HaveValue(Equal([]string{"luke", "han", "vader"})))
+				Ω("#party").Should(b.HaveValue(ConsistOf("vader", "luke", "han")))
+				Ω("#empty-party").Should(b.HaveValue(Equal([]string{})))
+				Ω("#unselectedradio-buttons input").Should(b.HaveValue(BeNil()))
+			})
+
+			It("captures a multiple select's value as a []string", func() {
+				var values []string
+				Ω("#party").Should(b.HaveValue(HaveLen(3)).Capture(&values))
+				Ω(values).Should(Equal([]string{"luke", "han", "vader"}))
 			})
 
 			It("errors if the DOM element does not exist", func() {
@@ -523,7 +554,7 @@ var _ = Describe("DOM manipulators and matchers", func() {
 					ExpectFailures(ContainSubstring(`Select input does not have option with label "Internal fast text": #labelled`))
 
 					b.SetValue("#labelled-team", []any{b.ValueLabel("Alpha"), b.ValueLabel("Beta")})
-					Ω(b.GetValue("#labelled-team")).Should(Equal([]any{"a", "b"}))
+					Ω(b.GetValue("#labelled-team")).Should(Equal([]string{"a", "b"}))
 				})
 
 				It("returns the labels of the selected options, in document order, for a multiple select", func() {

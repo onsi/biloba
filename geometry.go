@@ -243,6 +243,11 @@ func (b *Biloba) runManyHandler(handler string, selectors []any, name func(i int
 	return r
 }
 
+// degenerateBoxes is the Unread reason when every selector matched but one had no layout box to measure.
+func degenerateBoxes(degenerate, consequence string) string {
+	return fmt.Sprintf("On the last attempt every selector matched, but %s had no layout box (zero width or height), so there was %s.", degenerate, consequence)
+}
+
 // readBoundingBoxes is the substrate behind GetBoundingBoxes/HaveBoundingBoxes.  ok is false (no error)
 // while some element is present but not laid out - degenerate then names it - and a missing selector
 // is an error naming it.
@@ -291,19 +296,24 @@ Read https://onsi.github.io/biloba/#geometry to learn more about geometry getter
 func (b *Biloba) GetBoundingBoxes(selectors ...any) []Box {
 	b.gt.Helper()
 	var result []Box
+	data := map[string]any{}
 	matcher := gcustom.MakeMatcher(func(actual any) (bool, error) {
 		sels, err := selectorList("GetBoundingBoxes", actual)
 		if err != nil {
 			return false, err
 		}
-		boxes, _, ok, err := b.readBoundingBoxes(sels)
+		boxes, degenerate, ok, err := b.readBoundingBoxes(sels)
 		if !ok {
+			if err == nil {
+				data["Unread"] = degenerateBoxes(degenerate, "nothing to read")
+			}
 			return false, err
 		}
+		delete(data, "Unread")
 		result = boxes
 		b.recordProbe(probeKey("GetBoundingBoxes", actual), boxes)
 		return true, nil
-	}).WithMessage("all be present and laid out (have non-degenerate bounding boxes)")
+	}).WithTemplate("Expected:\n{{.FormattedActual}}\n{{.To}} all be present and laid out (have non-degenerate bounding boxes){{if .Data.Unread}}\n\n{{.Data.Unread}}{{end}}", data)
 	b.pollOrImmediate(selectors, b.probing("GetBoundingBoxes", matcher))
 	return result
 }
@@ -338,7 +348,7 @@ func (b *Biloba) HaveBoundingBoxes(expected any) *ValueMatcher {
 		boxes, degenerate, ok, err := b.readBoundingBoxes(sels)
 		if !ok {
 			if err == nil {
-				data["Unread"] = fmt.Sprintf("On the last attempt every selector matched, but %s had no layout box (zero width or height), so there was nothing to hand the matcher.", degenerate)
+				data["Unread"] = degenerateBoxes(degenerate, "nothing to hand the matcher")
 			}
 			return false, err
 		}

@@ -143,7 +143,7 @@ Eventually(".figure-frame").Should(b.HaveAttribute("data-block-id", Not(BeEmpty(
 
 ## Form values  (rationalizes text/checkbox/radio/multi-select)
 
-- `b.GetValue(selector[, &ptr])` → any (polls on presence only — `""` is a valid value; bool for checkbox, the checked radio's `value` or `nil` when none is checked, `[]string` for multi-select). A radio's group is the browser's: same `name`, same form owner, same document/shadow root/`>>>` frame; no `value` attribute reads `"on"`. · `b.CurrentValueForEach(selector[, &ptr])` → []any.
+- `b.GetValue(selector[, &ptr])` → any (polls on presence only — `""` is a valid value; bool for checkbox, the checked radio's `value` or `nil` when none is checked, `[]string` for multi-select, here and in `HaveValue`'s sub-matcher, `.Capture`, and `CurrentValueForEach`'s entries). A radio's group is the browser's: same `name`, same form owner, same document/shadow root/`>>>` frame; no `value` attribute reads `"on"`. · `b.CurrentValueForEach(selector[, &ptr])` → []any.
 - `b.SetValue(selector, value)` (dual) — requires visible+enabled; focuses, sets, fires `input`+`change`. Does **not** type real keys (use `b.Type`). For a `<select>` the value matches the **option `value`**, not its label.
 - `b.ValueLabel(label)` — wrap a `SetValue` arg to target a `<select>` option by **label** (its `label` attribute, else its text): `b.SetValue(sel, b.ValueLabel("Sonnet"))`. A label names one option, so options sharing a value (even empty) are told apart. Multi-select: pass a slice (labels and raw values may mix). `<select>` only.
 - `b.HaveValue(value|matcher)`.
