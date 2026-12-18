@@ -292,6 +292,17 @@ var bareMatchers = map[string]func(b *biloba.Biloba){
 	"Type":                    func(b *biloba.Biloba) { b.Type("x") },
 }
 
+// pointerVerbs are the dual methods that guard under the lowercase verb they hand pointerInteraction,
+// not under their own name.
+var pointerVerbs = map[string]string{
+	"Click":       "click",
+	"DblClick":    "double-click",
+	"RightClick":  "right-click",
+	"MiddleClick": "middle-click",
+	"Tap":         "tap",
+	"Hover":       "hover",
+}
+
 var _ = Describe("Bare matchers reject every poll-config knob", func() {
 	knobs := []struct {
 		name  string
@@ -311,19 +322,23 @@ var _ = Describe("Bare matchers reject every poll-config knob", func() {
 
 	for _, name := range names {
 		construct := bareMatchers[name]
-		It(name+" rejects every knob", func() {
+		It(name+" rejects every knob under its own name", func() {
+			guardName := name
+			if verb, ok := pointerVerbs[name]; ok {
+				guardName = verb
+			}
 			for _, knob := range knobs {
 				construct(knob.apply(b))
-				// A matcher built on another (HaveInnerText on HaveProperty) can trip two guards under
-				// the capturing test harness, where Fatalf does not stop the call; a real spec stops at
-				// the first.  The pointer verbs name themselves lowercase ("click", "double-click").
+				// Exactly one failure, and under this method's own name: the harness's Fatalf does not stop
+				// the call, so a method that lost its guard but delegates to a guarded one would still
+				// fail under the delegate's name (or twice, if both guard).  A delegate's matcher is
+				// built by an unguarded helper for that reason.
 				Expect(gt.failures).NotTo(BeEmpty(), name+" did not reject "+knob.name)
-				for _, failure := range gt.failures {
-					Expect(failure).To(And(
-						ContainSubstring("(...) returns a matcher - configure the Eventually/Expect that polls it"),
-						HaveSuffix(" with "+knob.name),
-					))
-				}
+				Expect(gt.failures[0]).To(And(
+					HavePrefix(guardName+"(...) returns a matcher - configure the Eventually/Expect that polls it"),
+					HaveSuffix(" with "+knob.name),
+				), name+" must guard under its own name")
+				Expect(gt.failures).To(HaveLen(1), name+" guards more than once: build a delegate's matcher without its guard")
 				gt.failures = []string{}
 			}
 		})

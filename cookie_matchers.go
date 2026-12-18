@@ -52,6 +52,11 @@ Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cook
 */
 func (b *Biloba) HaveCookie(name any) *CookieMatcher {
 	b.guardBareMatcher("HaveCookie")
+	return haveCookie(name)
+}
+
+// haveCookie builds HaveCookie's matcher without its guard, so CookieMatching can guard once under its own name.
+func haveCookie(name any) *CookieMatcher {
 	return &CookieMatcher{
 		nameMatcher: matcherOrEqual(name),
 	}
@@ -66,7 +71,7 @@ Read https://onsi.github.io/biloba/#cookies-and-storage to learn more about cook
 */
 func (b *Biloba) CookieMatching(name any) *CookieMatcher {
 	b.guardBareMatcher("CookieMatching")
-	return b.HaveCookie(name)
+	return haveCookie(name)
 }
 
 // matches is the predicate role: does this single cookie satisfy the name and every refinement?

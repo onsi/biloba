@@ -395,7 +395,7 @@ M
 */
 func (b *Biloba) HaveInnerText(expected any) *ValueMatcher {
 	b.guardBareMatcher("HaveInnerText")
-	return b.HaveProperty("innerText", expected)
+	return b.haveProperty("innerText", expected)
 }
 
 /*
@@ -462,7 +462,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 */
 func (b *Biloba) HaveTextContent(expected any) *ValueMatcher {
 	b.guardBareMatcher("HaveTextContent")
-	return b.HaveProperty("textContent", expected)
+	return b.haveProperty("textContent", expected)
 }
 
 /*
@@ -746,6 +746,12 @@ Read https://onsi.github.io/biloba/#properties to learn more about working with 
 */
 func (b *Biloba) HaveProperty(property string, expected ...any) *ValueMatcher {
 	b.guardBareMatcher("HaveProperty")
+	return b.haveProperty(property, expected...)
+}
+
+// haveProperty builds HaveProperty's matcher without its guard, so HaveInnerText and HaveTextContent can
+// build on it and each guard exactly once, under their own names.
+func (b *Biloba) haveProperty(property string, expected ...any) *ValueMatcher {
 	var data = map[string]any{}
 	data["Property"] = property
 	if len(expected) == 0 {
