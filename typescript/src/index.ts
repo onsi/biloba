@@ -1,5 +1,6 @@
 import {automationDetected, booleanEnvironment, connectWithTransport, resolveDiagnosticsPolicy, resolveVisualConnectOptions, stripStackHeader} from "./internal/client.js";
 import {resolveDaemonExecutable} from "./internal/daemon-resolver.js";
+import {AllMatchesSlot} from "./internal/all-matches.js";
 import {
   selectChromeWsURL,
   startSharedBrowser as spawnSharedBrowser,
@@ -155,6 +156,21 @@ function startsAsXPath(path: string): boolean {
 export function xpath(path?: string): XPathExpression {
   if (path === undefined) return new XPathBuilder("//*");
   return new XPathBuilder(startsAsXPath(path) ? path : `//${path}`);
+}
+
+/**
+ * A slot for session.boundingBoxes()/expectBoundingBoxes() that expands into the box of every element
+ * the locator matches, in document order, inline with the other slots.  Build one with allMatches().
+ */
+export type AllMatches = AllMatchesSlot;
+
+/**
+ * Expand a session.boundingBoxes()/expectBoundingBoxes() slot into the box of every element the locator
+ * matches, in document order: `session.boundingBoxes(["#rail", allMatches("#tabs button")])`.  A slot
+ * that matches nothing fails like any other.  It is only meaningful in those slots.
+ */
+export function allMatches(locator: Locator | string): AllMatches {
+  return new AllMatchesSlot(locator);
 }
 
 export function relativeXPath(path?: string): XPathExpression {
@@ -853,6 +869,15 @@ export interface Session {
   clock(): Clock;
   clearSelection(options?: CancellationOptions): Promise<void>;
   normalizeColor(color: string, options?: CancellationOptions): Promise<string>;
+  /**
+   * The box of the first element each locator matches, in order, all read in one atomic snippet so
+   * arithmetic across three or more boxes is judged at a single layout instant.  Polls until every
+   * locator matches an element that is laid out; a locator that matches nothing fails naming it.  An
+   * allMatches(locator) slot expands into the box of every element it matches, in document order.
+   */
+  boundingBoxes(locators: readonly (Locator | string | AllMatches)[], options?: WaitOptions): Promise<readonly Box[]>;
+  /** Polls until boundingBoxes(locators), read in one atomic snippet, satisfies expected. */
+  expectBoundingBoxes(locators: readonly (Locator | string | AllMatches)[], expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
   close(): Promise<void>;
   locator(css: string): Locator;
   xpath(expression: string | XPathExpression): Locator;

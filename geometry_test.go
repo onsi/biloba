@@ -189,6 +189,137 @@ var _ = Describe("Geometry getters and matchers", func() {
 		})
 	})
 
+	Describe("GetBoundingBoxes / HaveBoundingBoxes", func() {
+		// evenlySpaced checks that each gutter between consecutive boxes matches the first one
+		evenlySpaced := func(boxes []biloba.Box) bool {
+			if len(boxes) < 3 {
+				return false
+			}
+			gutter := boxes[1].Left - boxes[0].Right
+			for i := 2; i < len(boxes); i++ {
+				if g := boxes[i].Left - boxes[i-1].Right; g < gutter-0.5 || g > gutter+0.5 {
+					return false
+				}
+			}
+			return true
+		}
+
+		It("reads every box, in order, from one probe", func() {
+			boxes := b.GetBoundingBoxes("#col-1", "#col-2", b.ByTestID("col-3"))
+			Ω(boxes).Should(HaveLen(3))
+			Ω(boxes[0].Left).Should(BeNumerically("~", 0, 1))
+			Ω(boxes[1].Left).Should(BeNumerically("~", 120, 1))
+			Ω(boxes[2].Left).Should(BeNumerically("~", 240, 1))
+			Ω(boxes[2].Top).Should(BeNumerically("~", 1900, 1))
+			Ω(evenlySpaced(boxes)).Should(BeTrue())
+		})
+
+		It("takes Locators in any slot", func() {
+			boxes := b.GetBoundingBoxes(b.ByCSS(".col").Nth(1), b.ByTestID("col-3"), b.ByCSS(".col").First())
+			Ω(boxes[0].Left).Should(BeNumerically("~", 120, 1))
+			Ω(boxes[1].Left).Should(BeNumerically("~", 240, 1))
+			Ω(boxes[2].Left).Should(BeNumerically("~", 0, 1))
+			Eventually([]any{b.ByCSS(".col").First(), b.ByCSS(".col").Nth(1), b.ByTestID("col-3")}).Should(b.HaveBoundingBoxes(Satisfy(evenlySpaced)))
+		})
+
+		Describe("an AllMatches slot", func() {
+			It("expands into every match's box, in document order, inline with the other slots", func() {
+				boxes := b.GetBoundingBoxes("#hero", b.AllMatches(".col:not(#col-late)"), b.ByTestID("col-3"))
+				Ω(boxes).Should(HaveLen(5))
+				Ω(boxes[0].Left).Should(BeNumerically("~", 30, 1))
+				Ω(boxes[1:4]).Should(Satisfy(evenlySpaced))
+				Ω(boxes[3].Left).Should(BeNumerically("~", 240, 1))
+				Ω(boxes[4]).Should(Equal(boxes[3]))
+			})
+
+			It("works in the matcher form and as the first slot", func() {
+				var boxes []biloba.Box
+				Eventually([]any{b.AllMatches(b.ByCSS(".col:not(#col-late)"))}).Should(b.HaveBoundingBoxes(Satisfy(evenlySpaced)).Capture(&boxes))
+				Ω(boxes).Should(HaveLen(3))
+			})
+
+			It("polls until every match is laid out, naming the one that is not", func() {
+				m := b.HaveBoundingBoxes(HaveLen(4))
+				match, err := m.Match([]any{"#hero", b.AllMatches(".col")})
+				Ω(err).ShouldNot(HaveOccurred())
+				Ω(match).Should(BeFalse())
+				Ω(m.FailureMessage([]any{"#hero", b.AllMatches(".col")})).Should(ContainSubstring("match 4 of .col (selector 2 of 2) had no layout box"))
+
+				b.Run("setTimeout(layoutColumns, 100)")
+				Ω(b.GetBoundingBoxes(b.AllMatches(".col"))).Should(HaveLen(4))
+			})
+
+			It("fails naming the slot when its selector matches nothing", func() {
+				b.Immediate().GetBoundingBoxes("#hero", b.AllMatches(".nope"))
+				ExpectFailures(ContainSubstring("could not find DOM element matching selector: .nope (selector 2 of 2)"))
+			})
+
+			It("is an error anywhere else", func() {
+				b.Immediate().Click(b.AllMatches(".col"))
+				ExpectFailures(ContainSubstring("AllMatches(.col) is only meaningful as a slot in GetBoundingBoxes/HaveBoundingBoxes"))
+			})
+		})
+
+		It("polls until every element is laid out", func() {
+			b.Run("setTimeout(layoutColumns, 100)")
+			boxes := b.GetBoundingBoxes("#col-1", "#col-2", "#col-3", "#col-late")
+			Ω(boxes[3].Height).Should(BeNumerically("~", 50, 1))
+			Ω(evenlySpaced(boxes)).Should(BeTrue())
+		})
+
+		It("matches []any and []string actuals, and captures the boxes from the winning read", func() {
+			Eventually([]any{"#col-1", "#col-2", b.ByTestID("col-3")}).Should(b.HaveBoundingBoxes(Satisfy(evenlySpaced)))
+
+			var boxes []biloba.Box
+			Eventually([]string{"#col-1", "#col-2", "#col-3"}).Should(b.HaveBoundingBoxes(Satisfy(evenlySpaced)).Capture(&boxes))
+			Ω(boxes).Should(HaveLen(3))
+			Ω(boxes[1].Left).Should(BeNumerically("~", 120, 1))
+		})
+
+		It("reports the boxes in its failure message", func() {
+			m := b.HaveBoundingBoxes(HaveLen(4))
+			match, err := m.Match([]string{"#col-1", "#col-2", "#col-3"})
+			Ω(err).ShouldNot(HaveOccurred())
+			Ω(match).Should(BeFalse())
+			Ω(m.FailureMessage([]string{"#col-1", "#col-2", "#col-3"})).Should(ContainSubstring("HaveBoundingBoxes"))
+		})
+
+		It("names the element that was present but not laid out", func() {
+			m := b.HaveBoundingBoxes(HaveLen(2))
+			match, err := m.Match([]string{"#col-1", "#col-late"})
+			Ω(err).ShouldNot(HaveOccurred())
+			Ω(match).Should(BeFalse())
+			Ω(m.FailureMessage([]string{"#col-1", "#col-late"})).Should(ContainSubstring("#col-late (selector 2 of 2) had no layout box"))
+		})
+
+		It("fails naming the selector that matched nothing", func() {
+			b.Immediate().GetBoundingBoxes("#col-1", "#nope", "#col-3")
+			ExpectFailures(ContainSubstring("could not find DOM element matching selector: #nope (selector 2 of 3)"))
+		})
+
+		It("names a missing Locator by its description, not its wire encoding", func() {
+			match, err := b.HaveBoundingBoxes(HaveLen(2)).Match([]any{"#col-1", b.ByTestID("nope")})
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(`could not find DOM element matching selector: testid="nope" (selector 2 of 2)`))
+		})
+
+		It("keeps polling past a missing selector, then times out naming it", func() {
+			b.WithTimeout(200 * time.Millisecond).GetBoundingBoxes("#col-1", "#nope")
+			ExpectFailures(And(ContainSubstring("Timed out after"), ContainSubstring("#nope (selector 2 of 2)")))
+		})
+
+		It("refuses an actual that is not a list of selectors, without waiting", func() {
+			match, err := b.HaveBoundingBoxes(HaveLen(1)).Match("#col-1")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring("expects a []any or []string of selectors, got string")))
+		})
+
+		It("rejects poll configuration on the matcher form", func() {
+			b.WithTimeout(time.Second).HaveBoundingBoxes(HaveLen(3))
+			ExpectFailures(ContainSubstring("HaveBoundingBoxes(...) returns a matcher"))
+		})
+	})
+
 	Describe("BeInViewport", func() {
 		It("passes for an on-screen element", func() {
 			Eventually("#vp-on").Should(b.BeInViewport())

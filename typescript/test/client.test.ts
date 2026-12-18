@@ -1225,6 +1225,7 @@ describe("published entry point", () => {
     expect(Object.keys(api).sort()).toEqual([
       "BilobaError",
       "Keys",
+      "allMatches",
       "allOf",
       "anyOf",
       "anything",

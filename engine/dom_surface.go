@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -850,6 +851,69 @@ func (s *Session) RelativeBoxes(ctx context.Context, selector, other Selector) (
 		return BoxPair{}, err
 	}
 	return BoxPair{Subject: a, Other: b}, nil
+}
+
+// manyHandler runs one of biloba.js's many()-backed handlers, which read every selector's element in a
+// single eval, taking each selector's first match.
+func (s *Session) manyHandler(ctx context.Context, name string, selectors []Selector, describe func(index int) string, args ...any) (HandlerResponse, error) {
+	return s.manyHandlerExpanding(ctx, name, selectors, nil, describe, args...)
+}
+
+// manyHandlerExpanding is manyHandler with the slots listed in allMatches expanded into every element
+// their selector matches, in document order.  A selector that matched nothing comes back as the
+// not-found error reworded by describe(i), so it names the selector by its description rather than its
+// wire encoding.
+func (s *Session) manyHandlerExpanding(ctx context.Context, name string, selectors []Selector, allMatches []int, describe func(index int) string, args ...any) (HandlerResponse, error) {
+	others := make([]string, len(selectors)-1)
+	for index, selector := range selectors[1:] {
+		others[index] = selector.Encoded()
+	}
+	if allMatches == nil {
+		allMatches = []int{}
+	}
+	response, err := s.handler(ctx, name, selectors[0], append([]any{others, allMatches}, args...)...)
+	var engineErr *Error
+	if errors.As(err, &engineErr) && engineErr.Code == CodeNotFound {
+		if result, ok := response.Result.(map[string]any); ok {
+			if missing, ok := number(result["missing"]); ok && int(missing) >= 0 && int(missing) < len(selectors) {
+				engineErr.Message = "could not find DOM element matching " + describe(int(missing))
+			}
+		}
+	}
+	return response, err
+}
+
+// BoundingBoxes reads the box of the first element matching each selector, in order, in one eval so
+// every box comes from a single layout instant.  The slots listed in allMatches (indexes into
+// selectors) expand into the box of every element their selector matches, in document order, inline.
+// A selector that matches nothing is a not-found error naming it; an element with no layout box yet is
+// a condition-not-met retry.
+func (s *Session) BoundingBoxes(ctx context.Context, selectors []Selector, allMatches []int) ([]Box, error) {
+	if len(selectors) == 0 {
+		return nil, invalidArgument("read bounding boxes", "at least one selector is required")
+	}
+	for _, index := range allMatches {
+		if index < 0 || index >= len(selectors) {
+			return nil, invalidArgument("read bounding boxes", fmt.Sprintf("all-matches slot %d is out of range", index))
+		}
+	}
+	response, err := s.manyHandlerExpanding(ctx, "boundingBoxesP", selectors, allMatches, func(index int) string {
+		return fmt.Sprintf("selector: %s (selector %d of %d)", selectors[index].Description(), index+1, len(selectors))
+	})
+	if err != nil {
+		return nil, err
+	}
+	values, ok := response.Result.([]any)
+	if !ok {
+		return nil, malformed("read bounding boxes", response.Result)
+	}
+	boxes := make([]Box, len(values))
+	for index, value := range values {
+		if boxes[index], err = boxFrom(value); err != nil {
+			return nil, err
+		}
+	}
+	return boxes, nil
 }
 
 func (s *Session) GeometryRelation(ctx context.Context, selector, other Selector, relation GeometryRelation) (Observation, error) {

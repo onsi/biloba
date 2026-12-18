@@ -441,6 +441,7 @@ const (
 	DOMPointerDown
 	DOMPointerUp
 	DOMValueLabels
+	DOMBoundingBoxes
 )
 
 type NameSpec struct {
@@ -453,6 +454,8 @@ type DOMOperation struct {
 	Expectation   Expectation
 	Locator       Locator
 	Target        Locator
+	Targets       []Locator
+	AllMatches    []int
 	Container     Locator
 	TextMode      string
 	Names         []NameSpec
@@ -805,6 +808,8 @@ type WireDOMOperation struct {
 	Kind          string         `json:"kind"`
 	Locator       *WireLocator   `json:"locator,omitempty"`
 	Target        *WireLocator   `json:"target,omitempty"`
+	Targets       []WireLocator  `json:"targets,omitempty"`
+	AllMatches    []int          `json:"allMatches,omitempty"`
 	Container     *WireLocator   `json:"container,omitempty"`
 	TextMode      string         `json:"textMode,omitempty"`
 	Names         []WireNameSpec `json:"names,omitempty"`
@@ -1801,6 +1806,7 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 		"COMPUTED_STYLE_NUMBER": DOMComputedStyleNumber, "NORMALIZE_COLOR": DOMNormalizeColor,
 		"POINTER_MOVE": DOMPointerMove, "POINTER_MOVE_TO_ELEMENT": DOMPointerMoveToElement, "POINTER_DOWN": DOMPointerDown, "POINTER_UP": DOMPointerUp,
 		"VALUE_LABELS": DOMValueLabels,
+		"BOUNDING_BOXES": DOMBoundingBoxes,
 	}
 	kind, ok := kinds[operation.Kind]
 	if !ok {
@@ -1848,6 +1854,22 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 			return DOMOperation{}, err
 		}
 		result.Target = target
+	}
+	if len(operation.Targets) > 0 && kind != DOMBoundingBoxes {
+		return DOMOperation{}, NewError(CodeInvalidArgument, "targets are only valid for BOUNDING_BOXES")
+	}
+	for _, index := range operation.AllMatches {
+		if kind != DOMBoundingBoxes || index < 0 || index > len(operation.Targets) {
+			return DOMOperation{}, NewError(CodeInvalidArgument, "allMatches names slots of a BOUNDING_BOXES operation (0 is the locator, then each target)")
+		}
+	}
+	result.AllMatches = append([]int(nil), operation.AllMatches...)
+	for index := range operation.Targets {
+		target, err := locatorFromWire(&operation.Targets[index])
+		if err != nil {
+			return DOMOperation{}, err
+		}
+		result.Targets = append(result.Targets, target)
 	}
 	if operation.Container != nil {
 		container, err := locatorFromWire(operation.Container)

@@ -99,7 +99,7 @@ Eventually("#dashboard-root").Should(b.Exist())     // proves the navigation lan
 | the app applied a server response | `b.GetJSValue("window.__storeLog", &log)` — app-state barrier (below); *not* the DOM, *not* a Go-side HTTP read |
 | a network request was made | `Eventually(b).Should(b.HaveMadeRequest(…))` |
 | layout / box / scroll | `b.HaveBoundingBox(HaveField("Top", …))` / `b.HaveOffsetTopWithin(container, …)` / `b.HaveScrollOffset(…)`. `Box.Width`/`Height` = border-box; `ClientWidth`/`ClientHeight` = scrollbar-excluded content box |
-| A relative to B | `b.BeAbove` / `BeBelow` / `BeLeftOf` / `BeRightOf` / `b.Encloses` / `b.Overlaps`; numeric `b.GetGapBetween(a,b)` → `BoxDelta` |
+| A relative to B | `b.BeAbove` / `BeBelow` / `BeLeftOf` / `BeRightOf` / `b.Encloses` / `b.Overlaps`; numeric `b.GetGapBetween(a,b)` → `BoxDelta`; three or more boxes in one read `b.GetBoundingBoxes(a, b, c)` / `b.HaveBoundingBoxes(…)` |
 | on screen / document order | `b.BeInViewport()` (partial; `b.BeInViewport(b.Fully())` = whole box) / `b.BePrecededBy` / `b.BeFollowedBy` |
 | computed style | `b.HaveComputedStyle(prop, …)` / `b.HaveComputedStyleNumeric(prop, …)`; color across syntaxes `b.HaveComputedStyle(prop, b.MatchColor("var(--tok)"))`; getters `b.GetComputedStyle`/`GetComputedStyleNumeric`/`NormalizeColor` |
 | scroll a target into view (instant) | `b.ScrollIntoView(sel)` — options `b.WithinScroller(container)`, `b.AtTopOffset(px)` |
@@ -326,7 +326,7 @@ Eventually(b.Run).WithArguments(`document.querySelectorAll(".card").length`).Sho
 
 **To pass Go values into the script, use `b.JSFunc("(sel, n) => ...").Invoke(sel, n)`**: it JSON-encodes the arguments, whereas `b.Run`'s extra argument is a decode target, and a script built with `%q` or `+` is not escaped for JavaScript (Go's `%q` is not JS escaping). `Eventually(b.Run).WithArguments(b.JSFunc(...).Invoke(...))` polls it. Or poll a closure that returns the decoded value. **A poll that spans a navigation** (a click that loads a new page, say) polls `b.RunErr` instead: `b.Run` fails the spec on any error, including the transient `Inspected target navigated or closed`, while `Eventually(b.RunErr).WithArguments(expr)` retries it.
 
-**Don't hand-roll `getBoundingClientRect`/`scrollTop` through `b.Run`** — the geometry getters (`b.GetBoundingBox`/`GetScrollOffset`/`GetOffsetTopWithin` + `Have*` matchers) wait for layout before reading; relational layout has the pairwise matchers and `b.GetGapBetween`; on-screen-ness `b.BeInViewport()`; document order `b.BePrecededBy`/`BeFollowedBy`; computed style `b.GetComputedStyle`. → `api`
+**Don't hand-roll `getBoundingClientRect`/`scrollTop` through `b.Run`** — the geometry getters (`b.GetBoundingBox`/`GetScrollOffset`/`GetOffsetTopWithin` + `Have*` matchers) wait for layout before reading; relational layout has the pairwise matchers, `b.GetGapBetween`, and `b.GetBoundingBoxes` for three or more; on-screen-ness `b.BeInViewport()`; document order `b.BePrecededBy`/`BeFollowedBy`; computed style `b.GetComputedStyle`. → `api`
 
 ## The app-state barrier: `b.GetJSValue`
 

@@ -116,6 +116,8 @@ await session.expectUrl("/dashboard", {pathname: true});     // {exact?, pathnam
 await session.expectEvaluation("window.app.ready", true);
 ```
 
+Geometry across three or more elements is on the session too: `session.boundingBoxes([a, b, c])` reads every locator's box in one atomic snippet (polling until all are laid out) and `session.expectBoundingBoxes([a, b, c], expected)` polls the `Box[]`. A slot wrapped in `allMatches(locator)` (from `biloba`) expands into every match's box, in document order: `session.boundingBoxes(["#rail", allMatches("#tabs button")])`. Don't compose it from separate `boundingBox()` reads, which can each see a different layout.
+
 Assertions resolve to an `AssertionResult`: `observed`, `attemptCount`, `trajectory`, `rpcRequestCount`, `rpcResponseCount`, `elapsedMs`.
 
 Opt into browser-faithful CDP input when realism matters:

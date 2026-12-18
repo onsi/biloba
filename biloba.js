@@ -1306,6 +1306,29 @@ if (!window["_biloba"]) {
         if (nr.width <= 0 || nr.height <= 0 || or.width <= 0 || or.height <= 0) return { success: false }
         return rRes({ a: boxOf(n), b: boxOf(o) })
     }
+    // many backs the N-element reads: it resolves the subject s plus a list of already-encoded selectors
+    // (Go and the engine encode them) in ONE eval and hands every node to cb, so whatever cb reads is
+    // observed at a single layout instant.  all lists the slots that expand into EVERY element their
+    // selector matches, in document order, inline; the rest take their first match.  cb gets the flat
+    // node list and, parallel to it, the slot each node came from.  A slot that matches nothing is the
+    // usual not-found error, with result.missing carrying its index so the caller can name WHICH one in
+    // its own terms.
+    let many = (cb) => (s, others, all, ...args) => {
+        let ss = [s, ...(others || [])], ns = [], slots = []
+        for (let i = 0; i < ss.length; i++) {
+            let found = (all || []).includes(i) ? selEach(ss[i]) : [sel(ss[i])].filter(n => !!n)
+            if (!found.length) { let e = notFound(ss[i]); e.error += ` (selector ${i + 1} of ${ss.length})`; e.result = { missing: i }; return e }
+            for (let n of found) { ns.push(n); slots.push(i) }
+        }
+        return cb(ns, slots, ...args)
+    }
+    // boundingBoxesP backs GetBoundingBoxes/HaveBoundingBoxes: every box, in order, once all the
+    // elements are present and laid out.  A degenerate box stays a silent retry, reporting its slot and
+    // (for an all-matches slot) which of that slot's matches it was.
+    b.boundingBoxesP = many((ns, slots) => {
+        let i = ns.findIndex(n => { let x = n.getBoundingClientRect(); return x.width <= 0 || x.height <= 0 })
+        return i >= 0 ? { success: false, result: { degenerate: slots[i], match: i - slots.indexOf(slots[i]) } } : rRes(ns.map(boxOf))
+    })
     // inViewportP backs BeInViewport: once the element is present and laid out, report its rect alongside
     // the layout viewport size so Go can test on-screen-ness (does the box intersect the visible window).
     // Distinct from isVisible, which only checks the element is rendered at all - an element can be laid

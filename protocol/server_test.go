@@ -713,6 +713,9 @@ var _ = Describe("driver protocol", func() {
 		Expect(recorder.lastOperation().DOM.Kind).To(Equal(protocol.DOMPointerDown))
 		Expect(dom(protocol.WireDOMOperation{Kind: "POINTER_UP", PointerID: 1, PointerType: "mouse"})).To(Succeed())
 		Expect(recorder.lastOperation().DOM.Kind).To(Equal(protocol.DOMPointerUp))
+		Expect(dom(protocol.WireDOMOperation{Kind: "BOUNDING_BOXES", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, Targets: []protocol.WireLocator{{Kind: "CSS", Value: "#b"}, {Kind: "CSS", Value: "#c"}}, AllMatches: []int{0, 2}})).To(Succeed())
+		operation = recorder.lastOperation().DOM
+		Expect([]any{operation.Kind, operation.Locator.Value, len(operation.Targets), operation.Targets[1].Value, operation.AllMatches}).To(Equal([]any{protocol.DOMBoundingBoxes, "#a", 2, "#c", []int{0, 2}}))
 
 		for _, invalid := range []struct {
 			operation protocol.WireDOMOperation
@@ -723,6 +726,8 @@ var _ = Describe("driver protocol", func() {
 			{protocol.WireDOMOperation{Kind: "POINTER_MOVE", PointerID: 1, PointerType: "mouse"}, "POINTER_MOVE requires a point"},
 			{protocol.WireDOMOperation{Kind: "POINTER_MOVE_TO_ELEMENT", PointerID: 1, PointerType: "mouse"}, "locator"},
 			{protocol.WireDOMOperation{Kind: "HOVER", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#x"}, PointerID: 1}, "only valid for pointer operations"},
+			{protocol.WireDOMOperation{Kind: "HOVER", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#x"}, Targets: []protocol.WireLocator{{Kind: "CSS", Value: "#y"}}}, "targets are only valid for BOUNDING_BOXES"},
+			{protocol.WireDOMOperation{Kind: "BOUNDING_BOXES", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, AllMatches: []int{1}}, "allMatches names slots"},
 		} {
 			err := dom(invalid.operation)
 			Expect(err).NotTo(BeNil())

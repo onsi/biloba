@@ -85,7 +85,9 @@ import {
   type ScreencastRecording,
   type Clock,
   type ClockTime,
+  type AllMatches,
 } from "../index.js";
+import {AllMatchesSlot} from "./all-matches.js";
 import {packageVersion} from "./package-version.js";
 import {StdioTransport} from "./stdio-transport.js";
 
@@ -496,6 +498,26 @@ class ClientSession implements Session {
     const response = await this.dom({kind: "NORMALIZE_COLOR", valueJson: color}, {...options, mode: "immediate"});
     operationResult(response, "normalize color operation", new Error().stack);
     return parseJson(response.observedJson) as string;
+  }
+
+  async boundingBoxes(locators: readonly (Locator | string | AllMatches)[], options: WaitOptions = {}): Promise<readonly Box[]> {
+    const response = await this.dom(this.#boundingBoxesOperation(locators), options);
+    operationResult(response, "DOM read", new Error().stack);
+    return parseJson(response.observedJson) as readonly Box[];
+  }
+
+  async expectBoundingBoxes(locators: readonly (Locator | string | AllMatches)[], expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> {
+    const response = await this.dom(this.#boundingBoxesOperation(locators), options, wireExpectation(expected));
+    return assertionResult(response, new Error().stack);
+  }
+
+  // The first locator rides in `locator` (the subject every DOM operation has); the rest go in `targets`.
+  // `allMatches` names the slots (0 is `locator`) that expand into every match.
+  #boundingBoxesOperation(locators: readonly (Locator | string | AllMatches)[]): WireDOMOperation {
+    const expanded = locators.flatMap((slot, index) => slot instanceof AllMatchesSlot ? [index] : []);
+    const [first, ...rest] = locators.map((slot) => wireSessionLocator(this, slot instanceof AllMatchesSlot ? slot.locator : slot, "boundingBoxes"));
+    if (first === undefined) throw new BilobaError({code: "INVALID_ARGUMENT", message: "boundingBoxes needs at least one locator"});
+    return {kind: "BOUNDING_BOXES", locator: first, ...(rest.length > 0 && {targets: rest}), ...(expanded.length > 0 && {allMatches: expanded})};
   }
 
   async setCookies(cookies: readonly Cookie[], options: CommandOptions = {}): Promise<void> {

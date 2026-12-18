@@ -151,6 +151,202 @@ func (b *Biloba) HaveBoundingBox(matcher types.GomegaMatcher) *ValueMatcher {
 	}).WithTemplate(subMatcherTemplate("HaveBoundingBox for {{.Actual}}"), data)), data)
 }
 
+// selectorList is the actual an N-element matcher (HaveBoundingBoxes) accepts: a []any of selectors
+// (strings, XPaths, Locators) or a []string.  Anything else, or an empty list, is a spec bug that no
+// amount of waiting fixes.
+func selectorList(method string, actual any) ([]any, error) {
+	var selectors []any
+	switch x := actual.(type) {
+	case []any:
+		selectors = x
+	case []string:
+		for _, s := range x {
+			selectors = append(selectors, s)
+		}
+	default:
+		return nil, gomega.StopTrying(fmt.Sprintf("%s expects a []any or []string of selectors, got %T", method, actual))
+	}
+	if len(selectors) == 0 {
+		return nil, gomega.StopTrying(method + " needs at least one selector")
+	}
+	return selectors, nil
+}
+
+// describeNth renders the i-th of selectors the way an N-element failure names it.
+func describeNth(selectors []any, i int) string {
+	selector := selectors[i]
+	if a, ok := selector.(AllMatchesSelector); ok {
+		selector = a.selector
+	}
+	return fmt.Sprintf("%s (selector %d of %d)", describeSelector(selector), i+1, len(selectors))
+}
+
+/*
+AllMatchesSelector is the slot [Biloba.AllMatches] returns.  It is only meaningful as a slot in
+[Biloba.GetBoundingBoxes]/[Biloba.HaveBoundingBoxes]; anywhere else it is an error.
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+type AllMatchesSelector struct{ selector any }
+
+func (a AllMatchesSelector) String() string {
+	return "AllMatches(" + describeSelector(a.selector) + ")"
+}
+
+/*
+AllMatches(selector) marks a slot in [Biloba.GetBoundingBoxes]/[Biloba.HaveBoundingBoxes] that expands into the
+box of EVERY element selector matches, in document order, inline in the returned []Box - still read in the
+same atomic probe as the other slots:
+
+	boxes := b.GetBoundingBoxes("#rail", b.AllMatches("#tabs button"))   // [rail, tab1, tab2, ...]
+
+A slot whose selector matches nothing is the same "could not find" error a single slot gives.  AllMatches is
+only meaningful in those slots: passing it to any other method (Click, say) is an error that says so.
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) AllMatches(selector any) AllMatchesSelector {
+	return AllMatchesSelector{selector: selector}
+}
+
+// runManyHandler runs one of biloba.js's many()-backed handlers over selectors (the first is the
+// subject, the rest go along encoded) so every element is read in a single eval.  An AllMatches slot
+// expands into every element its selector matches.  A selector that matches nothing comes back as the
+// not-found error, reworded by name(i) so it names the selector in Go's terms (a Locator's String(), not
+// its wire encoding).
+func (b *Biloba) runManyHandler(handler string, selectors []any, name func(i int) string, args ...any) *bilobaJSResponse {
+	unwrapped := make([]any, len(selectors))
+	all := []int{}
+	for i, s := range selectors {
+		unwrapped[i] = s
+		if a, ok := s.(AllMatchesSelector); ok {
+			unwrapped[i] = a.selector
+			all = append(all, i)
+		}
+	}
+	others := make([]string, len(unwrapped)-1)
+	for i, s := range unwrapped[1:] {
+		encoded, err := encodeSelector(s)
+		if err != nil {
+			return &bilobaJSResponse{Err: err.Error()}
+		}
+		others[i] = encoded
+	}
+	r := b.runBilobaHandler(handler, unwrapped[0], append([]any{others, all}, args...)...)
+	if m, ok := r.Result.(map[string]any); ok && r.Err != "" {
+		if missing, ok := m["missing"]; ok {
+			r.Err = "could not find DOM element matching " + name(toInt(missing))
+		}
+	}
+	return r
+}
+
+// readBoundingBoxes is the substrate behind GetBoundingBoxes/HaveBoundingBoxes.  ok is false (no error)
+// while some element is present but not laid out - degenerate then names it - and a missing selector
+// is an error naming it.
+func (b *Biloba) readBoundingBoxes(selectors []any) (boxes []Box, degenerate string, ok bool, err error) {
+	r := b.runManyHandler("boundingBoxesP", selectors, func(i int) string { return "selector: " + describeNth(selectors, i) })
+	if r.Error() != nil {
+		return nil, "", false, r.Error()
+	}
+	if !r.Success {
+		if m, isMap := r.Result.(map[string]any); isMap {
+			if i, has := m["degenerate"]; has {
+				degenerate = describeNth(selectors, toInt(i))
+				if _, all := selectors[toInt(i)].(AllMatchesSelector); all {
+					degenerate = fmt.Sprintf("match %d of %s", toInt(m["match"])+1, degenerate)
+				}
+			}
+		}
+		return nil, degenerate, false, nil
+	}
+	for _, box := range toAnySlice(r.Result) {
+		boxes = append(boxes, newBox(box))
+	}
+	return boxes, "", true, nil
+}
+
+/*
+GetBoundingBoxes(selectors...) returns the viewport-relative layout [Box] of the first element matching each
+selector, in order, all read in ONE atomic probe - so arithmetic across three or more boxes ("the three
+columns are evenly spaced") is judged at a single layout instant:
+
+	boxes := b.GetBoundingBoxes("#col-1", "#col-2", b.ByTestID("col-3"))
+	Ω(boxes[1].Left - boxes[0].Right).Should(BeNumerically("~", boxes[2].Left - boxes[1].Right, 1))
+
+GetBoundingBoxes polls by default until every selector matches an element that is laid out (a
+non-degenerate box).  A selector that matches nothing is an error naming it.  Wrap a selector in
+[Biloba.AllMatches] to expand its slot into the boxes of every element it matches, in document order:
+
+	boxes := b.GetBoundingBoxes("#rail", b.AllMatches("#tabs button"))   // [rail, tab1, tab2, ...]
+
+To assert on boxes that settle asynchronously, prefer the matcher form [Biloba.HaveBoundingBoxes].
+
+Configure the wait with WithTimeout/WithPolling/WithContext, or opt into act-once/fail-fast with Immediate().
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) GetBoundingBoxes(selectors ...any) []Box {
+	b.gt.Helper()
+	var result []Box
+	matcher := gcustom.MakeMatcher(func(actual any) (bool, error) {
+		sels, err := selectorList("GetBoundingBoxes", actual)
+		if err != nil {
+			return false, err
+		}
+		boxes, _, ok, err := b.readBoundingBoxes(sels)
+		if !ok {
+			return false, err
+		}
+		result = boxes
+		b.recordProbe(probeKey("GetBoundingBoxes", actual), boxes)
+		return true, nil
+	}).WithMessage("all be present and laid out (have non-degenerate bounding boxes)")
+	b.pollOrImmediate(selectors, b.probing("GetBoundingBoxes", matcher))
+	return result
+}
+
+/*
+HaveBoundingBoxes(expected) is the Gomega matcher counterpart of [Biloba.GetBoundingBoxes].  Its actual is
+the list of selectors - a []any (strings, XPaths, Locators) or a []string - and it passes once every
+selector matches an element that is laid out AND the []Box, in selector order (an [Biloba.AllMatches]
+slot contributing one box per match), satisfies expected (a Gomega matcher or a plain value compared with
+Equal).  All the boxes come from one atomic probe:
+
+	Eventually([]any{"#col-1", "#col-2", "#col-3"}).Should(b.HaveBoundingBoxes(Satisfy(evenlySpaced)))
+
+Because it returns a matcher you poll, configure the Eventually/Expect that wraps it.
+
+It returns a [ValueMatcher], so you can keep the boxes that satisfied the assertion:
+
+	var boxes []biloba.Box
+	Eventually([]string{"#col-1", "#col-2", "#col-3"}).Should(b.HaveBoundingBoxes(HaveLen(3)).Capture(&boxes))
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) HaveBoundingBoxes(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveBoundingBoxes")
+	matcher := matcherOrEqual(expected)
+	data := map[string]any{"Matcher": matcher}
+	return capturableResult(b.probing("HaveBoundingBoxes", gcustom.MakeMatcher(func(actual any) (bool, error) {
+		sels, err := selectorList("HaveBoundingBoxes", actual)
+		if err != nil {
+			return false, err
+		}
+		boxes, degenerate, ok, err := b.readBoundingBoxes(sels)
+		if !ok {
+			if err == nil {
+				data["Unread"] = fmt.Sprintf("On the last attempt every selector matched, but %s had no layout box (zero width or height), so there was nothing to hand the matcher.", degenerate)
+			}
+			return false, err
+		}
+		delete(data, "Unread")
+		data["Result"] = boxes
+		b.recordProbe(probeKey("HaveBoundingBoxes", actual), boxes)
+		return matcher.Match(boxes)
+	}).WithTemplate(subMatcherTemplate("HaveBoundingBoxes for {{.Actual}}"), data)), data)
+}
+
 /*
 GetScrollOffset(selector) returns the [ScrollOffset] of the first element matching selector (treated as a
 scroll container).

@@ -201,7 +201,7 @@ hex := b.GetComputedStyle(".rail", "--stage")          // resolves custom proper
 box := b.GetBoundingBox("#card")                       // Box{Top,Left,Width,Height,…,ClientWidth,ClientHeight}
 ```
 
-`Box.Width`/`Height` are border-box; `ClientWidth`/`ClientHeight` are the scrollbar-excluded content box. Also: `b.GetScrollOffset`, `b.GetOffsetTopWithin`/`GetOffsetLeftWithin`, `b.BeBelow`/`BeLeftOf`/`BeRightOf`/`Encloses`/`Overlaps`, `b.GetGapBetween`/`HaveGapBetween`. Drop to `Eventually(b.Run)` only for what these don't cover (per-line `getClientRects` wrap detection, SVG path points, atomic act-then-measure, WebGL `gl.readPixels`, `elementFromPoint` hit-testing).
+`Box.Width`/`Height` are border-box; `ClientWidth`/`ClientHeight` are the scrollbar-excluded content box. Also: `b.GetScrollOffset`, `b.GetOffsetTopWithin`/`GetOffsetLeftWithin`, `b.BeBelow`/`BeLeftOf`/`BeRightOf`/`Encloses`/`Overlaps`, `b.GetGapBetween`/`HaveGapBetween`, `b.GetBoundingBoxes`/`HaveBoundingBoxes` (three or more boxes in one read). Drop to `Eventually(b.Run)` only for what these don't cover (per-line `getClientRects` wrap detection, SVG path points, atomic act-then-measure, WebGL `gl.readPixels`, `elementFromPoint` hit-testing).
 
 **A backwards document-order assertion goes green, it doesn't flake.** `Eventually(X).Should(b.BePrecededBy(Y))` ⇔ X comes **AFTER** Y; `b.BeFollowedBy(Y)` ⇔ X comes **BEFORE** Y. These read backwards to most people, and on a fixture that happens to satisfy the inversion the spec silently tests the opposite of what you meant. Pin the direction from both sides:
 
@@ -313,7 +313,7 @@ Eventually("#toast").ShouldNot(b.Exist())          // RIGHT
 Eventually("#toast").Should(b.HaveCount(0))        // RIGHT
 ```
 
-Same for `HaveBoundingBox`, `HaveScrollOffset`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin`, `HaveGapBetween`, the pairwise matchers, and any `Consistently(sel).ShouldNot(...)` on a conditionally-rendered `sel`. **`Exist`/`HaveCount` answer "is it there?"; geometry matchers answer "where is it?" and presuppose it's there** — same as `BeVisible`/`BeEnabled`/`BeClickable` always have.
+Same for `HaveBoundingBox`, `HaveBoundingBoxes`, `HaveScrollOffset`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin`, `HaveGapBetween`, the pairwise matchers, and any `Consistently(sel).ShouldNot(...)` on a conditionally-rendered `sel`. **`Exist`/`HaveCount` answer "is it there?"; geometry matchers answer "where is it?" and presuppose it's there** — same as `BeVisible`/`BeEnabled`/`BeClickable` always have.
 
 **Visual assertions have their own vacuous shapes** (workflow and fixes → `visual-assertions`):
 

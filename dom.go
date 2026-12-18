@@ -48,6 +48,8 @@ func encodeSelector(selector any) (string, error) {
 		return "x" + string(x), nil
 	case Locator:
 		return x.encode()
+	case AllMatchesSelector:
+		return "", fmt.Errorf("%s is only meaningful as a slot in GetBoundingBoxes/HaveBoundingBoxes", x)
 	case string:
 		if x[0] == '/' {
 			return "x" + x, nil

@@ -346,6 +346,20 @@ await session.expectUrl("/dashboard", {pathname: true});
 await session.expectEvaluation("window.app.ready", true);
 ```
 
+Geometry that spans three or more elements is on the session too, since no one locator owns it.  `boundingBoxes()` reads the box of the first element each locator matches, in order, in one atomic snippet, so arithmetic across the boxes is judged at a single layout instant.  It polls until every locator matches an element that is laid out; a locator that matches nothing is retried, and the failure's trajectory names it (`selector 2 of 3`).  `expectBoundingBoxes()` polls until the boxes satisfy an expectation:
+
+```ts
+const [a, b, c] = await session.boundingBoxes(["#col-1", "#col-2", session.getByTestId("col-3")]);
+expect(b.left - a.right).toBeCloseTo(c.left - b.right);
+await session.expectBoundingBoxes(["#col-1", "#col-2", "#col-3"], equalTo(expected));
+```
+
+Wrap a slot in `allMatches(locator)` (exported by `biloba`) to expand it into the box of every element the locator matches, in document order, inline with the other slots and in the same snippet:
+
+```ts
+const [rail, ...tabs] = await session.boundingBoxes(["#rail", allMatches("#tabs button")]);
+```
+
 Every one of these takes `{timeoutMs, intervalMs, signal, mode}`. The default mode is `"eventually"`; `"immediate"` makes one attempt, and `"consistently"` requires the condition to remain true for the timeout. On actions, `{immediate: true}` is shorthand for `{mode: "immediate"}`:
 
 ```ts

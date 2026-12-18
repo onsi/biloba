@@ -6,10 +6,11 @@
       #scrollbox { height: 80px; width: 220px; overflow: auto; position: relative; }
       #scroll-content { height: 320px; position: relative; }
       #scroll-target { position: absolute; top: 240px; }
-      #geometry { position: relative; height: 140px; }
-      #geometry-a, #geometry-b { position: absolute; left: 10px; width: 60px; height: 30px; }
+      #geometry { position: relative; height: 200px; }
+      #geometry-a, #geometry-b, #geometry-c { position: absolute; left: 10px; width: 60px; height: 30px; }
       #geometry-a { top: 10px; }
       #geometry-b { top: 70px; }
+      #geometry-c { top: 130px; }
       #hover-target:hover { background-color: rgb(1, 2, 3); }
       #drag-zone { display: flex; gap: 120px; }
       #drag-source, #drag-target { width: 40px; height: 40px; }
@@ -45,7 +46,7 @@
     <div id="drag-zone"><div id="drag-source">drag</div><div id="drag-target">drop</div></div>
     <div id="scrollbox"><div id="scroll-content"><span id="scroll-target">scroll target</span></div></div>
     <p id="selection">select this phrase twice: phrase</p>
-    <div id="geometry"><div id="geometry-a"></div><div id="geometry-b"></div></div>
+    <div id="geometry"><div id="geometry-a"></div><div id="geometry-b"></div><div id="geometry-c"></div></div>
     <div id="pointer-log"></div>
     <div id="bulk-count">0</div>
     <div id="drag-count">0</div>

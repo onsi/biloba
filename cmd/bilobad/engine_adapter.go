@@ -1484,6 +1484,12 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 			return nil, err
 		}
 	}
+	targets := make([]engine.Selector, len(operation.Targets))
+	for index, locator := range operation.Targets {
+		if targets[index], err = selectorFromProtocol(locator); err != nil {
+			return nil, err
+		}
+	}
 	mode := engine.Fast
 	if operation.Realistic {
 		mode = engine.Realistic
@@ -1637,6 +1643,10 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 		case protocol.DOMRelativeBoxes:
 			var boxes engine.BoxPair
 			boxes, operationErr = s.session.RelativeBoxes(ctx, selector, target)
+			observation.Value = boxes
+		case protocol.DOMBoundingBoxes:
+			var boxes []engine.Box
+			boxes, operationErr = s.session.BoundingBoxes(ctx, append([]engine.Selector{selector}, targets...), operation.AllMatches)
 			observation.Value = boxes
 		case protocol.DOMGeometryRelation:
 			relation, ok := relations[operation.Relation]
@@ -2250,7 +2260,16 @@ func locatorDescription(operation protocol.Operation) string {
 	if err != nil {
 		return ""
 	}
-	return selector.Description()
+	description := selector.Description()
+	if operation.Kind == protocol.OperationDOM {
+		// an N-element read names every locator it read, not only the first
+		for _, target := range operation.DOM.Targets {
+			if other, err := selectorFromProtocol(target); err == nil {
+				description += ", " + other.Description()
+			}
+		}
+	}
+	return description
 }
 
 func expectedDescription(operation protocol.Operation) string {

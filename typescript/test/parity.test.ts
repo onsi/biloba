@@ -13,6 +13,7 @@ import {
   contains,
   empty,
   equalTo,
+  allMatches,
   not,
   numeric,
   optionLabel,
@@ -1514,6 +1515,20 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     await session.locator("#geometry-a").expectOffsetWithin("#geometry", equalTo(await session.locator("#geometry-a").offsetWithin("#geometry")));
     await session.locator("#geometry-a").expectRelativeBoxes("#geometry-b", equalTo(await session.locator("#geometry-a").relativeBoxes("#geometry-b")));
     await session.locator("#geometry-a").expectGapBetween("#geometry-b", equalTo(await session.locator("#geometry-a").gapBetween("#geometry-b")));
+    const boxes = await session.boundingBoxes(["#geometry-a", session.locator("#geometry-b"), "#geometry-c"]);
+    expect(boxes.map((each) => each.top - box.top)).toEqual([0, 60, 120]);
+    await session.expectBoundingBoxes(["#geometry-a", "#geometry-b", "#geometry-c"], equalTo(boxes));
+    const expanded = await session.boundingBoxes(["#geometry", allMatches(session.locator("#geometry > div")), "#geometry-b"]);
+    expect(expanded.slice(1)).toEqual([...boxes, boxes[1]]);
+    await session.expectBoundingBoxes([allMatches("#geometry > div")], equalTo(boxes));
+    await expect(session.boundingBoxes(["#geometry-a", allMatches(".geometry-nope")], {timeoutMs: 200})).rejects.toMatchObject({
+      trajectory: expect.arrayContaining([expect.objectContaining({retryReason: expect.stringContaining('locator(".geometry-nope") (selector 2 of 2)')})]),
+    });
+    await expect(session.boundingBoxes(["#geometry-a", "#geometry-nope"], {timeoutMs: 200})).rejects.toMatchObject({
+      code: "TIMEOUT",
+      locator: 'locator("#geometry-a"), locator("#geometry-nope")',
+      trajectory: expect.arrayContaining([expect.objectContaining({retryReason: expect.stringContaining('could not find DOM element matching selector: locator("#geometry-nope") (selector 2 of 2)')})]),
+    });
     await session.locator("#geometry-a").expectGeometry("above", "#geometry-b");
     await session.locator("#geometry-a").expectInViewport({fully: true});
     expect(await surface.computedStyle("color")).toBe("rgb(10, 20, 30)");

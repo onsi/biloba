@@ -63,6 +63,13 @@
            that paints with it (for NormalizeColor / the MatchColor matcher) */
         :root { --tok-teal: #14b8a6; }
         #swatch { position: absolute; top: 1800px; left: 400px; width: 20px; height: 20px; color: var(--tok-teal); background: var(--tok-teal); }
+        /* three evenly spaced columns (20px gutters) for the N-box reads; #col-late has no height until
+           layoutColumns() runs */
+        .col { position: absolute; top: 1900px; width: 100px; height: 50px; background: #ccd; }
+        #col-1 { left: 0; }
+        #col-2 { left: 120px; }
+        #col-3 { left: 240px; }
+        #col-late { left: 360px; height: 0; }
     </style>
 </head>
 
@@ -92,8 +99,13 @@
     <div id="rail">rail</div>
     <div id="swatch"></div>
     <div id="order"></div>
+    <div id="col-1" class="col"></div>
+    <div id="col-2" class="col"></div>
+    <div id="col-3" class="col" data-testid="col-3"></div>
+    <div id="col-late" class="col"></div>
     <script>
         function layoutLate() { document.querySelector("#late").style.height = "40px" }
+        function layoutColumns() { document.querySelector("#col-late").style.height = "50px" }
         function scrollContainerTo(top) { document.querySelector(".scroller").scrollTop = top }
         // appendOrdered inserts the named ordered nodes into #order (used by the document-order specs;
         // also exercises polling - a spec can append after asserting the node isn't there yet).

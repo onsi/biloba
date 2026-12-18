@@ -1243,7 +1243,7 @@ One poll, one read, and `blockID` holds what the matcher saw when it passed.
 | Counting | `HaveCount`, `HaveDistinctCount` |
 | Properties & values | `HaveProperty`, `HaveValue`, `HaveValueLabel` |
 | Collections | `EachHaveInnerText`, `EachHaveTextContent`, `EachHaveProperty`, `EachHaveClass` - these capture the whole slice they asserted over |
-| [Geometry](#geometry) | `HaveBoundingBox`, `HaveScrollOffset`, `HaveOffsetTopWithin`, `HaveOffsetLeftWithin`, `HaveGapBetween`, `HaveComputedStyleNumeric` |
+| [Geometry](#geometry) | `HaveBoundingBox`, `HaveBoundingBoxes`, `HaveScrollOffset`, `HaveOffsetTopWithin`, `HaveOffsetLeftWithin`, `HaveGapBetween`, `HaveComputedStyleNumeric` |
 | [JavaScript](#running-arbitrary-javascript) | `EvaluateTo` |
 | [Navigation](#navigation) | `HaveURL`, `HaveTitle` |
 | [Cookies & storage](#cookies-and-storage) | `HaveCookie`, `HaveNumCookies`, `HaveLocalStorageItem`, `HaveSessionStorageItem`, `HaveNumLocalStorageItems`, `HaveNumSessionStorageItems` |
@@ -1997,7 +1997,7 @@ Eventually("#toast").ShouldNot(b.Exist())
 Eventually("#toast").Should(b.HaveCount(0))
 ```
 
-The same applies to `HaveBoundingBox`, `HaveScrollOffset`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin`, `HaveGapBetween`, the pairwise matchers below, and to `Consistently(sel).ShouldNot(...)` where `sel` is conditionally rendered.  Use `Exist`/`HaveCount` for "is it there", and the geometry matchers for "where is it".  [`BeVisible`/`BeEnabled`/`BeClickable`](#existence-counting-visibility-and-interactibility) have always worked this way, so the convention is uniform.  (When a pairwise or offset probe is the one that can't find something, the failure names *which* selector went missing - subject, container, or other.)
+The same applies to `HaveBoundingBox`, `HaveBoundingBoxes`, `HaveScrollOffset`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin`, `HaveGapBetween`, the pairwise matchers below, and to `Consistently(sel).ShouldNot(...)` where `sel` is conditionally rendered.  Use `Exist`/`HaveCount` for "is it there", and the geometry matchers for "where is it".  [`BeVisible`/`BeEnabled`/`BeClickable`](#existence-counting-visibility-and-interactibility) have always worked this way, so the convention is uniform.  (When a pairwise or offset probe is the one that can't find something, the failure names *which* selector went missing - subject, container, or other.)
 
 Layout is where a second read is most likely to disagree with the first, so when you need the measurement after asserting on it, [capture](#capturing-values-from-matchers) it off the matcher instead of following up with a getter:
 
@@ -2033,6 +2033,24 @@ Called with just `otherSelector`, `HaveGapBetween` is existence-only: it passes 
 
 ```go
 Eventually(spanSel).Should(b.HaveGapBetween(cardSel))
+```
+
+When the arithmetic spans three or more elements ("the three columns are evenly spaced"), `b.GetBoundingBoxes(selectors...)` reads the first match of every selector in one probe and returns their `Box`es in order.  It polls until every selector matches an element that is laid out, and a selector that matches nothing is an error naming it (`could not find DOM element matching selector: #col-2 (selector 2 of 3)`).  Its matcher counterpart `b.HaveBoundingBoxes(expected)` takes the list of selectors as its actual (a `[]any`, which can hold `Locator`s and `XPath`s, or a `[]string`) and hands the `[]Box` to `expected`:
+
+```go
+boxes := b.GetBoundingBoxes("#col-1", "#col-2", b.ByTestID("col-3"))
+Ω(boxes[1].Left - boxes[0].Right).Should(BeNumerically("~", boxes[2].Left-boxes[1].Right, 1))
+
+evenlySpaced := func(boxes []biloba.Box) bool { /* compare the gutters */ }
+var columns []biloba.Box
+Eventually([]any{"#col-1", "#col-2", b.ByTestID("col-3")}).Should(b.HaveBoundingBoxes(Satisfy(evenlySpaced)).Capture(&columns))
+```
+
+Wrap a selector in `b.AllMatches(selector)` to expand its slot into the box of **every** element it matches, in document order, inline with the other slots and still in the same probe.  It suits min/max reductions over a row of elements next to a few single boxes.  A slot that matches nothing fails like any other, and an element in it with no layout box is named by its position (`match 3 of #tabs button (selector 2 of 2)`).  `AllMatches` only means something in these slots; passed to any other method it is an error:
+
+```go
+boxes := b.GetBoundingBoxes("#rail", b.AllMatches("#tabs button"))   // [rail, tab1, tab2, ...]
+rail, tabs := boxes[0], boxes[1:]
 ```
 
 #### On-screen-ness and document order

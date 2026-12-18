@@ -276,6 +276,12 @@ func renderProbeValue(value any) string {
 		return strconv.FormatBool(v)
 	case Box:
 		return fmt.Sprintf("Box{Top:%g Left:%g Width:%g Height:%g}", v.Top, v.Left, v.Width, v.Height)
+	case []Box:
+		parts := make([]string, len(v))
+		for i, box := range v {
+			parts[i] = renderProbeValue(box)
+		}
+		return "[" + strings.Join(parts, ", ") + "]"
 	case ScrollOffset:
 		return fmt.Sprintf("ScrollOffset{Top:%g Left:%g MaxTop:%g MaxLeft:%g}", v.Top, v.Left, v.MaxTop, v.MaxLeft)
 	case BoxDelta:
