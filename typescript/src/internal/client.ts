@@ -1387,6 +1387,10 @@ class ClientLocator implements Locator {
     return new ClientLocator(this.#session, {...this.#locator, level, levelSet: true}, this.#realistic);
   }
 
+  pseudoElement(name: string): Locator {
+    return new ClientLocator(this.#session, {...this.#locator, pseudoElement: name, pseudoElementSet: true}, this.#realistic);
+  }
+
   checked(): Locator { return this.#withState("checked"); }
   disabled(): Locator { return this.#withState("disabled"); }
   expanded(): Locator { return this.#withState("expanded"); }
@@ -1701,7 +1705,7 @@ class ClientLocator implements Locator {
     const pairs = list.map((name) => typeof name === "string" ? {here: name, there: name} : name);
     // `names` carries what is read here; `otherNames` (sent only when some pair differs) what is read on `other`.
     const otherNames = pairs.some(({here, there}) => here !== there) ? {otherNames: pairs.map(({there}) => there)} : {};
-    return await this.#domPresence({kind: "SAME_COMPUTED_STYLE", target: wireLocator(other), names: pairs.map(({here}) => ({name: here})), ...otherNames}, options);
+    return await this.#domPresence({kind: "SAME_COMPUTED_STYLE", target: wireSessionLocator(this.#session, other, "expectSameComputedStyleAs"), names: pairs.map(({here}) => ({name: here})), ...otherNames}, options);
   }
   async expectBoundingBox(expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "BOUNDING_BOX"}, expected, options); }
   async expectScrollOffset(expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "SCROLL_OFFSET"}, expected, options); }

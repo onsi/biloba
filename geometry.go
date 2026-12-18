@@ -230,7 +230,7 @@ func (b *Biloba) runManyHandler(handler string, selectors []any, name func(i int
 	for i, s := range unwrapped[1:] {
 		encoded, err := encodeSelector(s)
 		if err != nil {
-			return &bilobaJSResponse{Err: err.Error()}
+			return &bilobaJSResponse{Err: err.Error(), Fatal: true}
 		}
 		others[i] = encoded
 	}
@@ -1020,7 +1020,8 @@ resolves CSS custom properties too, so a design-token read works:
 	z := b.GetComputedStyle(sel, "z-index")
 
 Property names follow getPropertyValue semantics (kebab-case, e.g. "z-index"; custom properties as
-"--name").  GetComputedStyle polls by default until the element is present.
+"--name").  GetComputedStyle polls by default until the element is present.  A selector built with
+[Locator.PseudoElement] reads that pseudo-element ("::before", "::marker", ...) of the element it resolves.
 
 Configure the wait with WithTimeout/WithPolling/WithContext, or opt into act-once/fail-fast with Immediate().
 
@@ -1225,6 +1226,9 @@ with a leading space).  At least one property is required.  When the elements di
 each differing property (both names, for a pair) with both values.  A missing element on either side is
 an error naming which selector went missing (subject or other), so ShouldNot cannot pass against an
 element that is not there.
+
+Either side may be a [Locator.PseudoElement] locator, so a pseudo-element can be compared with its host or
+with another pseudo-element.
 
 Because it returns a matcher you poll, configure the Eventually/Expect that wraps it.
 

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Pseudo-elements</title>
+  <style>
+    #card { color: rgb(10, 20, 30); }
+    #card::before { content: "B"; color: rgb(255, 0, 0); display: inline-block; width: 12px; padding-left: 3px; }
+    #card::after { content: "A"; color: rgb(10, 20, 30); }
+    #card::selection { background-color: rgb(255, 255, 0); color: rgb(0, 0, 128); }
+    #item::marker { color: rgb(0, 128, 0); }
+    #name::placeholder { color: rgb(0, 0, 255); }
+    #dlg::backdrop { background-color: rgb(0, 0, 100); }
+    ::highlight(search) { background-color: rgb(255, 165, 0); }
+    #plain { color: rgb(1, 2, 3); }
+  </style>
+</head>
+<body>
+  <div id="card" class="tile">Card</div>
+  <div class="tile" id="second">Second</div>
+  <div id="plain">Plain</div>
+  <ul><li id="item">One</li></ul>
+  <input id="name" placeholder="Your name">
+  <dialog id="dlg">Hello</dialog>
+  <p id="para">find me in here</p>
+  <script>
+    const range = new Range();
+    range.selectNodeContents(document.getElementById("para"));
+    CSS.highlights.set("search", new Highlight(range));
+  </script>
+</body>
+</html>

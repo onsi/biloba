@@ -394,6 +394,17 @@ describe("Biloba TypeScript client", () => {
     expect(requests.filter(({method}) => method === "Screenshot")).toHaveLength(0);
   });
 
+  it("rejects a same-style locator owned by another session before sending", async () => {
+    browser = await connectClient();
+    const first = await browser.openSession();
+    const second = await browser.openSession();
+    // the same selector in two sessions would silently be read in the first one's document
+    for (const other of [second.locator("#twin"), second.locator("#twin").pseudoElement("::before")]) {
+      await expect(first.locator("#twin").expectSameComputedStyleAs(other, "color")).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("different session")});
+    }
+    expect(requests.filter(({method}) => method === "Dom")).toHaveLength(0);
+  });
+
   it("keeps a session usable when close is rejected by active eventful work", async () => {
     browser = await connectClient();
     const session = await browser.openSession();

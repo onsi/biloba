@@ -48,6 +48,9 @@ type HandlerResponse struct {
 	Err     string `json:"error"`
 	Result  any    `json:"result"`
 	Found   *bool  `json:"found"`
+	// Fatal marks an error no amount of polling can fix: the selector names a pseudo-element, which only
+	// the computed-style reads accept.
+	Fatal bool `json:"fatal"`
 }
 
 // EvaluateContext evaluates JavaScript against an attached chromedp target without changing its executor.

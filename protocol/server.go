@@ -388,6 +388,10 @@ type Locator struct {
 	States    []string
 	Nth       int
 	NthSet    bool
+	// PseudoElement names a pseudo-element of the element the rest of the locator resolves, when
+	// PseudoElementSet.  Only the computed-style reads accept such a locator.
+	PseudoElement    string
+	PseudoElementSet bool
 }
 
 type DOMOperationKind uint8
@@ -794,6 +798,10 @@ type WireLocator struct {
 	Nth       int                 `json:"nth,omitempty"`
 	NthSet    bool                `json:"nthSet,omitempty"`
 	First     bool                `json:"first"`
+	// PseudoElement names a pseudo-element of the element the locator resolves ("::before").  Only the
+	// computed-style reads accept it.
+	PseudoElement    string `json:"pseudoElement,omitempty"`
+	PseudoElementSet bool   `json:"pseudoElementSet,omitempty"`
 }
 
 type WireNameSpec struct {
@@ -2574,6 +2582,10 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 			return Locator{}, NewError(CodeInvalidArgument, "invalid locator refinement: unsupported state")
 		}
 	}
+	if locator.PseudoElementSet && !strings.HasPrefix(locator.PseudoElement, "::") {
+		// the same condition, with the same message, as engine.PseudoElementError and the Go locator
+		return Locator{}, NewError(CodeInvalidArgument, fmt.Sprintf("PseudoElement requires a name starting with \"::\", got %q", locator.PseudoElement))
+	}
 	match, matchErr := matchModeFromWire(locator.Match)
 	if matchErr != nil {
 		return Locator{}, matchErr
@@ -2582,6 +2594,7 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 		Kind: kind, Value: locator.Value, Role: locator.Role, Name: locator.Name, Attribute: locator.Attribute, Match: match,
 		Level: locator.Level, LevelSet: locator.LevelSet, States: append([]string(nil), locator.States...),
 		Nth: locator.Nth, NthSet: locator.NthSet || locator.First,
+		PseudoElement: locator.PseudoElement, PseudoElementSet: locator.PseudoElementSet,
 	}
 	if locator.First {
 		result.Nth = 0

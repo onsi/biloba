@@ -2207,6 +2207,9 @@ func selectorFromProtocol(locator protocol.Locator) (engine.Selector, error) {
 	if locator.NthSet {
 		selector = selector.Nth(locator.Nth)
 	}
+	if locator.PseudoElementSet {
+		selector = selector.PseudoElement(locator.PseudoElement)
+	}
 	return selector, nil
 }
 

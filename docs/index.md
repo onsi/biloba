@@ -1107,6 +1107,7 @@ b.GetAttribute(b.ByCSS(".figure-frame--story").Nth(1), "data-frame-index")
 - **`.Within(scope)`** restricts matches to descendants of an element matching `scope`.  If `scope` matches nothing the locator matches nothing - the clean way to disambiguate "the Save button *in this dialog*".
 - **`.NotWithin(scope)`** is its complement: it drops matches that *are* nested inside `scope`.  This is what you compose with the [document-order matchers](#geometry) to express "follows Y in the flow, and is **not** nested inside it" - since `BePrecededBy`/`BeFollowedBy` report document order alone (X anywhere after Y, *including inside it*), scoping the subject with `NotWithin` is how you exclude the nested case: `Expect(b.ByText("Continue").NotWithin("#quiz")).To(b.BePrecededBy("#quiz"))`.
 - **`.Nth(i)` / `.First()` / `.Last()`** pick a single element by ordinal (out-of-range → no match).
+- **`.PseudoElement(name)`** points the locator at a [pseudo-element](#computed-style-on-pseudo-elements) of whatever element the rest of the locator resolves to, so the computed-style methods can read it.  See below.
 
 Because the combinators accept any pathway, you can write things like `b.ByRole("button").And(".primary")` or `b.ByRole("listitem").Containing(b.ByText("Delete")).Within("#cart")` - reaching for whichever pathway reads best at each step.
 
@@ -1729,6 +1730,29 @@ Eventually("svg.ring").Should(b.HaveSameComputedStyleAs(".card", b.StylePair("st
 ```
 
 It reads two values per property rather than one, so it has no `.Capture`; read a value with `GetComputedStyle` when you need it.
+
+#### Computed style on pseudo-elements
+
+A `::before` that draws an icon, a `::marker` that colours a bullet, a `::placeholder`, a `::selection` highlight - none of these are elements, so no selector reaches them, but `getComputedStyle(el, "::before")` reads them.  Point a `Locator` at one with `.PseudoElement(name)`, and the computed-style methods read it:
+
+```go
+card := b.ByCSS("#card")
+Expect(b.GetComputedStyle(card.PseudoElement("::before"), "content")).To(Equal(`"★"`))
+Eventually(card.PseudoElement("::before")).Should(b.HaveComputedStyle("color", b.MatchColor("var(--accent)")))
+Eventually(card.PseudoElement("::after")).Should(b.HaveSameComputedStyleAs("#card", "color"))   // a pseudo-element against its host
+Eventually("#card").Should(b.HaveSameComputedStyleAs(card.PseudoElement("::before"), "color"))   // or on the other side
+```
+
+`.PseudoElement` applies to whichever element the rest of the locator resolves (after `.Nth` and the filters), calling it again replaces the name, and the locator prints as `css=#card::before` in failure messages.  The name goes straight to `getComputedStyle`, so it is whatever Chrome resolves there; it has to start with `::` and anything else fails the test as soon as the locator is used.
+
+Only `GetComputedStyle`, `GetComputedStyleNumeric`, `HaveComputedStyle` (with `MatchColor` too), `HaveComputedStyleNumeric`, and either side of `HaveSameComputedStyleAs` accept a pseudo-element locator.  A pseudo-element is not a node, so every other method - `Click`, `GetBoundingBox`, `HaveInnerText`, `Exist`, a `Within` scope, an `And` operand - refuses one, and says so at once (naming the pseudo-element) rather than waiting out the timeout.
+
+What Chrome answers is Chrome's call.  Biloba's specs pin this much, and it can differ from one Chrome release to the next:
+
+- `::before` and `::after` resolve for any element.  One the page does not generate reads as the defaults (`content` is `none`).
+- `::marker` (an `<li>`), `::placeholder` (an `<input>`), `::selection`, `::first-line` and `::backdrop` (a modal `<dialog>`) resolve with the author's styles.
+- `::highlight(name)` resolves from the registry (`CSS.highlights`), whichever element you ask: an unregistered name reads as the defaults.
+- A name Chrome does not recognise (`::not-a-pseudo`) is not an error: every property reads as an empty string.  A spec that asserts on a pseudo-element it misspelled passes or fails on the empty string, so assert on something the real pseudo-element would have.
 
 ### Properties
 

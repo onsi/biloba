@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // MatchMode controls whether semantic locator text is matched exactly or by substring.
@@ -30,6 +31,8 @@ type Selector struct {
 	states   []string
 	nth      int
 	nthSet   bool
+	pseudo   string
+	pseudoOK bool
 }
 
 type selectorFilter struct {
@@ -155,6 +158,22 @@ func (s Selector) Or(other Selector) Selector {
 	return Selector{kind: "or", operands: []Selector{s, other}}
 }
 
+// PseudoElement names a pseudo-element ("::before", "::marker", "::highlight(search)") of whatever
+// element the rest of the selector resolves to.  Only the computed-style reads honour it, passing the
+// name straight to getComputedStyle; every other operation refuses the selector.  Calling it again
+// replaces the name.  A name that does not start with "::" makes the selector invalid: [Selector.Err]
+// reports it and the session refuses to run it.
+func (s Selector) PseudoElement(name string) Selector { s.pseudo, s.pseudoOK = name, true; return s }
+
+// PseudoElementError is the problem with a pseudo-element name, or nil when it is usable.  The Go
+// client and the protocol report the same condition with the same message.
+func PseudoElementError(name string) error {
+	if !strings.HasPrefix(name, "::") {
+		return fmt.Errorf("PseudoElement requires a name starting with \"::\", got %q", name)
+	}
+	return nil
+}
+
 func (s Selector) Level(level int) Selector { s.level, s.levelSet = level, true; return s }
 
 func (s Selector) Checked() Selector  { return s.addState("checked") }
@@ -232,6 +251,9 @@ func (s Selector) payload() map[string]any {
 	if s.nthSet {
 		payload["nthSet"], payload["nth"] = true, s.nth
 	}
+	if s.pseudoOK {
+		payload["pseudo"] = s.pseudo
+	}
 	return payload
 }
 
@@ -308,6 +330,9 @@ func (s Selector) Description() string {
 			description += fmt.Sprintf(".nth(%d)", s.nth)
 		}
 	}
+	if s.pseudoOK {
+		description += fmt.Sprintf(".pseudoElement(%q)", s.pseudo)
+	}
 	return description
 }
 
@@ -319,9 +344,15 @@ func attributeMethod(negate bool) string {
 }
 
 // Err reports the first problem in how the selector was built: an attribute filter given an
-// empty name or more than one value, in the selector or any selector nested in it.  The Go
+// empty name or more than one value, or a pseudo-element name that does not start with "::", in the
+// selector or any selector nested in it.  The Go
 // client reports the same conditions, with the same messages, when it encodes a locator.
 func (s Selector) Err() error {
+	if s.pseudoOK {
+		if err := PseudoElementError(s.pseudo); err != nil {
+			return err
+		}
+	}
 	for _, filter := range s.filters {
 		if filter.err != "" {
 			return errors.New(filter.err)
@@ -373,7 +404,7 @@ func (s Selector) addState(state string) Selector {
 }
 
 func (s Selector) isUnrefined() bool {
-	return s.within == nil && len(s.filters) == 0 && !s.levelSet && len(s.states) == 0 && !s.nthSet
+	return s.within == nil && len(s.filters) == 0 && !s.levelSet && len(s.states) == 0 && !s.nthSet && !s.pseudoOK
 }
 
 func selectorPointer(selector Selector) *Selector { return &selector }

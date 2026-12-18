@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/onsi/biloba/engine"
 )
 
 // TestIDAttribute is the HTML attribute [Biloba.ByTestID] matches against.  It defaults to
@@ -54,6 +56,9 @@ type Locator struct {
 
 	nth    int // ordinal index; -1 sentinel means "last"
 	nthSet bool
+
+	pseudo    string // PseudoElement: the pseudo-element name, passed to getComputedStyle
+	pseudoSet bool
 }
 
 // locatorFilter is a post-match predicate: a visible-text test ("containsText"), a
@@ -376,6 +381,25 @@ func (l Locator) Last() Locator {
 	return l
 }
 
+// ---- pseudo-elements ---------------------------------------------------------------------------
+
+/*
+PseudoElement(name) points the [Locator] at a pseudo-element of whatever element the rest of the locator resolves to (after [Locator.Nth] and the filters), so the computed-style methods can read what a stylesheet gives it:
+
+	b.GetComputedStyle(b.ByCSS("#card").PseudoElement("::before"), "content")
+	Eventually(b.ByCSS("#card").PseudoElement("::after")).Should(b.HaveSameComputedStyleAs("#card", "color"))
+
+name goes straight to getComputedStyle, so it is whatever Chrome resolves there: "::before", "::after", "::marker", "::placeholder", "::selection", "::backdrop", "::highlight(name)".  It must start with "::"; anything else fails the test when the locator is used.  Calling PseudoElement again replaces the name.
+
+Only [Biloba.GetComputedStyle], [Biloba.GetComputedStyleNumeric], [Biloba.HaveComputedStyle], [Biloba.HaveComputedStyleNumeric] and [Biloba.HaveSameComputedStyleAs] (either side) accept a pseudo-element locator.  Every other method fails the test at once, naming the pseudo-element, because a pseudo-element is not a node you can click, measure or read text from.
+
+Read https://onsi.github.io/biloba/#selecting-dom-elements to learn more about selectors.
+*/
+func (l Locator) PseudoElement(name string) Locator {
+	l.pseudo, l.pseudoSet = name, true
+	return l
+}
+
 // ---- internals ---------------------------------------------------------------------------------
 
 func (l Locator) addFilter(f locatorFilter) Locator {
@@ -495,6 +519,12 @@ func (l Locator) payload() (map[string]any, error) {
 	if l.nthSet {
 		p["nthSet"], p["nth"] = true, l.nth
 	}
+	if l.pseudoSet {
+		if err := engine.PseudoElementError(l.pseudo); err != nil {
+			return nil, err
+		}
+		p["pseudo"] = l.pseudo
+	}
 	return p, nil
 }
 
@@ -560,6 +590,9 @@ func (l Locator) String() string {
 		} else {
 			base += fmt.Sprintf(" [nth=%d]", l.nth)
 		}
+	}
+	if l.pseudoSet {
+		base += l.pseudo
 	}
 	return base
 }

@@ -369,6 +369,20 @@ await session.locator(".card .body").expectSameComputedStyleAs(".card .footer", 
 await session.locator("span.mark").expectSameComputedStyleAs(".card", [{here: "--sc", there: "--c"}, "opacity"]);
 ```
 
+`expectSameComputedStyleAs()` takes a locator from the same session only: one from another session is rejected with `INVALID_ARGUMENT`, because its selector would otherwise be read in this session's document.
+
+To read a pseudo-element, call `pseudoElement(name)` on a locator.  The name goes straight to `getComputedStyle`, so it is whatever Chrome resolves there (`"::before"`, `"::after"`, `"::marker"`, `"::placeholder"`, `"::selection"`, `"::backdrop"`, `"::highlight(name)"`) and has to start with `"::"`.  It applies to whichever element the rest of the locator resolves, and calling it again replaces the name:
+
+```ts
+const card = session.locator("#card");
+expect(await card.pseudoElement("::before").computedStyle("content")).toBe('"★"');
+await card.pseudoElement("::before").expectComputedColor("color", "var(--accent)");
+await card.pseudoElement("::after").expectSameComputedStyleAs("#card", "color");   // against its host
+await card.expectSameComputedStyleAs(card.pseudoElement("::before"), "color");     // or as the other side
+```
+
+Only `computedStyle`, `computedStyleNumber`, `expectComputedStyle`, `expectComputedStyleNumber`, `expectComputedColor`, and either side of `expectSameComputedStyleAs` accept a pseudo-element locator.  Every other method (`click`, `boundingBox`, `expectText`, `expectExists`, a `within` scope, ...) rejects it with `INVALID_ARGUMENT` at once, naming the pseudo-element, instead of retrying until the timeout.  A name without the `::` prefix is rejected the same way.  A name Chrome does not recognise is not an error: every property reads as an empty string.  `::highlight(name)` answers from the highlight registry whichever element you ask, and a pseudo-element the page does not generate reads as the defaults (`content` is `"none"`).
+
 Every one of these takes `{timeoutMs, intervalMs, signal, mode}`. The default mode is `"eventually"`; `"immediate"` makes one attempt, and `"consistently"` requires the condition to remain true for the timeout. On actions, `{immediate: true}` is shorthand for `{mode: "immediate"}`:
 
 ```ts

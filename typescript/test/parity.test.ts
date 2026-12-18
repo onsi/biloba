@@ -49,6 +49,7 @@ const goFixtures = new Set([
   "/geometry.html",
   "/geometry_moving.html",
   "/realistic.html",
+  "/pseudo_elements.html",
 ]);
 
 // This is the only test that drives the real daemon against a real Chrome, so it fails loudly when
@@ -1204,6 +1205,61 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     }
     // an explicit empty value is a value, and presence is not
     expect(await links.filter({hasAttribute: {name: "target", value: ""}}).currentProperty<string>("id")).toEqual(["empty-target"]);
+  });
+
+  it("reads computed style on pseudo-elements and refuses to act on one", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/pseudo_elements.html`);
+    const card = session.locator("#card");
+    expect(await card.pseudoElement("::before").computedStyle("color")).toBe("rgb(255, 0, 0)");
+    expect(await card.pseudoElement("::after").computedStyle("content")).toBe('"A"');
+    expect(await card.pseudoElement("::before").computedStyleNumber("padding-left")).toBe(3);
+    await card.pseudoElement("::before").expectComputedStyle("content", '"B"');
+    await card.pseudoElement("::before").expectComputedStyleNumber("width", 12);
+    await card.pseudoElement("::before").expectComputedColor("color", "#ff0000");
+    expect(await card.pseudoElement("::before").pseudoElement("::after").computedStyle("content")).toBe('"A"');
+    expect(await session.locator(".tile").nth(1).pseudoElement("::before").computedStyle("content")).toBe("none");
+    expect(await session.locator("#item").pseudoElement("::marker").computedStyle("color")).toBe("rgb(0, 128, 0)");
+    expect(await session.locator("#name").pseudoElement("::placeholder").computedStyle("color")).toBe("rgb(0, 0, 255)");
+    expect(await card.pseudoElement("::selection").computedStyle("background-color")).toBe("rgb(255, 255, 0)");
+    await session.evaluate("document.getElementById('dlg').showModal()");
+    expect(await session.locator("#dlg").pseudoElement("::backdrop").computedStyle("background-color")).toBe("rgb(0, 0, 100)");
+    expect(await session.locator("#para").pseudoElement("::highlight(search)").computedStyle("background-color")).toBe("rgb(255, 165, 0)");
+
+    await card.pseudoElement("::after").expectSameComputedStyleAs("#card", "color");
+    await card.expectSameComputedStyleAs(card.pseudoElement("::after"), "color");
+    await card.pseudoElement("::after").expectSameComputedStyleAs(card.pseudoElement("::before"), {here: "padding-left", there: "padding-right"});
+    await expect(card.pseudoElement("::before").expectSameComputedStyleAs("#card", "color", {timeoutMs: 200})).rejects.toMatchObject({
+      code: "TIMEOUT",
+      trajectory: expect.arrayContaining([expect.objectContaining({retryReason: expect.stringContaining('color: "rgb(255, 0, 0)" vs "rgb(10, 20, 30)"')})]),
+    });
+
+    const started = Date.now();
+    for (const refused of [
+      () => card.pseudoElement("::before").click({timeoutMs: 10_000}),
+      () => card.pseudoElement("::before").boundingBox({timeoutMs: 10_000}),
+      () => card.pseudoElement("::before").expectText("B", {timeoutMs: 10_000}),
+      () => card.pseudoElement("::before").expectExists({timeoutMs: 10_000}),
+      () => session.locator("div").within(card.pseudoElement("::before")).textContent({timeoutMs: 10_000}),
+      () => card.expectAbove(card.pseudoElement("::before"), {timeoutMs: 10_000}),
+    ]) {
+      await expect(refused()).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("::before is a pseudo-element, which only the computed-style methods can read")});
+    }
+    expect(Date.now() - started).toBeLessThan(5_000);
+
+    for (const name of ["before", ":before", ""]) {
+      await expect(card.pseudoElement(name).computedStyle("color", {timeoutMs: 10_000})).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining(`PseudoElement requires a name starting with "::", got "${name}"`)});
+    }
+  });
+
+  it("refuses a locator from another session in expectSameComputedStyleAs, even with identical selectors", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/pseudo_elements.html`);
+    const other = await browser.openSession();
+    await other.navigate(`${baseUrl}/pseudo_elements.html`);
+    for (const foreign of [other.locator("#card"), other.locator("#card").pseudoElement("::before")]) {
+      await expect(session.locator("#card").expectSameComputedStyleAs(foreign, "color")).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("different session")});
+    }
   });
 
   it("intercepts a request that keyboard input starts straight after the first registration", async () => {

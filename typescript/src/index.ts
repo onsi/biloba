@@ -654,6 +654,15 @@ export interface Locator {
   last(): Locator;
   nth(index: number): Locator;
   level(level: number): Locator;
+  /**
+   * Points the locator at a pseudo-element (`"::before"`, `"::after"`, `"::marker"`, `"::placeholder"`,
+   * `"::selection"`, `"::highlight(name)"`, ...) of the element the rest of the locator resolves to.  The
+   * name goes straight to `getComputedStyle`, and must start with `"::"`.  Only the computed-style methods
+   * (`computedStyle`, `computedStyleNumber`, `expectComputedStyle`, `expectComputedStyleNumber`,
+   * `expectComputedColor`, and either side of `expectSameComputedStyleAs`) accept the result; every other
+   * method fails at once, naming the pseudo-element.  Calling it again replaces the name.
+   */
+  pseudoElement(name: string): Locator;
   checked(): Locator;
   disabled(): Locator;
   expanded(): Locator;

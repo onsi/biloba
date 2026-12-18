@@ -25,11 +25,18 @@ type bilobaJSResponse struct {
 	// directly to reconstruct the missing-selector error poll() would otherwise swallow - see
 	// notFoundSelectorError.
 	Found *bool `json:"found"`
+	// Fatal marks an error that waiting cannot fix - the selector names a pseudo-element and the method
+	// is not a computed-style read.  Error() hands it to Gomega as StopTrying, so every matcher that
+	// returns the response's error stops its poll on it instead of retrying until the deadline.
+	Fatal bool `json:"fatal"`
 }
 
 func (r *bilobaJSResponse) Error() error {
 	if r.Err == "" {
 		return nil
+	}
+	if r.Fatal {
+		return gomega.StopTrying(r.Err)
 	}
 	return errors.New(r.Err)
 }
@@ -74,7 +81,9 @@ func (b *Biloba) runBilobaHandler(name string, selector any, args ...any) *bilob
 	result := &bilobaJSResponse{}
 	encoded, err := encodeSelector(selector)
 	if err != nil {
-		result.Err = err.Error()
+		// a selector that cannot be encoded (a bad PseudoElement name, an attribute filter with no name)
+		// will not encode on the next attempt either
+		result.Err, result.Fatal = err.Error(), true
 		return result
 	}
 	var engineResult engine.HandlerResponse
@@ -98,6 +107,7 @@ func (b *Biloba) runBilobaHandler(name string, selector any, args ...any) *bilob
 		result.Err = engineResult.Err
 		result.Result = engineResult.Result
 		result.Found = engineResult.Found
+		result.Fatal = engineResult.Fatal
 	}
 	if result.Found != nil {
 		// one lock + a few comparisons per DOM op, and only when trajectory recording is on
@@ -1622,7 +1632,7 @@ func (b *Biloba) BeFocused() types.GomegaMatcher {
 }
 
 /*
-HaveComputedStyle(property, expected) is a Gomega matcher that passes if the computed CSS style (via getComputedStyle) of the named property on the first element matching selector matches expected.  expected can be a string or a Gomega matcher.
+HaveComputedStyle(property, expected) is a Gomega matcher that passes if the computed CSS style (via getComputedStyle) of the named property on the first element matching selector matches expected.  expected can be a string or a Gomega matcher.  A selector built with [Locator.PseudoElement] reads that pseudo-element ("::before", "::marker", ...) of the element it resolves.
 
 Use it like this:
 

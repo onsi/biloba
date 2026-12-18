@@ -69,6 +69,7 @@ Lazy; building one talks to nobody.
 | `.first()` | narrow to the first match |
 | `.filter({hasText, notHasText, has, notHas})` | narrow by visible text or a descendant locator |
 | `.filter({visible})` | `visible: true` keeps the visible elements (expectVisible's test), `false` the others: the shown one among hidden copies. Visible is `offsetWidth > 0 \|\| offsetHeight > 0 \|\| offsetParent != null`: `display: none` is hidden; a zero-size element still in the layout, `visibility: hidden`, and transparent ones count as visible |
+| `.pseudoElement("::before")` | point the locator at a pseudo-element of the element it resolves; only `computedStyle`, `computedStyleNumber`, `expectComputedStyle`, `expectComputedStyleNumber`, `expectComputedColor` and either side of `expectSameComputedStyleAs` accept it, every other method rejects it at once (`INVALID_ARGUMENT`). The name must start with `::`; `card.pseudoElement("::after").expectSameComputedStyleAs("#card", "color")` |
 | `.filter({hasAttribute, notHasAttribute})` | narrow by attribute: a name string (present, any value) or `{name, value}` (exact value; `notHasAttribute` also keeps elements without it) |
 
 Prefer `getByRole`/`getByTestId` over brittle styling classes.

@@ -119,6 +119,26 @@ var _ = Describe("runner-neutral engine primitives", func() {
 		Entry("a bad filter nested in a scope", engine.CSS("a").Within(engine.CSS("nav").HavingAttribute("")), "HavingAttribute requires an attribute name"),
 	)
 
+	It("encodes a pseudo-element name and describes it", func() {
+		pseudo := engine.CSS("#card").PseudoElement("::before")
+		Expect(pseudo.Encoded()).To(Equal(`a{"by":"css","pseudo":"::before","value":"#card"}`))
+		Expect(pseudo.PseudoElement("::after").Encoded()).To(ContainSubstring(`"pseudo":"::after"`), "calling it again replaces the name")
+		Expect(pseudo.Description()).To(Equal(`locator("#card").pseudoElement("::before")`))
+		Expect(engine.CSS("#card").Encoded()).To(Equal("s#card"), "no pseudo-element, no change")
+		Expect(pseudo.Err()).NotTo(HaveOccurred())
+	})
+
+	DescribeTable("reports a pseudo-element name the Go locator would reject",
+		func(selector engine.Selector) {
+			Expect(selector.Err()).To(MatchError(ContainSubstring(`PseudoElement requires a name starting with "::", got "`)))
+		},
+		Entry("no colons", engine.CSS("a").PseudoElement("before")),
+		Entry("one colon", engine.CSS("a").PseudoElement(":before")),
+		Entry("empty", engine.CSS("a").PseudoElement("")),
+		Entry("nested in a combinator", engine.CSS("li").Or(engine.CSS("a").PseudoElement("before"))),
+		Entry("nested in a scope", engine.CSS("a").Within(engine.CSS("nav").PseudoElement("before"))),
+	)
+
 	It("polls entirely in Go and returns the attempt trajectory", func() {
 		attempt := 0
 		result, err := engine.Poll(context.Background(), engine.PollPolicy{

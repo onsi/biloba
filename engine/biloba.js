@@ -211,13 +211,31 @@ if (!window["_biloba"]) {
         return matched
     }
 
+    // A locator that names a pseudo-element (Locator.PseudoElement) is not an element: only the computed-style
+    // reads can see one, and they take the pseudo apart with splitPseudo before they resolve the host.  Every
+    // other resolution lands here, so refusing here refuses it for every handler - the click, the geometry, the
+    // text matchers, a Within scope or an And operand alike.  The refusal is thrown and turned into a fatal
+    // response by the guard around the exported handlers, because nothing about the page will ever change it.
+    let notPseudo = (q) => {
+        if (q.pseudo) throw { pseudoRefused: `${q.pseudo} is a pseudo-element, which only the computed-style methods can read; this method needs an element` }
+        return q
+    }
+    // splitPseudo returns [the encoded selector of the host element, the pseudo-element name or undefined].
+    let splitPseudo = (s) => {
+        if (typeof s != "string" || s.charAt(0) != "a") return [s, undefined]
+        let q = JSON.parse(s.slice(1))
+        if (!q.pseudo) return [s, undefined]
+        let pseudo = q.pseudo
+        delete q.pseudo
+        return ["a" + JSON.stringify(q), pseudo]
+    }
     let sel = (s) => {
         if (typeof s == "string") {
             if (s.charAt(0) == "x") {
                 return document.evaluate(s.slice(1), document, null, XPathResult.ANY_UNORDERED_NODE_TYPE, null).singleNodeValue
             }
             if (s.charAt(0) == "a") {
-                let ns = locate(JSON.parse(s.slice(1)))
+                let ns = locate(notPseudo(JSON.parse(s.slice(1))))
                 return ns.length ? ns[0] : null
             }
             let css = s.slice(1)
@@ -238,7 +256,7 @@ if (!window["_biloba"]) {
                 return nodes
             }
             if (s.charAt(0) == "a") {
-                return locate(JSON.parse(s.slice(1)))
+                return locate(notPseudo(JSON.parse(s.slice(1))))
             }
             let css = s.slice(1)
             if (css.includes(">>>")) {
@@ -1126,15 +1144,19 @@ if (!window["_biloba"]) {
     // computedStyleValue resolves a computed CSS property.  getPropertyValue is the canonical resolver -
     // it handles CSS custom properties ("--stage") and kebab-case names ("z-index").  When it yields ""
     // we fall back to camelCase indexing so legacy camelCase names ("backgroundColor") still resolve.
-    let computedStyleValue = (n, p) => {
-        let cs = window.getComputedStyle(n)
+    // pseudo, when given, is the pseudo-element name ("::before") handed straight to getComputedStyle.
+    let computedStyleValue = (n, p, pseudo) => {
+        let cs = window.getComputedStyle(n, pseudo)
         let v = cs.getPropertyValue(p)
         return (v === "" && (p in cs)) ? cs[p] : v
     }
-    b.getComputedStyle = one((n, p) => rRes(computedStyleValue(n, p)))
+    // styleRead builds the computed-style handlers, the one family that may be handed a pseudo-element locator:
+    // it resolves the locator's host element and passes the pseudo name on to the read.
+    let styleRead = (combinator, read) => (s, p) => { let [host, pseudo] = splitPseudo(s); return combinator(n => read(n, p, pseudo))(host) }
+    b.getComputedStyle = styleRead(one, (n, p, pseudo) => rRes(computedStyleValue(n, p, pseudo)))
     // getComputedStyleP backs GetComputedStyle: poll until the element is present, then return the
     // resolved value (custom properties included).
-    b.getComputedStyleP = poll((n, p) => rRes(computedStyleValue(n, p)))
+    b.getComputedStyleP = styleRead(poll, (n, p, pseudo) => rRes(computedStyleValue(n, p, pseudo)))
     // getComputedStyleNumericP backs GetComputedStyleNumeric/HaveComputedStyleNumeric: once the element
     // is present, return the leading numeric part of the resolved value (parseFloat, so "16px" -> 16,
     // "1.5" -> 1.5).  A non-numeric value ("none", "auto") is a hard error, not a wait-forever, so the
@@ -1142,8 +1164,8 @@ if (!window["_biloba"]) {
     // element errors: HaveComputedStyleNumeric is a matcher, and its documented sibling
     // HaveComputedStyle reads through the one()-based getComputedStyle - both must reject
     // ShouldNot(...) against an element that never exists rather than pass vacuously.
-    b.getComputedStyleNumericP = one((n, p) => {
-        let raw = computedStyleValue(n, p)
+    b.getComputedStyleNumericP = styleRead(one, (n, p, pseudo) => {
+        let raw = computedStyleValue(n, p, pseudo)
         let v = parseFloat(raw)
         if (isNaN(v)) return rErr(`computed style "${p}" is "${raw}", which is not numeric`)
         return rRes(v)
@@ -1326,7 +1348,11 @@ if (!window["_biloba"]) {
     // each side can read a different property.  Every value is read in one eval through computedStyleValue
     // and trimmed (custom properties can come back with leading whitespace), as one array of values per
     // element in selector order.
-    b.computedStylesP = many((ns, slots, props) => rRes(ns.map((n, i) => props[slots[i]].map(p => computedStyleValue(n, p).trim()))))
+    // Any side may be a pseudo-element locator, so each is split before many() resolves the hosts.
+    b.computedStylesP = (s, others, all, props) => {
+        let split = [s, ...(others || [])].map(splitPseudo)
+        return many((ns, slots) => rRes(ns.map((n, i) => props[slots[i]].map(p => computedStyleValue(n, p, split[slots[i]][1]).trim()))))(split[0][0], split.slice(1).map(x => x[0]), all)
+    }
     // boundingBoxesP backs GetBoundingBoxes/HaveBoundingBoxes: every box, in order, once all the
     // elements are present and laid out.  A degenerate box stays a silent retry, reporting its slot and
     // (for an all-matches slot) which of that slot's matches it was.
@@ -1383,5 +1409,19 @@ if (!window["_biloba"]) {
         return rRes(out)
     }
 
-    window["_biloba"] = b
+    // guarded turns a pseudoRefused throw (see notPseudo) into the fatal error response Go and the engine
+    // stop polling on.  An async handler's refusal arrives as a rejection.
+    let refusal = (e) => {
+        if (e && e.pseudoRefused) return { error: e.pseudoRefused, fatal: true }
+        throw e
+    }
+    let guarded = (f) => (...args) => {
+        try {
+            let v = f(...args)
+            return v && typeof v.then == "function" ? v.catch(refusal) : v
+        } catch (e) {
+            return refusal(e)
+        }
+    }
+    window["_biloba"] = Object.fromEntries(Object.entries(b).map(([k, f]) => [k, typeof f == "function" ? guarded(f) : f]))
 }

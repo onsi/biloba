@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -611,6 +612,36 @@ var _ = Describe("driver protocol", func() {
 			Locator:   &protocol.WireLocator{Kind: "CSS", Value: "a", Filters: []protocol.WireLocatorFilter{{Kind: "HAS_ATTRIBUTE"}}},
 		}, nil)
 		Expect(err).To(MatchError(ContainSubstring("HavingAttribute requires an attribute name")))
+	})
+
+	It("carries a pseudo-element name and rejects one that does not start with ::", func() {
+		recorder := &recordingSession{}
+		client, cleanup := startTestServer(&fakeBackend{custom: recorder})
+		DeferCleanup(cleanup)
+		var opened protocol.OpenSessionResponse
+		Expect(client.call("openSession", struct{}{}, &opened)).To(Succeed())
+
+		Expect(client.call("click", protocol.LocatorRequest{
+			SessionID: opened.SessionID,
+			Locator:   &protocol.WireLocator{Kind: "CSS", Value: "#card", PseudoElement: "::before", PseudoElementSet: true},
+		}, nil)).To(Succeed())
+		locator := recorder.lastOperation().Locator
+		Expect(locator.PseudoElement).To(Equal("::before"))
+		Expect(locator.PseudoElementSet).To(BeTrue())
+
+		for _, name := range []string{"before", ":before", ""} {
+			err := client.call("click", protocol.LocatorRequest{
+				SessionID: opened.SessionID,
+				Locator:   &protocol.WireLocator{Kind: "CSS", Value: "#card", PseudoElement: name, PseudoElementSet: true},
+			}, nil)
+			Expect(err).To(MatchError(ContainSubstring(fmt.Sprintf(`PseudoElement requires a name starting with "::", got %q`, name))))
+		}
+
+		err := client.call("click", protocol.LocatorRequest{
+			SessionID: opened.SessionID,
+			Locator:   &protocol.WireLocator{Kind: "CSS", Value: "a", Within: &protocol.WireLocator{Kind: "CSS", Value: "nav", PseudoElement: "before", PseudoElementSet: true}},
+		}, nil)
+		Expect(err).To(MatchError(ContainSubstring(`PseudoElement requires a name starting with "::"`)), "a nested locator is checked too")
 	})
 
 	It("carries visibility filters, negated or not", func() {

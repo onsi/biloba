@@ -223,6 +223,51 @@ var _ = Describe("typed DOM engine surface", func() {
 		Expect(session.Select(ctx, engine.CSS("#selection"), engine.Selection{Start: 5, End: 2, Range: true})).To(MatchError(ContainSubstring("selection end")))
 	})
 
+	It("reads computed style on a pseudo-element, and refuses everything else on one", func(ctx SpecContext) {
+		fixtures := httptest.NewServer(http.FileServer(http.Dir("../fixtures")))
+		DeferCleanup(fixtures.Close)
+		session, err := browser.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		Expect(session.Navigate(ctx, fixtures.URL+"/pseudo_elements.html")).To(Succeed())
+
+		card := engine.CSS("#card")
+		color, err := session.ComputedStyle(ctx, card.PseudoElement("::before"), "color")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(color.Value).To(Equal("rgb(255, 0, 0)"))
+		width, err := session.ComputedStyleNumber(ctx, card.PseudoElement("::before"), "width")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(width.Value).To(BeNumerically("==", 12))
+		_, err = session.SameComputedStyle(ctx, card.PseudoElement("::after"), card, []engine.StylePair{engine.SameStyle("color")})
+		Expect(err).NotTo(HaveOccurred())
+		_, err = session.SameComputedStyle(ctx, card, card.PseudoElement("::before"), []engine.StylePair{engine.SameStyle("color")})
+		Expect(err).To(MatchError(ContainSubstring("computed style differs")))
+		Expect(engine.CSS(".tile").Nth(1).PseudoElement("::before").Description()).To(Equal(`locator(".tile").nth(1).pseudoElement("::before")`))
+
+		for name, run := range map[string]func() error{
+			"click": func() error { return session.Click(ctx, card.PseudoElement("::before")) },
+			"count": func() error { _, err := session.Count(ctx, card.PseudoElement("::before")); return err },
+			"within": func() error {
+				_, err := session.Count(ctx, engine.CSS("div").Within(card.PseudoElement("::before")))
+				return err
+			},
+			"nested": func() error {
+				_, err := session.SameComputedStyle(ctx, card, engine.CSS("#plain").Containing(card.PseudoElement("::before")), []engine.StylePair{engine.SameStyle("color")})
+				return err
+			},
+		} {
+			err := run()
+			Expect(err).To(MatchError(ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read")), name)
+			Expect(engine.IsFatal(err)).To(BeTrue(), "%s: no amount of polling makes a pseudo-element an element", name)
+		}
+	})
+
+	It("refuses to run a selector with an invalid pseudo-element name", func(ctx SpecContext) {
+		session := openDOMSurfaceSession(ctx)
+		_, err := session.ComputedStyle(ctx, engine.CSS("button").PseudoElement("before"), "color")
+		Expect(err).To(MatchError(ContainSubstring(`PseudoElement requires a name starting with "::", got "before"`)))
+	})
+
 	It("refuses to run a selector with an invalid attribute filter", func(ctx SpecContext) {
 		session := openDOMSurfaceSession(ctx)
 		_, err := session.Count(ctx, engine.CSS("button").HavingAttribute(""))

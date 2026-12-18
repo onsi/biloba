@@ -209,6 +209,8 @@ export interface Locator {
   nth?: number;
   nthSet?: boolean;
   first: boolean;
+  pseudoElement?: string;
+  pseudoElementSet?: boolean;
 }
 
 export interface LocatorFilter {

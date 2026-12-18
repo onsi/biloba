@@ -1,6 +1,8 @@
 package biloba_test
 
 import (
+	"time"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -290,8 +292,8 @@ var _ = Describe("Role / text / label locators", func() {
 				if visible {
 					expected = 1
 				}
-				Expect(b.ByCSS("#" + id).Visible()).To(b.HaveCount(expected), id)
-				Expect(b.ByCSS("#" + id).NotVisible()).To(b.HaveCount(1-expected), id)
+				Expect(b.ByCSS("#"+id).Visible()).To(b.HaveCount(expected), id)
+				Expect(b.ByCSS("#"+id).NotVisible()).To(b.HaveCount(1-expected), id)
 			}
 		})
 
@@ -407,6 +409,175 @@ var _ = Describe("Role / text / label locators", func() {
 
 		It("filters by selected", func() {
 			Expect(b.GetProperty(b.ByRole("option").Selected(), "id")).To(Equal("opt-2"))
+		})
+	})
+})
+
+var _ = Describe("PseudoElement locators", func() {
+	BeforeEach(func() {
+		b.Navigate(fixtureServer + "/pseudo_elements.html")
+		Eventually("#card").Should(b.Exist())
+	})
+
+	card := func(pseudo string) biloba.Locator { return b.ByCSS("#card").PseudoElement(pseudo) }
+
+	Describe("reading computed style", func() {
+		It("reads ::before and ::after", func() {
+			Expect(b.GetComputedStyle(card("::before"), "color")).To(Equal("rgb(255, 0, 0)"))
+			Expect(b.GetComputedStyle(card("::before"), "content")).To(Equal(`"B"`))
+			Expect(b.GetComputedStyle(card("::after"), "content")).To(Equal(`"A"`))
+			Expect(b.GetComputedStyle("#card", "color")).To(Equal("rgb(10, 20, 30)"))
+			Eventually(card("::before")).Should(b.HaveComputedStyle("color", "rgb(255, 0, 0)"))
+			Eventually(card("::before")).Should(b.HaveComputedStyle("color", b.MatchColor("#ff0000")))
+		})
+
+		It("reads numerically", func() {
+			Expect(b.GetComputedStyleNumeric(card("::before"), "padding-left")).To(Equal(3.0))
+			Eventually(card("::before")).Should(b.HaveComputedStyleNumeric("width", 12))
+		})
+
+		It("captures the value of the winning read", func() {
+			var content string
+			Eventually(card("::before")).Should(b.HaveComputedStyle("content", ContainSubstring("B")).Capture(&content))
+			Expect(content).To(Equal(`"B"`))
+		})
+
+		It("reads ::marker on a list item", func() {
+			Expect(b.GetComputedStyle(b.ByCSS("#item").PseudoElement("::marker"), "color")).To(Equal("rgb(0, 128, 0)"))
+		})
+
+		It("reads ::placeholder on an input", func() {
+			Expect(b.GetComputedStyle(b.ByCSS("#name").PseudoElement("::placeholder"), "color")).To(Equal("rgb(0, 0, 255)"))
+		})
+
+		It("reads ::selection", func() {
+			Expect(b.GetComputedStyle(card("::selection"), "background-color")).To(Equal("rgb(255, 255, 0)"))
+			Expect(b.GetComputedStyle(b.ByCSS("#plain").PseudoElement("::selection"), "background-color")).To(Equal("rgba(0, 0, 0, 0)"))
+		})
+
+		It("reads ::backdrop of a dialog opened with showModal", func() {
+			b.Run("document.getElementById('dlg').showModal()")
+			Expect(b.GetComputedStyle(b.ByCSS("#dlg").PseudoElement("::backdrop"), "background-color")).To(Equal("rgb(0, 0, 100)"))
+		})
+
+		It("reads ::highlight(name) for a registered highlight, whichever element it is asked of", func() {
+			Expect(b.GetComputedStyle(b.ByCSS("#para").PseudoElement("::highlight(search)"), "background-color")).To(Equal("rgb(255, 165, 0)"))
+			// Chrome answers a highlight pseudo from the registry, not from the element it is asked of
+			Expect(b.GetComputedStyle(b.ByCSS("#plain").PseudoElement("::highlight(search)"), "background-color")).To(Equal("rgb(255, 165, 0)"))
+			Expect(b.GetComputedStyle(b.ByCSS("#para").PseudoElement("::highlight(unregistered)"), "background-color")).To(Equal("rgba(0, 0, 0, 0)"))
+		})
+
+		It("reads a pseudo-element the element does not generate as the defaults, and a name Chrome does not know as empty", func() {
+			Expect(b.GetComputedStyle(b.ByCSS("#plain").PseudoElement("::before"), "content")).To(Equal("none"))
+			Expect(b.Immediate().GetComputedStyle(card("::not-a-pseudo"), "color")).To(Equal(""))
+		})
+
+		It("applies to the element the rest of the locator resolves, after Nth", func() {
+			tiles := b.ByCSS(".tile")
+			Expect(b.GetComputedStyle(tiles.First().PseudoElement("::before"), "content")).To(Equal(`"B"`))
+			Expect(b.GetComputedStyle(tiles.Nth(1).PseudoElement("::before"), "content")).To(Equal("none"))
+			Expect(b.GetComputedStyle(tiles.PseudoElement("::before").Nth(1), "content")).To(Equal("none"))
+		})
+
+		It("replaces the name when called twice", func() {
+			Expect(b.GetComputedStyle(card("::before").PseudoElement("::after"), "content")).To(Equal(`"A"`))
+		})
+
+		It("leaves the locator it was called on alone", func() {
+			host := b.ByCSS("#card")
+			_ = host.PseudoElement("::before")
+			Expect(b.GetComputedStyle(host, "content")).To(Equal("normal"))
+		})
+	})
+
+	Describe("HaveSameComputedStyleAs", func() {
+		It("compares a pseudo-element with its host", func() {
+			Eventually(card("::after")).Should(b.HaveSameComputedStyleAs("#card", "color"))
+			Ω(card("::before")).ShouldNot(b.HaveSameComputedStyleAs("#card", "color"))
+		})
+
+		It("accepts a pseudo-element as the other side, or on both", func() {
+			Eventually("#card").Should(b.HaveSameComputedStyleAs(card("::after"), "color"))
+			Eventually(card("::after")).Should(b.HaveSameComputedStyleAs(b.ByCSS("#plain").PseudoElement("::before"), "display"))
+			Ω(card("::before")).ShouldNot(b.HaveSameComputedStyleAs(card("::after"), "color"))
+		})
+
+		It("reads a different property on each side of a StylePair", func() {
+			Eventually(card("::after")).Should(b.HaveSameComputedStyleAs(card("::before"), b.StylePair("padding-left", "padding-right")))
+			Ω(card("::after")).ShouldNot(b.HaveSameComputedStyleAs(card("::before"), "padding-left"))
+		})
+	})
+
+	Describe("describing it", func() {
+		It("shows the pseudo-element in the description", func() {
+			Expect(card("::before").String()).To(Equal("css=#card::before"))
+			Expect(b.ByRole("button").WithName("Go").Nth(1).PseudoElement("::after").String()).To(Equal(`role=button name="Go" [nth=1]::after`))
+		})
+	})
+
+	Describe("every other method refuses it", func() {
+		refusal := SatisfyAll(
+			ContainSubstring("Told to stop trying"),
+			ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read"),
+		)
+
+		DescribeTable("without waiting out the timeout",
+			func(use func(slow *biloba.Biloba, pseudo biloba.Locator)) {
+				start := time.Now()
+				use(b.WithTimeout(10*time.Second), card("::before"))
+				ExpectFailures(refusal)
+				Expect(time.Since(start)).To(BeNumerically("<", 3*time.Second))
+			},
+			Entry("Click", func(slow *biloba.Biloba, p biloba.Locator) { slow.Click(p) }),
+			Entry("the Click matcher", func(_ *biloba.Biloba, p biloba.Locator) { NewWithT(gt).Eventually(p, 10*time.Second).Should(b.Click()) }),
+			Entry("GetBoundingBox", func(slow *biloba.Biloba, p biloba.Locator) { slow.GetBoundingBox(p) }),
+			Entry("HaveInnerText", func(_ *biloba.Biloba, p biloba.Locator) {
+				NewWithT(gt).Eventually(p, 10*time.Second).Should(b.HaveInnerText("B"))
+			}),
+			Entry("GetProperty", func(slow *biloba.Biloba, p biloba.Locator) { slow.GetProperty(p, "id") }),
+			Entry("Exist", func(_ *biloba.Biloba, p biloba.Locator) { NewWithT(gt).Eventually(p, 10*time.Second).Should(b.Exist()) }),
+			Entry("HaveCount", func(_ *biloba.Biloba, p biloba.Locator) {
+				NewWithT(gt).Eventually(p, 10*time.Second).Should(b.HaveCount(1))
+			}),
+			Entry("a Within scope", func(slow *biloba.Biloba, p biloba.Locator) { slow.GetInnerText(b.ByText("Card").Within(p)) }),
+			Entry("a Containing filter", func(slow *biloba.Biloba, p biloba.Locator) { slow.GetInnerText(b.ByCSS("div").Containing(p)) }),
+			Entry("an And operand", func(slow *biloba.Biloba, p biloba.Locator) { slow.GetInnerText(b.ByCSS("#card").And(p)) }),
+			Entry("the other side of a geometry matcher", func(_ *biloba.Biloba, p biloba.Locator) {
+				NewWithT(gt).Eventually("#card", 10*time.Second).Should(b.BeAbove(p))
+			}),
+		)
+
+		It("refuses it from the immediate forms too", func() {
+			b.Immediate().Click(card("::before"))
+			ExpectFailures(ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read"))
+			Expect(b.HasElement(card("::after"))).To(BeFalse())
+			ExpectFailures(ContainSubstring("::after is a pseudo-element, which only the computed-style methods can read"))
+		})
+	})
+
+	Describe("an invalid name", func() {
+		DescribeTable("fails at once, naming the name",
+			func(name string) {
+				start := time.Now()
+				b.WithTimeout(10*time.Second).GetComputedStyle(b.ByCSS("#card").PseudoElement(name), "color")
+				ExpectFailures(ContainSubstring(`PseudoElement requires a name starting with "::", got "` + name + `"`))
+				Expect(time.Since(start)).To(BeNumerically("<", 3*time.Second))
+			},
+			Entry("no colons", "before"),
+			Entry("a single colon", ":before"),
+			Entry("empty", ""),
+		)
+
+		It("is rejected on the other side of HaveSameComputedStyleAs too, without waiting", func() {
+			start := time.Now()
+			NewWithT(gt).Eventually("#card", 10*time.Second).Should(b.HaveSameComputedStyleAs(b.ByCSS("#plain").PseudoElement("after"), "color"))
+			ExpectFailures(ContainSubstring(`PseudoElement requires a name starting with "::", got "after"`))
+			Expect(time.Since(start)).To(BeNumerically("<", 3*time.Second))
+		})
+
+		It("is rejected in an operand too", func() {
+			b.Immediate().GetInnerText(b.ByCSS("div").Within(b.ByCSS("body").PseudoElement("after")))
+			ExpectFailures(ContainSubstring(`PseudoElement requires a name starting with "::"`))
 		})
 	})
 })

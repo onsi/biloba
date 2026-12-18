@@ -898,6 +898,9 @@ func (s *Session) runHandlerWithAwait(ctx context.Context, name string, selector
 	if err != nil {
 		return response, err
 	}
+	if response.Err != "" && response.Fatal {
+		return response, &Error{Code: CodeInvalidSelector, Operation: name, Message: response.Err}
+	}
 	if response.Err != "" {
 		code := CodeActionFailed
 		if name != "click" && name != "setValue" {
