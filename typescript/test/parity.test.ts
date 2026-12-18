@@ -41,6 +41,7 @@ const goFixtures = new Set([
   "/webgl.html",
   "/locator-attributes.html",
   "/select_labels.html",
+  "/realistic.html",
 ]);
 
 // This is the only test that drives the real daemon against a real Chrome, so it fails loudly when
@@ -590,6 +591,40 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await p.down();
       await p.up();
       expect(await pointerLog(tab)).toEqual([event("pointerdown", "mouse", 1, 0, 0), event("pointerup", "mouse", 0, 0, 0)]);
+    });
+  });
+
+  describe("realistic radios", () => {
+    let tab: Session;
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => { await tab.navigate(`${baseUrl}/realistic.html`); });
+
+    it("selects the option holding the value with a real click, and leaves a selected one alone", async () => {
+      const sizes = tab.locator("#size-radios input");
+      await sizes.realistic().setValue("large");
+      await tab.locator("#size-radios input[value=large]").expectChecked();
+      await tab.locator("#size-changed").expectText("large");
+
+      await sizes.realistic().setValue("small");
+      expect(await sizes.value()).toBe("small");
+      await tab.locator("#size-changed").expectText("small");
+
+      await tab.evaluate("document.getElementById('size-changed').textContent = 'reset'");
+      await sizes.realistic().setValue("small");
+      await tab.locator("#size-changed").expectText("reset");
+    });
+
+    it("refuses to click a radio an overlay covers, unlike plain setValue", async () => {
+      const fits = tab.locator("#covered-radios input");
+      await fits.setValue("loose");
+      expect(await fits.value()).toBe("loose");
+      await fits.setValue("snug");
+
+      const failure = await fits.realistic().setValue("loose", {timeoutMs: 60, intervalMs: 5}).catch((error: unknown) => error);
+      expectTimedOutAction(failure, {locator: `locator("#covered-radios input")`, operation: "setValue"});
+      expect(await fits.value()).toBe("snug");
     });
   });
 

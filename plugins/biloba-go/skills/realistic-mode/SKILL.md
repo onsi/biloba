@@ -46,7 +46,7 @@ Selection is track-agnostic (CSS, `>>>`, locators, XPath all work through either
 | `DblClick`/`RightClick`/`MiddleClick` | synthetic `dblclick`/`contextmenu`/`auxclick` | scroll + stability + occlusion + real button input (native context menu fires) |
 | `ClickEachImmediately` | clicks all visible+enabled matches | real input, scrolling and re-measuring each in turn; skips hidden/disabled/off-screen/obscured |
 | `Hover` | JS pointer/mouse events; **no** CSS `:hover` | real pointer → CSS `:hover` activates |
-| `SetValue` | sets value, fires `input`/`change` (no typing) | text inputs: real click → clear → real keystrokes → blur; checkboxes: real click. Native pickers (radio/`<select>`/multi) fall back to fast JS |
+| `SetValue` | sets value, fires `input`/`change` (no typing) | text inputs: real click → clear → real keystrokes → blur; checkboxes and radios: real click on the option holding the value (a covered radio is refused). `<select>`/multi-select fall back to fast JS (a native picker can't be driven by a pointer) |
 | `Type` | real CDP key events already | additionally scrolls the element into view first |
 | `SendKeysToWindowImmediately` | real CDP key events already | no target element — nothing to scroll |
 | pointer options `b.At(x,y)`/`b.Shift()`… | any option switches a click off native `el.click()` to a synthetic event carrying coords + modifier flags | real CDP input honoring the offset (translated, bounds-checked) + modifier bitmask |

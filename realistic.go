@@ -25,7 +25,7 @@ What realistic mode does differently:
   - ClickEachImmediately: clicks every matching element with real input (scrolling+re-measuring each in turn), skipping any that are hidden/disabled/off-screen/obscured.
   - DragTo: measures both endpoints at ONE scroll position, then presses at the source, moves, and releases at the target with real CDP mouse input.  A drag between two rows of the same overflow:auto list works; endpoints that no scroll position can show together fail, naming both, instead of pressing and releasing in one place (which the page receives as a click on the target).
   - Hover: scrolls into view and moves the real mouse to the centroid, which activates genuine CSS :hover (Biloba's synthetic Hover does not).
-  - SetValue: text inputs are focused with a real click, cleared, and typed with real key events (then blurred to fire change); checkboxes are toggled with a real click. Native pickers - radio groups, <select>, multi-selects - fall back to the fast JS path, since they can't be driven by a real pointer (Playwright's selectOption sets them programmatically too).
+  - SetValue: text inputs are focused with a real click, cleared, and typed with real key events (then blurred to fire change); checkboxes and radios are set with a real click (on the radio holding the value, so a covered one is refused like any realistic click).  <select> and multi-selects fall back to the fast JS path, since native pickers can't be driven by a real pointer (Playwright's selectOption sets them programmatically too).
   - Type/SendKeysToWindowImmediately: already use real CDP key events; realistic mode additionally scrolls the element into view before typing.
 
 Realistic interactions cost real CDP round-trips and can reintroduce the timing sensitivity Biloba's atomic model avoids - that is the deliberate cost, which is why it is opt-in per spec.  (Focus stays a plain JS focus, matching how real engines focus elements without a side-effecting click.)
@@ -65,13 +65,19 @@ func pointFromResult(result any) (clickPoint, bool) {
 // box to stop moving, and returns its centroid plus whether a real mouse event there would land on
 // it.  A missing or hidden element surfaces as an error (so matcher callers keep polling).
 func (b *Biloba) scrollToStablePoint(selector any) (clickPoint, error) {
-	r := b.runBilobaHandlerAsync("scrollToStablePoint", selector)
+	return b.scrollToStableHandlerPoint("scrollToStablePoint", selector)
+}
+
+// scrollToStableHandlerPoint is scrollToStablePoint for any handler that returns the same point:
+// scrollToStableRadioPoint measures a radio the selector's group names rather than the selector itself.
+func (b *Biloba) scrollToStableHandlerPoint(handler string, selector any, args ...any) (clickPoint, error) {
+	r := b.runBilobaHandlerAsync(handler, selector, args...)
 	if r.Error() != nil {
 		return clickPoint{}, r.Error()
 	}
 	pt, ok := pointFromResult(r.Result)
 	if !ok {
-		return clickPoint{}, fmt.Errorf("unexpected scrollToStablePoint result: %v", r.Result)
+		return clickPoint{}, fmt.Errorf("unexpected %s result: %v", handler, r.Result)
 	}
 	return b.tabClickPoint(pt)
 }
@@ -338,9 +344,9 @@ func (b *Biloba) realisticScrollWheel(selector any, deltaX, deltaY float64) erro
 // realisticSetValue implements SetValue for realistic mode.  Text inputs are focused with a real
 // click, cleared, typed with real CDP key events, then blurred to fire change (matching SetValue's
 // value-set contract); checkboxes are toggled with a real click only when not already in the
-// desired state.  Radio groups, <select>, and multi-selects fall back to the fast JS path - native
-// pickers can't be driven by a real pointer (Playwright's selectOption sets them programmatically
-// too).
+// desired state; radios are real-clicked on the option holding the value, unless it is already
+// checked.  <select> and multi-selects fall back to the fast JS path - native pickers can't be driven
+// by a real pointer (Playwright's selectOption sets them programmatically too).
 func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
 	kind := b.runBilobaHandler("inputKind", selector)
 	if kind.Error() != nil {
@@ -377,7 +383,25 @@ func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
 			return false, r.Error()
 		}
 		return true, nil
-	default: // radio, select, multi-select
+	case "radio":
+		checked := b.runBilobaHandler("radioState", selector, value)
+		if checked.Error() != nil {
+			return false, checked.Error()
+		}
+		if checked.ResultBool() {
+			return true, nil // already selected - nothing to click
+		}
+		pt, err := b.scrollToStableHandlerPoint("scrollToStableRadioPoint", selector, value)
+		if err != nil || !pt.enabled || !pt.inViewport || !pt.hittable {
+			return false, err // not actionable yet (or a hard error): matcher callers poll
+		}
+		if err := b.runEngine("dispatch realistic mouse input", func(ctx context.Context) error {
+			return engine.MouseClickContext(ctx, pt.x, pt.y, input.MouseButtonLeft, 1, chromedp.ModifierNone)
+		}); err != nil {
+			return false, err
+		}
+		return true, nil
+	default: // select, multi-select
 		return b.runBilobaHandler("setValue", selector, value).MatcherResult()
 	}
 }

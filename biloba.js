@@ -976,6 +976,27 @@ if (!window["_biloba"]) {
         }
         return rRes(labels)
     })
+    // radioFor resolves the radio in n's group whose value is v (n is any radio of the group), or the
+    // error setValue reports for a value that is not a string, not in the group, hidden or disabled.
+    let radioFor = (n, v) => {
+        if (typeof v != "string") return rErr("Radio inputs only accept string values")
+        let o = document.querySelector(`input[type="radio"][name="${n.name}"][value="${v}"]`)
+        if (!o) return rErr(`Radio input does not have option with value "${v}"`)
+        if (!b.isVisible(o).success) return rErr(`The "${v}" option is not visible`)
+        if (!b.isEnabled(o).success) return rErr(`The "${v}" option is not enabled`)
+        return rRes(o)
+    }
+    // radioState backs realistic SetValue on a radio group: whether the radio holding value v is already
+    // checked, with setValue's errors for a value the group does not offer.
+    b.radioState = one(b.isVisible, b.isEnabled, (n, v) => { let t = radioFor(n, v); return t.error ? t : rRes(t.result.checked) })
+    // scrollToStableRadioPoint is scrollToStablePoint for the radio holding value v in s's group, so the
+    // real click lands on that radio (and is refused when something covers it) rather than on s.
+    b.scrollToStableRadioPoint = (s, v) => {
+        let n = sel(s)
+        if (!n) return Promise.resolve(notFound(s))
+        let t = radioFor(n, v)
+        return t.error ? Promise.resolve(rErr(t.error + ann(s))) : b.scrollToStablePoint(t.result)
+    }
     b.setValue = one(b.isVisible, b.isEnabled, (n, v) => {
         // a ValueLabel argument arrives as {__biloba_value_label: "..."}; labelOf unwraps it (or returns null)
         let labelOf = (val) => (val && typeof val == "object" && "__biloba_value_label" in val) ? val.__biloba_value_label : null
@@ -1000,11 +1021,9 @@ if (!window["_biloba"]) {
             n.checked = v
             n.blur()
         } else if (n.type == "radio") {
-            if (typeof v != "string") return rErr("Radio inputs only accept string values")
-            let o = document.querySelector(`input[type="radio"][name="${n.name}"][value="${v}"]`)
-            if (!o) return rErr(`Radio input does not have option with value "${v}"`)
-            if (!b.isVisible(o).success) return rErr(`The "${v}" option is not visible`)
-            if (!b.isEnabled(o).success) return rErr(`The "${v}" option is not enabled`)
+            let t = radioFor(n, v)
+            if (t.error) return t
+            let o = t.result
             o.focus()
             o.checked = true
             o.blur()

@@ -356,7 +356,7 @@ await session.getByRole("button", {name: "Pay"}).realistic().click();
 await session.getByTestId("card-number").realistic().setValue("4242 4242 4242 4242");
 ```
 
-The realistic track covers clicks and click variants, tap, hover, typing and value changes, wheel input, and drag.  Biloba scrolls the target into view when it is not already fully on screen and topmost at its center, checks actionability, and uses real CDP input.  The fast default keeps each action atomic in the page runtime.
+The realistic track covers clicks and click variants, tap, hover, typing and value changes, wheel input, and drag.  `setValue()` types into text inputs and clicks checkboxes and radios; a `<select>` is still set in the page, because a native picker can't be driven by a real pointer.  Biloba scrolls the target into view when it is not already fully on screen and topmost at its center, checks actionability, and uses real CDP input.  The fast default keeps each action atomic in the page runtime.
 
 `type()` on a locator and `sendKeys()` on a session send real key events; `Keys` (exported by `biloba`) names Enter, Escape, the arrows, and the rest.  Pass `modifiers` (`"Shift"`, `"Control"`, `"Alt"`, `"Meta"`) to hold keys down while they are sent:
 

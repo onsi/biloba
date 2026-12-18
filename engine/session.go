@@ -672,6 +672,19 @@ func (s *Session) RealisticSetValue(ctx context.Context, selector Selector, valu
 			}
 			_, err := s.runHandler(opCtx, "blur", selector)
 			return err
+		case "radio":
+			checked, err := s.runHandler(opCtx, "radioState", selector, value)
+			if err != nil {
+				return err
+			}
+			if checked.Result == true {
+				return nil
+			}
+			point, err := s.actionablePointFor(opCtx, "scrollToStableRadioPoint", selector, value)
+			if err != nil {
+				return err
+			}
+			return ClickXYContext(opCtx, point.x, point.y)
 		default:
 			_, err := s.runHandler(opCtx, "setValue", selector, value)
 			return err
@@ -929,7 +942,13 @@ func (s *Session) realisticClick(ctx context.Context, selector Selector) error {
 type actionPoint struct{ x, y float64 }
 
 func (s *Session) actionablePoint(ctx context.Context, selector Selector) (actionPoint, error) {
-	response, err := s.runHandlerAsync(ctx, "scrollToStablePoint", selector)
+	return s.actionablePointFor(ctx, "scrollToStablePoint", selector)
+}
+
+// actionablePointFor is actionablePoint for any handler returning the same point; a radio's real
+// click measures the radio its group names rather than the selector.
+func (s *Session) actionablePointFor(ctx context.Context, handler string, selector Selector, args ...any) (actionPoint, error) {
+	response, err := s.runHandlerAsync(ctx, handler, selector, args...)
 	if err != nil {
 		return actionPoint{}, err
 	}

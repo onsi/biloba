@@ -253,6 +253,44 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 	})
 
+	Describe("realistic SetValue on radios", func() {
+		It("selects a radio with a real click on the option holding the value", func() {
+			Expect(b.GetValue("#size-radios input")).To(BeNil())
+			b.Realistic().SetValue("#size-radios input", "large") // the selector targets any radio in the group
+			Expect("#size-radios input[value=large]").To(b.BeChecked())
+			Expect("#size-changed").To(b.HaveInnerText("large"))
+
+			b.Realistic().SetValue("#size-radios input", "small")
+			Expect(b.GetValue("#size-radios input")).To(Equal("small"))
+			Expect("#size-changed").To(b.HaveInnerText("small"))
+		})
+
+		It("leaves a radio untouched when it is already selected", func() {
+			b.Realistic().SetValue("#size-radios input", "large")
+			b.Run(`document.getElementById('size-changed').textContent = 'reset'`)
+			b.Realistic().SetValue("#size-radios input", "large") // no click => no change event
+			Expect("#size-changed").To(b.HaveInnerText("reset"))
+		})
+
+		It("fails like the fast path for a value the group does not offer", func() {
+			b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#size-radios input", "medium")
+			ExpectFailures(ContainSubstring(`Radio input does not have option with value "medium"`))
+		})
+
+		It("refuses to click a radio an overlay covers - unlike plain SetValue", func() {
+			b.SetValue("#covered-radios input", "loose") // sets the property directly, straight through the overlay
+			Expect(b.GetValue("#covered-radios input")).To(Equal("loose"))
+
+			b.SetValue("#covered-radios input", "snug")
+			b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#covered-radios input", "loose")
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("to be value-settable (realistically)"),
+			))
+			Expect(b.GetValue("#covered-radios input")).To(Equal("snug"))
+		})
+	})
+
 	Describe("realistic Hover", func() {
 		It("activates real CSS :hover, revealing a submenu - unlike plain Hover", func() {
 			// plain Hover fires synthetic events but does not activate CSS :hover

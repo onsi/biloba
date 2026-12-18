@@ -38,6 +38,16 @@
   <span id="text-changed">no</span>
   <input id="check-input" type="checkbox" />
   <span id="check-changed">no</span>
+  <div id="size-radios">
+    <label><input type="radio" name="size" value="small"> Small</label>
+    <label><input type="radio" name="size" value="large"> Large</label>
+  </div>
+  <span id="size-changed">no</span>
+  <div id="covered-radios" style="position: relative; display: inline-block">
+    <label><input type="radio" name="fit" value="snug" checked> Snug</label>
+    <label><input type="radio" name="fit" value="loose"> Loose</label>
+    <div id="radio-cover" style="position: absolute; inset: 0; background: rgba(0,0,0,0.2)"></div>
+  </div>
 
   <!-- a button fully covered by an overlay in its own stacking context -->
   <div style="position: relative; display: inline-block">
@@ -107,6 +117,7 @@
     gated.addEventListener('click', () => { if (gatedHovered) set('gated-result', 'clicked'); });
     document.getElementById('text-input').addEventListener('change', () => set('text-changed', 'yes'));
     document.getElementById('check-input').addEventListener('change', () => set('check-changed', 'yes'));
+    document.querySelectorAll('input[name=size]').forEach((radio) => radio.addEventListener('change', () => set('size-changed', radio.value)));
     document.querySelectorAll('.each-btn').forEach((btn) => btn.addEventListener('click', () => (btn.textContent = 'clicked')));
     requestAnimationFrame(() => (document.getElementById('moving-btn').style.left = '60px'));
     document.getElementById('moving-btn').addEventListener('click', () => set('moving-result', 'clicked'));

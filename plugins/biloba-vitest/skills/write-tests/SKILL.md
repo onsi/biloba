@@ -125,7 +125,7 @@ await session.getByTestId("card").realistic().dragTo(session.getByTestId("column
 await session.getByTestId("menu").realistic().hover();
 ```
 
-The realistic track also covers click variants, tap, and wheel input. The fast default keeps find-and-act atomic in the page runtime.
+The realistic track also covers click variants, tap, and wheel input. Realistic `setValue()` types into text inputs and clicks checkboxes and radios (a covered radio is refused); a `<select>` is set in the page, since a native picker can't be driven by a pointer. The fast default keeps find-and-act atomic in the page runtime.
 
 `locator.type(keys, {modifiers})` and `session.sendKeys(keys, {modifiers})` send real key events (`Keys.Enter` and the other named keys come from `biloba`). A key sent with `"Control"`, `"Alt"`, or `"Meta"` held is a shortcut: `keydown`/`keyup` fire with the flag set, but there is no `keypress` and no text is typed, so `type("a", {modifiers: ["Meta"]})` leaves an input's value alone. `"Shift"` alone still types. To type a character Option makes on macOS, send the character itself.
 
