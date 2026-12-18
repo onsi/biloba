@@ -311,7 +311,7 @@ DeferCleanup(b.ClearCookies)
 Or shortcut through your app's JS API:
 
 ```go
-b.Run(`app.load(` + jsonFixture + `); app.redraw()`)
+b.Run(b.JSFunc("(data) => { app.load(data); app.redraw() }").Invoke(fixture))
 Eventually("#doc-name").Should(b.HaveInnerText("My Fixture Data"))
 ```
 
@@ -324,7 +324,7 @@ Eventually(b.Run).WithArguments(`isReady()`).Should(BeTrue())
 Eventually(b.Run).WithArguments(`document.querySelectorAll(".card").length`).Should(BeNumerically("==", 3))
 ```
 
-For an interpolated/multi-line expr, pre-build the string (`expr := fmt.Sprintf(...)`) or poll a closure returning the decoded value. **A poll that spans a navigation** (a click that loads a new page, say) polls `b.RunErr` instead: `b.Run` fails the spec on any error, including the transient `Inspected target navigated or closed`, while `Eventually(b.RunErr).WithArguments(expr)` retries it.
+**To pass Go values into the script, use `b.JSFunc("(sel, n) => ...").Invoke(sel, n)`**: it JSON-encodes the arguments, whereas `b.Run`'s extra argument is a decode target, and a script built with `%q` or `+` is not escaped for JavaScript (Go's `%q` is not JS escaping). `Eventually(b.Run).WithArguments(b.JSFunc(...).Invoke(...))` polls it. Or poll a closure that returns the decoded value. **A poll that spans a navigation** (a click that loads a new page, say) polls `b.RunErr` instead: `b.Run` fails the spec on any error, including the transient `Inspected target navigated or closed`, while `Eventually(b.RunErr).WithArguments(expr)` retries it.
 
 **Don't hand-roll `getBoundingClientRect`/`scrollTop` through `b.Run`** — the geometry getters (`b.GetBoundingBox`/`GetScrollOffset`/`GetOffsetTopWithin` + `Have*` matchers) wait for layout before reading; relational layout has the pairwise matchers and `b.GetGapBetween`; on-screen-ness `b.BeInViewport()`; document order `b.BePrecededBy`/`BeFollowedBy`; computed style `b.GetComputedStyle`. → `api`
 

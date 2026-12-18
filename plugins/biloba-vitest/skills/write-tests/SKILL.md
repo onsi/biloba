@@ -163,7 +163,7 @@ const sum   = await session.evaluate<number>("(a, b) => a + b", [40, 2]); // cal
 const now   = await session.evaluate<number>("() => Date.now()", []);     // still calls it
 ```
 
-The **presence** of the args array means "call this", not its length. `[]` calls; omitting it reads.
+The **presence** of the args array means "call this", not its length. `[]` calls; omitting it reads. Pass values through the array; don't interpolate them into the source.
 
 Cookies accept a `Date` for expiry:
 

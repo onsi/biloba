@@ -419,7 +419,7 @@ const sum = await session.evaluate<number>("(a, b) => a + b", [40, 2]);
 const now = await session.evaluate<number>("() => Date.now()", []);
 ```
 
-The distinction is the *presence* of the array, not its length - `[]` still means "call this".  That's deliberate: it means a zero-argument function doesn't have to be spelled differently from a two-argument one.
+The arguments travel as values, so pass them in the array instead of building the expression with a template string.  The distinction is the *presence* of the array, not its length - `[]` still means "call this".  That's deliberate: it means a zero-argument function doesn't have to be spelled differently from a two-argument one.
 
 Cookies accept `Date` for expiry.  You can read, filter, wait for, count, and clear them as well as set them:
 

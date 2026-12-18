@@ -178,6 +178,10 @@ You can also pass a single pointer argument if you would like Biloba to decode t
 
 Note: the result is JSON-decoded, so a returned number comes back as a float64 when you don't pass a typed pointer.  tab.Run("1+3") returns float64(4), which will not Equal(4) (an int) - use BeNumerically("==", 4) or decode into a typed pointer as above.
 
+Run's extra argument is a decode target, not a JavaScript argument.  To pass Go values into JavaScript, use [Biloba.JSFunc]: it JSON-encodes them, which building the script with %q or string concatenation does not (Go's %q is not JavaScript escaping):
+
+	tab.Run(tab.JSFunc("(sel, n) => document.querySelectorAll(sel).length > n").Invoke(sel, n))
+
 For a side-effect-only script you don't need a decode target at all - just omit it (or pass nil): tab.Run("app.redraw()").  If you do pass a non-nil pointer the script must return a JSON-serializable value, otherwise Run fails with a directive error.
 
 # If an error occurs Run() will fail the spec

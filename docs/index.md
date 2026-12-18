@@ -3315,7 +3315,7 @@ b.Run("app.redraw()") // the return value is discarded
 
 (passing `nil` explicitly - `b.Run("app.redraw()", nil)` - does the same thing.)  If you *do* pass a non-nil pointer the script must return a JSON-serializable value; a script that evaluates to `undefined` will fail with a directive error reminding you to either drop the decode target or `return` a value.  This is a common stumble with side-effect-only snippets - a bare `(() => { installObserver() })()` evaluates to `undefined` - make sure toomit the target for these.
 
-That covers how we get values _out_ of a JavaScript invocation.  What if you want to _provide_ arguments to a JavaScript function?  Biloba has a nifty little helper for that: `b.JSFunc()`.
+That covers how we get values _out_ of a JavaScript invocation.  What if you want to _provide_ arguments to a JavaScript function?  Biloba has a nifty little helper for that: `b.JSFunc()`.  Reach for it whenever a Go value goes into the script: `b.Run`'s extra argument is a decode target, not a JavaScript argument, and building the script with `%q` or string concatenation is fragile because Go's `%q` is not JavaScript escaping.  Write `b.Run(b.JSFunc("(sel, n) => document.querySelectorAll(sel).length > n").Invoke(sel, n))` instead; `Invoke` JSON-encodes each argument.
 
 `b.JSFunc(script)` takes an **invocable** snippet of JavaScript.  Invocable simply means that:
 
