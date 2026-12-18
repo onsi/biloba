@@ -272,17 +272,21 @@ func (s *Session) JSONAttribute(ctx context.Context, selector Selector, name str
 	if err != nil {
 		return response.observation(response.Result), err
 	}
+	// What the page holds can change, so these are worth retrying, unlike an invalid argument.
+	notYet := func(message string) error {
+		return &Error{Code: CodeActionFailed, Operation: "read JSON attribute", Message: message}
+	}
 	attributes, ok := response.Result.(map[string]any)
 	if !ok {
-		return Observation{}, invalidArgument("read JSON attribute", "browser returned malformed attributes")
+		return Observation{}, notYet("browser returned malformed attributes")
 	}
 	raw, ok := attributes[name].(string)
 	if !ok {
-		return Observation{}, invalidArgument("read JSON attribute", fmt.Sprintf("attribute %q is not a string", name))
+		return Observation{}, notYet(fmt.Sprintf("attribute %q is not a string", name))
 	}
 	var value any
 	if err := json.Unmarshal([]byte(raw), &value); err != nil {
-		return Observation{Value: raw, Found: response.Found}, invalidArgument("read JSON attribute", fmt.Sprintf("attribute %q is not valid JSON: %v", name, err))
+		return Observation{Value: raw, Found: response.Found}, notYet(fmt.Sprintf("attribute %q is not valid JSON: %v", name, err))
 	}
 	return Observation{Value: value, Found: response.Found}, nil
 }

@@ -55,6 +55,29 @@ var _ = Describe("typed DOM engine surface", func() {
 		Expect(warning.Message).To(ContainSubstring("#action"))
 	})
 
+	It("stops a poll at once on a selector built wrong, and keeps retrying a JSON attribute the page has not finished writing", func(ctx SpecContext) {
+		session := openDOMSurfaceSession(ctx)
+		policy := engine.PollPolicy{Timeout: 10 * time.Second, Interval: 10 * time.Millisecond}
+		started := time.Now()
+		_, err := engine.Poll(ctx, policy, func(attemptCtx context.Context) (engine.Observation, bool, error) {
+			observation, err := session.Visible(attemptCtx, engine.CSS("#action").PseudoElement("before"))
+			return observation, err == nil, err
+		})
+		Expect(err).To(MatchError(ContainSubstring(`PseudoElement requires a name starting with "::", got "before"`)))
+		Expect(engine.IsFatal(err)).To(BeTrue())
+		Expect(time.Since(started)).To(BeNumerically("<", 5*time.Second), "an invalid argument must not wait out the timeout")
+
+		_, err = session.Evaluate(ctx, `document.getElementById("action").setAttribute("data-later", "loading"); setTimeout(() => document.getElementById("action").setAttribute("data-later", "[1, 2]"), 100)`)
+		Expect(err).NotTo(HaveOccurred())
+		result, err := engine.Poll(ctx, policy, func(attemptCtx context.Context) (engine.Observation, bool, error) {
+			observation, err := session.JSONAttribute(attemptCtx, engine.CSS("#action"), "data-later")
+			return observation, err == nil, err
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Final.Value).To(Equal([]any{1.0, 2.0}))
+		Expect(result.Attempts[0].Error).To(ContainSubstring(`attribute "data-later" is not valid JSON`))
+	})
+
 	It("encodes extended semantic locators and custom test-id attributes", func() {
 		Expect(engine.Label("Email", engine.Contains).Encoded()).To(ContainSubstring(`"by":"label"`))
 		Expect(engine.Placeholder("you@", engine.Contains).Description()).To(Equal(`getByPlaceholder("you@", contains)`))

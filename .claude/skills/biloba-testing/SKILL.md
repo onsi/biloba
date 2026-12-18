@@ -132,7 +132,7 @@ Conventions the wire specs enforce:
 - **Some failures are not worth retrying.** `engine.Poll` stops immediately on a fatal attempt error
   — the engine's counterpart to `gomega.StopTrying`, which the Go API uses for the same reason (a
   decode into the wrong pointer type, a missing baseline, a selector that will never parse). Mark one
-  with `engine.Fatal(err)`, or give an `engine.Error` a code whose `Fatal()` is true. Getting it
+  with `engine.Fatal(err)`, or give an `engine.Error` a code whose `Fatal()` is true (`CodeInvalidArgument` is one: an argument the caller got wrong never comes good, so something the page can still change, such as an attribute that is not valid JSON yet, is `CodeActionFailed`). Getting it
   wrong burns the whole budget and then blames the page with a *timeout*. A `ReferenceError` or
   `TypeError` is the ordinary shape of "not there yet" (biloba.js not installed, an element not
   rendered) and stays retryable; a `SyntaxError` can't start parsing later, so it is fatal, as is a

@@ -13,7 +13,9 @@ const (
 	CodeInvalidSelector ErrorCode = "invalid_selector"
 	// CodeInvalidArgument is the caller handing an operation something it cannot act on - a cookie
 	// with no domain, say.  Distinct from CodeActionFailed, which is the target refusing an
-	// operation whose arguments were fine: that one can come good on a retry, this one never can.
+	// operation whose arguments were fine: that one can come good on a retry, this one never can,
+	// so it is fatal and ends a poll.  It reaches one through a selector built wrong (Selector.Err,
+	// which runHandler checks before biloba.js sees the selector) or a value the element cannot take.
 	CodeInvalidArgument ErrorCode = "invalid_argument"
 	CodeBrowserStart    ErrorCode = "browser_start"
 	CodeSessionClosed   ErrorCode = "session_closed"
@@ -67,7 +69,7 @@ func (e *Error) Unwrap() error { return e.Cause }
 // blames the page for something that was never about the page.
 func (e *Error) Fatal() bool {
 	switch e.Code {
-	case CodeBrowserGone, CodeSessionClosed, CodeFrameDetached, CodeInvalidSelector, CodeInvalidScript, CodePageCrashed:
+	case CodeBrowserGone, CodeSessionClosed, CodeFrameDetached, CodeInvalidSelector, CodeInvalidArgument, CodeInvalidScript, CodePageCrashed:
 		return true
 	default:
 		return false

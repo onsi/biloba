@@ -362,6 +362,8 @@ var _ = Describe("runner-neutral engine primitives", func() {
 		Expect(engine.IsFatal(&engine.Error{Code: engine.CodeBrowserGone})).To(BeTrue())
 		Expect(engine.IsFatal(&engine.Error{Code: engine.CodeSessionClosed})).To(BeTrue())
 		Expect(engine.IsFatal(&engine.Error{Code: engine.CodeInvalidSelector})).To(BeTrue(), "no amount of polling parses a bad selector")
+		Expect(engine.IsFatal(&engine.Error{Code: engine.CodeInvalidArgument})).To(BeTrue(), "no amount of polling fixes what the caller handed over")
+		Expect(engine.IsFatal(&engine.Error{Code: engine.CodeActionFailed})).To(BeFalse(), "the page can still come round")
 	})
 
 	It("preserves the final observation and typed cancellation failure", func() {
