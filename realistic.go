@@ -340,69 +340,35 @@ func (b *Biloba) realisticScrollWheel(selector any, deltaX, deltaY float64) erro
 	})
 }
 
-// realisticSetValue implements SetValue for realistic mode.  Text inputs are focused with a real
-// click, cleared, typed with real CDP key events, then blurred to fire change (matching SetValue's
-// value-set contract); checkboxes are toggled with a real click only when not already in the
-// desired state; radios are real-clicked on the option holding the value, unless it is already
-// checked.  <select> and multi-selects fall back to the fast JS path - native pickers can't be driven
-// by a real pointer (Playwright's selectOption sets them programmatically too).
+// realisticSetValue implements SetValue for realistic mode: engine.RealisticSetValue decides what to do
+// for each kind of input, and this supplies the Go client's steps.  (false, nil) means the element is
+// not actionable yet, so matcher callers poll.
 func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
-	kind := b.runBilobaHandler("inputKind", selector)
-	if kind.Error() != nil {
-		return false, kind.Error()
+	handler := func(r *bilobaJSResponse) (engine.HandlerResponse, error) {
+		return engine.HandlerResponse{Success: r.Success, Err: r.Err, Result: r.Result, Found: r.Found}, r.Error()
 	}
-	switch kind.ResultString() {
-	case "checkbox":
-		desired, ok := value.(bool)
-		if !ok {
-			return false, fmt.Errorf("checkboxes only accept boolean values")
-		}
-		cur := b.runBilobaHandler("getValue", selector)
-		if cur.Error() != nil {
-			return false, cur.Error()
-		}
-		if cur.ResultBool() == desired {
-			return true, nil // already in the desired state - nothing to click
-		}
-		return b.realisticClick(selector, pointerConfig{})
-	case "text":
-		ok, err := b.realisticClick(selector, pointerConfig{}) // real click to focus
-		if err != nil || !ok {
-			return ok, err
-		}
-		if r := b.runBilobaHandler("setProperty", selector, "value", ""); r.Error() != nil {
-			return false, r.Error()
-		}
-		if err := b.runEngine("dispatch realistic keyboard input", func(ctx context.Context) error {
-			return engine.KeyEventContext(ctx, toString(value))
-		}); err != nil {
-			return false, err
-		}
-		if r := b.runBilobaHandler("blur", selector); r.Error() != nil {
-			return false, r.Error()
-		}
-		return true, nil
-	case "radio":
-		r := b.runBilobaHandlerAsync("scrollToStableRadioPoint", selector, value)
-		if r.Error() != nil {
-			return false, r.Error()
-		}
-		if m, ok := r.Result.(map[string]any); ok && m["checked"] == true {
-			return true, nil // already selected - nothing to click
-		}
-		pt, err := b.clickPointFrom("scrollToStableRadioPoint", r.Result)
-		if err != nil || !pt.enabled || !pt.inViewport || !pt.hittable {
-			return false, err // not actionable yet (or a hard error): matcher callers poll
-		}
-		if err := b.runEngine("dispatch realistic mouse input", func(ctx context.Context) error {
-			return engine.MouseClickContext(ctx, pt.x, pt.y, input.MouseButtonLeft, 1, chromedp.ModifierNone)
-		}); err != nil {
-			return false, err
-		}
-		return true, nil
-	default: // select, multi-select
-		return b.runBilobaHandler("setValue", selector, value).MatcherResult()
-	}
+	return engine.RealisticSetValue(value, engine.RealisticSetValueOps{
+		Handler: func(name string, args ...any) (engine.HandlerResponse, error) {
+			return handler(b.runBilobaHandler(name, selector, args...))
+		},
+		HandlerAsync: func(name string, args ...any) (engine.HandlerResponse, error) {
+			return handler(b.runBilobaHandlerAsync(name, selector, args...))
+		},
+		Point: func(name string, response engine.HandlerResponse) (engine.Point, bool, error) {
+			pt, err := b.clickPointFrom(name, response.Result)
+			return engine.Point{X: pt.x, Y: pt.y}, err == nil && pt.enabled && pt.inViewport && pt.hittable, err
+		},
+		Click: func(pt engine.Point) error {
+			return b.runEngine("dispatch realistic mouse input", func(ctx context.Context) error {
+				return engine.MouseClickContext(ctx, pt.X, pt.Y, input.MouseButtonLeft, 1, chromedp.ModifierNone)
+			})
+		},
+		Keys: func(text string) error {
+			return b.runEngine("dispatch realistic keyboard input", func(ctx context.Context) error {
+				return engine.KeyEventContext(ctx, text)
+			})
+		},
+	})
 }
 
 // realisticHover implements Hover for realistic mode: it scrolls into view and moves the real

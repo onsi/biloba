@@ -640,55 +640,29 @@ func (s *Session) DragTo(ctx context.Context, source, target Selector) error {
 	})
 }
 
+// RealisticSetValue sets a value with trusted input; see RealisticSetValue for what each kind of
+// input gets.  An element that is not actionable yet is an error the caller's poll retries.
 func (s *Session) RealisticSetValue(ctx context.Context, selector Selector, value any) error {
 	return s.serial(ctx, "realistic set value", func(opCtx context.Context) error {
-		kind, err := s.runHandler(opCtx, "inputKind", selector)
-		if err != nil {
-			return err
+		done, err := RealisticSetValue(value, RealisticSetValueOps{
+			Operation: "realistic set value",
+			Handler: func(name string, args ...any) (HandlerResponse, error) {
+				return s.runHandler(opCtx, name, selector, args...)
+			},
+			HandlerAsync: func(name string, args ...any) (HandlerResponse, error) {
+				return s.runHandlerAsync(opCtx, name, selector, args...)
+			},
+			Point: func(_ string, response HandlerResponse) (Point, bool, error) {
+				point, err := s.actionablePointIn(opCtx, response)
+				return Point{X: point.x, Y: point.y}, err == nil, err
+			},
+			Click: func(point Point) error { return ClickXYContext(opCtx, point.X, point.Y) },
+			Keys:  func(text string) error { return KeyEventContext(opCtx, text) },
+		})
+		if err == nil && !done {
+			err = &Error{Code: CodeActionFailed, Operation: "realistic set value", Message: "element is not actionable"}
 		}
-		switch fmt.Sprint(kind.Result) {
-		case "checkbox":
-			desired, ok := value.(bool)
-			if !ok {
-				return &Error{Code: CodeInvalidArgument, Operation: "realistic set value", Message: "checkboxes only accept boolean values"}
-			}
-			current, currentErr := s.runHandler(opCtx, "getValue", selector)
-			if currentErr != nil {
-				return currentErr
-			}
-			if current.Result == desired {
-				return nil
-			}
-			return s.realisticClick(opCtx, selector)
-		case "text":
-			if err := s.realisticClick(opCtx, selector); err != nil {
-				return err
-			}
-			if _, err := s.runHandler(opCtx, "setProperty", selector, "value", ""); err != nil {
-				return err
-			}
-			if err := KeyEventContext(opCtx, fmt.Sprint(value)); err != nil {
-				return err
-			}
-			_, err := s.runHandler(opCtx, "blur", selector)
-			return err
-		case "radio":
-			response, err := s.runHandlerAsync(opCtx, "scrollToStableRadioPoint", selector, value)
-			if err != nil {
-				return err
-			}
-			if m, ok := response.Result.(map[string]any); ok && m["checked"] == true {
-				return nil // already selected - nothing to click
-			}
-			point, err := s.actionablePointIn(opCtx, response)
-			if err != nil {
-				return err
-			}
-			return ClickXYContext(opCtx, point.x, point.y)
-		default:
-			_, err := s.runHandler(opCtx, "setValue", selector, value)
-			return err
-		}
+		return err
 	})
 }
 
