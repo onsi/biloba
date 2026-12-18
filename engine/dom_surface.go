@@ -569,33 +569,13 @@ func (s *Session) resolvePointerTarget(ctx context.Context, selector Selector, o
 	if offset == nil {
 		return s.actionablePoint(ctx, selector)
 	}
-	if _, err := s.stablePointerPoint(ctx, selector); err != nil {
-		return actionPoint{}, err
-	}
-	response, err := s.runHandlerAsync(ctx, "scrollToStableCorner", selector)
+	// the point is measured and hit-tested where it will land, so a disabled element, an offset outside
+	// the viewport and something covering that point (in the page or any parent frame) are all refused
+	response, err := s.runHandlerAsync(ctx, "scrollToStableOffsetPoint", selector, offset.X, offset.Y)
 	if err != nil {
 		return actionPoint{}, err
 	}
-	corner, ok := response.Result.(map[string]any)
-	if !ok || corner["translatable"] != true {
-		return actionPoint{}, &Error{Code: CodeActionFailed, Operation: "resolve pointer target", Message: "element offset is not actionable"}
-	}
-	left, leftOK := number(corner["left"])
-	top, topOK := number(corner["top"])
-	width, widthOK := number(corner["innerWidth"])
-	height, heightOK := number(corner["innerHeight"])
-	x, y := left+offset.X, top+offset.Y
-	if !leftOK || !topOK || !widthOK || !heightOK || x < 0 || y < 0 || x > width || y > height {
-		return actionPoint{}, &Error{Code: CodeActionFailed, Operation: "resolve pointer target", Message: "element offset is outside the viewport"}
-	}
-	translated, reachable, err := s.translatePointerPoint(ctx, actionPoint{x: x, y: y})
-	if err != nil {
-		return actionPoint{}, err
-	}
-	if !reachable {
-		return actionPoint{}, frameObscuredError()
-	}
-	return translated, nil
+	return s.actionablePointIn(ctx, response)
 }
 
 func frameObscuredError() error {

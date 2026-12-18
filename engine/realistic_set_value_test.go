@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -60,13 +61,22 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 		Expect(steps).NotTo(ContainElement("keys hi"))
 	})
 
-	It("clicks a checkbox only when it is not in the desired state", func() {
+	It("clicks a checkbox only when its handler does not say it is already in the desired state", func() {
 		kind = "checkbox"
-		results["getValue"] = engine.HandlerResponse{Success: true, Result: true}
+		results["scrollToStableCheckboxPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"satisfied": true}}
 		Expect(engine.RealisticSetValue(true, ops)).To(BeTrue())
-		Expect(steps).NotTo(ContainElement(HavePrefix("click")))
+		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint true]"}))
+
+		steps = nil
+		results["scrollToStableCheckboxPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"x": 1.0, "y": 2.0}}
 		Expect(engine.RealisticSetValue(false, ops)).To(BeTrue())
-		Expect(steps).To(ContainElement("click 1,2"))
+		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint false]", "point scrollToStableCheckboxPoint", "click 1,2"}))
+	})
+
+	It("does not click a checkbox that is not actionable yet", func() {
+		kind, ready = "checkbox", false
+		Expect(engine.RealisticSetValue(true, ops)).To(BeFalse())
+		Expect(steps).NotTo(ContainElement(HavePrefix("click")))
 	})
 
 	It("refuses a checkbox value that is not a boolean", func() {
@@ -77,6 +87,47 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 		Expect(errors.As(err, &e)).To(BeTrue())
 		Expect(e.Code).To(Equal(engine.CodeInvalidArgument))
 		Expect(err).To(MatchError("realistic set value: checkboxes only accept boolean values"))
+	})
+
+	It("types a number as the digits it was written with, whatever type holds it", func() {
+		for value, typed := range map[any]string{
+			12345678901:          "12345678901",
+			int64(12345678901):   "12345678901",
+			float64(12345678901): "12345678901",
+			1.5:                  "1.5",
+			json.Number("1e21"):  "1e21",
+			true:                 "true",
+			false:                "false",
+			"as is":              "as is",
+			"":                   "",
+			nil:                  "",
+		} {
+			steps = nil
+			Expect(engine.RealisticSetValue(value, ops)).To(BeTrue(), "%#v", value)
+			Expect(steps).To(ContainElement("keys "+typed), "%#v", value)
+		}
+	})
+
+	It("refuses a label wrapper on anything but a select, in either client's form", func() {
+		for _, kindName := range []string{"text", "checkbox", "radio"} {
+			kind = kindName
+			for _, label := range []any{map[string]any{"__biloba_value_label": "Sonnet"}, labelLike("Sonnet")} {
+				steps = nil
+				done, err := engine.RealisticSetValue(label, ops)
+				Expect(done).To(BeFalse())
+				var e *engine.Error
+				Expect(errors.As(err, &e)).To(BeTrue())
+				Expect(e.Code).To(Equal(engine.CodeInvalidArgument))
+				Expect(err).To(MatchError("realistic set value: ValueLabel is only supported for <select> elements"))
+				Expect(steps).To(Equal([]string{"[inputKind]"})) // nothing typed, nothing clicked
+			}
+		}
+	})
+
+	It("passes a label wrapper to a select", func() {
+		kind = "select"
+		results["setValue"] = engine.HandlerResponse{Success: true}
+		Expect(engine.RealisticSetValue(labelLike("Sonnet"), ops)).To(BeTrue())
 	})
 
 	It("clicks the radio holding the value unless it is already checked", func() {
@@ -100,3 +151,10 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 		Expect(steps).NotTo(ContainElement(HavePrefix("click")))
 	})
 })
+
+// labelLike is how the Go client's ValueLabel crosses a JSON boundary.
+type labelLike string
+
+func (l labelLike) MarshalJSON() ([]byte, error) {
+	return json.Marshal(map[string]string{"__biloba_value_label": string(l)})
+}

@@ -641,24 +641,25 @@ if (!window["_biloba"]) {
         if (!top) return r(false, "DOM element is not hittable at its center point")
         return r(composedContains(n, top), "DOM element is obscured by another element")
     })
-    // measurePoint reports an element's centroid in this SESSION'S viewport coordinates, plus whether
-    // that point is in the viewport, is hittable (the element/descendant is topmost there), and whether
-    // the element is enabled.  It does NOT scroll - callers scroll first.  A tab session that explicitly
+    // measurePoint reports an element's centroid (or, given at = {x, y}, the point that far from its
+    // top-left corner) in this SESSION'S viewport coordinates, plus whether that point is in the
+    // viewport, is hittable (the element/descendant is topmost there), and whether the element is enabled.  It does NOT scroll - callers scroll first.  A tab session that explicitly
     // pierces a same-origin iframe still walks from the element back to the session window, and on each
     // step requires the translated point to land on the frame owner in the parent document, so an
     // overlay over the iframe makes the element not hittable.  A frame
     // session stops at its own window, leaving its one frame-owner translation to the CDP side.
-    let measurePoint = (n) => {
+    let measurePoint = (n, at) => {
         let doc = n.ownerDocument, view = doc.defaultView
         let rect = n.getBoundingClientRect()
         // clamp the click point to the part of the element that's inside the viewport, so an element
         // larger than the viewport (whose geometric center is off-screen) is still clicked at a
-        // visible point.  For a fully-visible element this is just the element's center.
+        // visible point.  For a fully-visible element this is just the element's center.  An explicit
+        // offset is taken as given: it is the point the caller asked for, so it is in view or it is not.
         let vx0 = Math.max(rect.left, 0), vy0 = Math.max(rect.top, 0)
         let vx1 = Math.min(rect.right, view.innerWidth), vy1 = Math.min(rect.bottom, view.innerHeight)
-        let inLocalViewport = vx1 > vx0 && vy1 > vy0
-        let lx = inLocalViewport ? (vx0 + vx1) / 2 : rect.left + rect.width / 2 // local to the element's own document
-        let ly = inLocalViewport ? (vy0 + vy1) / 2 : rect.top + rect.height / 2
+        let inLocalViewport = at ? (rect.left + at.x >= 0 && rect.top + at.y >= 0 && rect.left + at.x <= view.innerWidth && rect.top + at.y <= view.innerHeight) : vx1 > vx0 && vy1 > vy0
+        let lx = at ? rect.left + at.x : inLocalViewport ? (vx0 + vx1) / 2 : rect.left + rect.width / 2 // local to the element's own document
+        let ly = at ? rect.top + at.y : inLocalViewport ? (vy0 + vy1) / 2 : rect.top + rect.height / 2
         let top = inLocalViewport ? hitTest(doc, lx, ly) : null
         let hittable = !!top && composedContains(n, top)
         let cx = lx, cy = ly, translatable = inLocalViewport
@@ -981,16 +982,18 @@ if (!window["_biloba"]) {
         } catch (e) { translatable = false } // cross-origin frame: cannot translate
         return { left: left, top: top, translatable: translatable, enabled: enabledNode(n), innerWidth: window.innerWidth, innerHeight: window.innerHeight }
     }
-    // scrollToStableCorner backs ClickAt in realistic mode: it brings the element into view the way
-    // scrollToStablePoint does, waits for its box to stop moving (same stability wait as scrollToStablePoint), then
-    // returns its top-left corner in top-level viewport coordinates.  One element, one scroll, so it
-    // has nothing of scrollToStableDragPoints' two-endpoint problem.  Async (returns a Promise).
-    b.scrollToStableCorner = (s) => {
+    // scrollToStableOffsetPoint backs a realistic pointer interaction with b.At: it brings the element into
+    // view the way scrollToStablePoint does, waits for its box to stop moving, then returns measurePoint
+    // of the point (ox, oy) from its top-left corner - so the enabled, in-viewport and hittable answers
+    // describe the point the click will land on, through every parent frame, not the element's center.
+    // One element, one scroll, so it has nothing of scrollToStableDragPoints' two-endpoint problem.
+    // Async (returns a Promise).
+    b.scrollToStableOffsetPoint = (s, ox, oy) => {
         let n = sel(s)
         if (!n) return Promise.resolve(notFound(s))
         if (!b.isVisible(n).success) return Promise.resolve(rErr("DOM element is not visible" + ann(s)))
         bringIntoView(n)
-        return whenStable([n]).then(() => rRes(measureCorner(n)))
+        return whenStable([n]).then(() => rRes(measurePoint(n, { x: ox, y: oy })))
     }
     // scrollToAndPointAt backs realistic ClickEach: scroll+measure the index-th match (no stability
     // wait), or null when it is missing/hidden so the caller can skip it.
@@ -1109,6 +1112,36 @@ if (!window["_biloba"]) {
             if (u.result.checked) return rRes({ checked: true })
             if (u.result !== t.result) return rErr("the radio was replaced while scrolling it into view" + ann(s))
             return rRes({ ...measurePoint(u.result), checked: false })
+        })
+    }
+    // scrollToStableCheckboxPoint backs realistic SetValue on a checkbox, the way scrollToStableRadioPoint
+    // does for a radio: the one place that decides whether a real click is still needed.  It scrolls the
+    // checkbox into view, and once its box has stopped moving resolves it again and rechecks, so the answer
+    // describes the page as it is when the click is sent: {satisfied: true} when the checkbox is already in
+    // the desired state (nothing to click - a click now would toggle it back), an error the caller retries
+    // when the subject stopped being a checkbox, went away or was replaced, or measurePoint of the checkbox
+    // (so the click lands on it, and is refused when something covers it).  Async.
+    b.scrollToStableCheckboxPoint = (s, desired) => {
+        let resolve = () => {
+            let n = sel(s)
+            if (!n) return notFound(s)
+            if (n.type !== "checkbox") return rErr("the DOM element is no longer a checkbox input" + ann(s))
+            for (let check of [b.isVisible, b.isEnabled]) {
+                let c = check(n)
+                if (!c.success) return rErr(c.guard + ann(s))
+            }
+            return rRes(n)
+        }
+        let t = resolve()
+        if (t.error) return Promise.resolve(t)
+        if (t.result.checked === desired) return Promise.resolve(rRes({ satisfied: true }))
+        bringIntoView(t.result)
+        return whenStable([t.result]).then(() => {
+            let u = resolve()
+            if (u.error) return u
+            if (u.result.checked === desired) return rRes({ satisfied: true })
+            if (u.result !== t.result) return rErr("the checkbox was replaced while scrolling it into view" + ann(s))
+            return rRes(measurePoint(u.result))
         })
     }
     b.setValue = one(b.isVisible, b.isEnabled, (n, v) => {

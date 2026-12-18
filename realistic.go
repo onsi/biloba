@@ -72,6 +72,16 @@ func (b *Biloba) scrollToStablePoint(selector any) (clickPoint, error) {
 	return b.clickPointFrom("scrollToStablePoint", r.Result)
 }
 
+// scrollToStableOffsetPoint is scrollToStablePoint for the point (offsetX, offsetY) from the element's
+// top-left corner instead of its centroid.
+func (b *Biloba) scrollToStableOffsetPoint(selector any, offsetX, offsetY float64) (clickPoint, error) {
+	r := b.runBilobaHandlerAsync("scrollToStableOffsetPoint", selector, offsetX, offsetY)
+	if r.Error() != nil {
+		return clickPoint{}, r.Error()
+	}
+	return b.clickPointFrom("scrollToStableOffsetPoint", r.Result)
+}
+
 // clickPointFrom decodes the point a scroll handler returned and moves it into the tab's viewport.
 func (b *Biloba) clickPointFrom(handler string, result any) (clickPoint, error) {
 	pt, ok := pointFromResult(result)
@@ -149,41 +159,27 @@ func modifierMask(modifiers []clickModifier) chromedp.Modifier {
 }
 
 // resolvePointerTarget scrolls the element matching selector to a stable point and returns the
-// top-level viewport coordinates a realistic pointer interaction should target.  Without an At
-// offset that is the actionable centroid (and we verify the element is enabled, in view, and the
-// topmost thing there).  With an offset it is the top-left corner translated to the viewport plus
-// the offset (matching the fast path's geometry), bounds-checked against the viewport.  ok=false
-// with a nil err means the element is present but not actionable yet (matcher callers poll); a
-// non-nil err is a hard failure (missing/hidden element).
+// top-level viewport coordinates a realistic pointer interaction should target: the actionable
+// centroid, or with an At offset the point that far from the element's top-left corner.  Either way
+// the point itself is what is checked - the element is enabled, the point is in view, and the element
+// is the topmost thing there, in its own document and through every parent frame.  ok=false with a
+// nil err means the element is present but not actionable yet (matcher callers poll); a non-nil err
+// is a hard failure (missing/hidden element).
 func (b *Biloba) resolvePointerTarget(selector any, cfg pointerConfig) (float64, float64, bool, error) {
-	pt, err := b.scrollToStablePoint(selector)
+	var pt clickPoint
+	var err error
+	if cfg.hasOffset {
+		pt, err = b.scrollToStableOffsetPoint(selector, cfg.offsetX, cfg.offsetY)
+	} else {
+		pt, err = b.scrollToStablePoint(selector)
+	}
 	if err != nil {
 		return 0, 0, false, err
 	}
-	if !cfg.hasOffset {
-		if !pt.enabled || !pt.inViewport || !pt.hittable {
-			return 0, 0, false, nil
-		}
-		return pt.x, pt.y, true, nil
-	}
-	// An offset is measured from the element's top-left corner; re-measure it (scrollToStablePoint
-	// above already did the scroll + stability wait we need).
-	r := b.runBilobaHandlerAsync("scrollToStableCorner", selector)
-	if r.Error() != nil {
-		return 0, 0, false, r.Error()
-	}
-	m, ok := r.Result.(map[string]any)
-	if !ok {
-		return 0, 0, false, fmt.Errorf("unexpected scrollToStableCorner result: %v", r.Result)
-	}
-	if m["translatable"] != true {
+	if !pt.enabled || !pt.inViewport || !pt.hittable {
 		return 0, 0, false, nil
 	}
-	x, y := toFloat64(m["left"])+cfg.offsetX, toFloat64(m["top"])+cfg.offsetY
-	if x < 0 || y < 0 || x > toFloat64(m["innerWidth"]) || y > toFloat64(m["innerHeight"]) {
-		return 0, 0, false, nil
-	}
-	return b.toTabPoint(x, y)
+	return pt.x, pt.y, true, nil
 }
 
 // realisticMouseClick is the shared realistic implementation behind Click, DblClick, RightClick, and

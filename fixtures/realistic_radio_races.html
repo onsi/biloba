@@ -13,6 +13,11 @@
     <label><input id="race-q" type="radio" name="race" value="q" data-gen="1"> Q</label>
   </div>
 
+  <div id="race-box-row"><label><input id="race-box" type="checkbox" data-gen="1"> Box</label></div>
+
+  <div style="height: 1500px">more spacer, so a replacement can land a long way from what it replaces</div>
+  <div id="race-moved"></div>
+
   <script>
     // every click Chrome itself sent (isTrusted), as "id@generation": a replaced element carries a new
     // data-gen, so a click on the obsolete one is told apart from a click on its replacement
@@ -25,6 +30,19 @@
     // a spec sets window.onScrollOnce to a function the page runs when Biloba's scroll lands, which is
     // before it has finished waiting for the radios to stop moving
     window.onScrollOnce = null;
+    // replaceElsewhere swaps the element with the given id for a decoy of the same kind at its position,
+    // and puts a copy of it (generation 2) in #race-moved.  A click at the obsolete element's point lands
+    // on the decoy, which is recorded as "decoy-<id>@"; the replacement is the only element that should
+    // ever be clicked.
+    window.replaceElsewhere = (id) => {
+      let old = document.getElementById(id), fresh = old.cloneNode(true), decoy = document.createElement('input');
+      fresh.dataset.gen = '2';
+      decoy.type = old.type;
+      decoy.id = 'decoy-' + id;
+      decoy.name = 'decoy';
+      old.replaceWith(decoy);
+      document.getElementById('race-moved').appendChild(fresh);
+    };
     window.addEventListener('scroll', () => {
       let f = window.onScrollOnce;
       window.onScrollOnce = null;

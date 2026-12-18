@@ -23,6 +23,7 @@ import {
   startSharedBrowser,
   xpath,
   type Browser,
+  type SerializableValue,
   type Session,
   type SharedBrowserProcess,
 } from "../src/index.js";
@@ -670,6 +671,42 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       expect(await trustedClicks()).toEqual([]);
     });
 
+    it("refuses an offset click or tap on a control its fieldset disables, and acts on the enabled legend's button", async () => {
+      await tab.navigate(`${baseUrl}/disabled_fieldset.html`);
+      const fast = {timeoutMs: 60, intervalMs: 5};
+      const click = await tab.locator("#locked-btn").realistic().click({position: {x: 5, y: 5}, ...fast}).catch((error: unknown) => error);
+      expectTimedOutAction(click, {locator: `locator("#locked-btn")`, operation: "click"});
+      const tap = await tab.locator("#locked-btn").realistic().tap({position: {x: 5, y: 5}, ...fast}).catch((error: unknown) => error);
+      expectTimedOutAction(tap, {locator: `locator("#locked-btn")`, operation: "tap"});
+      expect(await trustedClicks()).toEqual([]);
+      await tab.locator("#result").expectText("none");
+
+      await tab.locator("#legend-btn").realistic().click({position: {x: 5, y: 5}});
+      await tab.locator("#result").expectText("legend-btn");
+    });
+
+    describe("typed text values", () => {
+      const fast = {timeoutMs: 60, intervalMs: 5};
+      const typed = async (value: SerializableValue) => {
+        await tab.locator("#text-input").realistic().setValue(value);
+        return await tab.locator("#text-input").value();
+      };
+
+      it("types a number as the digits it was written with, a boolean as true or false, and null as nothing", async () => {
+        expect(await typed(12345678901)).toBe("12345678901");
+        expect(await typed(1.5)).toBe("1.5");
+        expect(await typed(true)).toBe("true");
+        expect(await typed(null)).toBe("");
+      });
+
+      it("refuses an option label, which only a select takes, and types nothing", async () => {
+        const failure = await tab.locator("#text-input").realistic().setValue(optionLabel("Sonnet"), fast).catch((error: unknown) => error);
+        expect(failure).toMatchObject({code: "TIMEOUT"});
+        expect(JSON.stringify((failure as BilobaError).trajectory)).toContain("ValueLabel is only supported for <select> elements");
+        expect(await tab.locator("#text-input").value()).toBe("old");
+      });
+    });
+
     it("sets a custom-styled radio whose native input is transparent and laid over its label", async () => {
       await tab.locator("#styled-radios input").realistic().setValue("blue");
       await tab.locator("#styled-radios input[value=blue]").expectChecked();
@@ -715,6 +752,34 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         expect(await trustedClicks()).toEqual(["frame:in-btn"]);
       });
 
+      it("refuses to click or tap at an offset, and acts once the cover is gone", async () => {
+        const click = await tab.locator("#frame >>> #in-btn").realistic().click({position: {x: 20, y: 5}, ...fast}).catch((error: unknown) => error);
+        expectTimedOutAction(click, {locator: `locator("#frame >>> #in-btn")`, operation: "click"});
+        const tap = await tab.locator("#frame >>> #in-btn").realistic().tap({position: {x: 20, y: 5}, ...fast}).catch((error: unknown) => error);
+        expectTimedOutAction(tap, {locator: `locator("#frame >>> #in-btn")`, operation: "tap"});
+        expect(await trustedClicks()).toEqual([]);
+        await tab.locator("#frame >>> #in-result").expectText("no");
+
+        await tab.evaluate("document.getElementById('overlay').remove()");
+        await tab.locator("#frame >>> #in-btn").realistic().click({position: {x: 20, y: 5}});
+        await tab.locator("#frame >>> #in-result").expectText("clicked");
+        expect(await trustedClicks()).toEqual(["frame:in-btn"]);
+
+        await tab.evaluate("document.querySelector('#frame').contentDocument.getElementById('in-result').textContent = 'no'");
+        await tab.locator("#frame >>> #in-btn").realistic().tap({position: {x: 20, y: 5}});
+        await tab.locator("#frame >>> #in-result").expectText("clicked");
+      });
+
+      it("refuses an offset that something in the frame covers though the element's center is clear", async () => {
+        await tab.evaluate("document.getElementById('overlay').remove()");
+        const failure = await tab.locator("#frame >>> #in-btn").realistic().click({position: {x: 2, y: 2}, ...fast}).catch((error: unknown) => error);
+        expectTimedOutAction(failure, {locator: `locator("#frame >>> #in-btn")`, operation: "click"});
+        expect(await trustedClicks()).toEqual([]);
+
+        await tab.locator("#frame >>> #in-btn").realistic().click(); // the center is clear
+        expect(await trustedClicks()).toEqual(["frame:in-btn"]);
+      });
+
       it("refuses to click a radio, and clicks it once the cover is gone", async () => {
         const failure = await tab.locator("#frame >>> input").realistic().setValue("two", fast).catch((error: unknown) => error);
         expectTimedOutAction(failure, {locator: `locator("#frame >>> input")`, operation: "setValue"});
@@ -725,6 +790,41 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         await tab.locator("#frame >>> input").realistic().setValue("two");
         expect(await tab.locator("#frame >>> input").value()).toBe("two");
         expect(await trustedClicks()).toEqual(["frame:pick-two"]);
+      });
+    });
+
+    describe("a checkbox the page changes while it scrolls into view", () => {
+      beforeEach(async () => {
+        await tab.navigate(`${baseUrl}/realistic_radio_races.html`);
+        await tab.locator("#race-box").expectVisible();
+      });
+      const onScroll = (js: string) => tab.evaluate(`window.onScrollOnce = () => {${js}}`);
+
+      it("clicks a checkbox that needs toggling exactly once", async () => {
+        await tab.locator("#race-box").realistic().setValue(true);
+        expect(await tab.evaluate("document.getElementById('race-box').checked")).toBe(true);
+        expect(await trustedClicks()).toEqual(["race-box@1"]);
+      });
+
+      it("sends no click when the page puts it in the desired state during the stability wait", async () => {
+        await onScroll("document.getElementById('race-box').checked = true");
+        await tab.locator("#race-box").realistic().setValue(true);
+        expect(await tab.evaluate("document.getElementById('race-box').checked")).toBe(true); // a click now would toggle it off
+        expect(await trustedClicks()).toEqual([]);
+      });
+
+      it("never clicks where a checkbox the page replaced used to be, and clicks its replacement once", async () => {
+        await onScroll("replaceElsewhere('race-box')");
+        await tab.locator("#race-box").realistic().setValue(true);
+        expect(await tab.evaluate("document.getElementById('race-box').checked")).toBe(true);
+        expect(await trustedClicks()).toEqual(["race-box@2"]);
+      });
+
+      it("sends no click when the subject stopped being a checkbox during the stability wait", async () => {
+        await onScroll("document.getElementById('race-box').type = 'radio'"); // a radio takes a string, so the true is refused
+        const failure = await tab.locator("#race-box").realistic().setValue(true, {timeoutMs: 200, intervalMs: 5}).catch((error: unknown) => error);
+        expect(failure).toMatchObject({code: "TIMEOUT"});
+        expect(await trustedClicks()).toEqual([]);
       });
     });
 
@@ -742,8 +842,10 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         expect(await trustedClicks()).toEqual([]);
       });
 
-      it("never clicks a radio the page replaced during the stability wait, and clicks its replacement", async () => {
-        await onScroll("let old = document.getElementById('race-q'), fresh = old.cloneNode(true); fresh.dataset.gen = '2'; old.replaceWith(fresh)");
+      it("never clicks where a radio the page replaced used to be, and clicks its replacement once", async () => {
+        // a decoy now sits at the old radio's point and the replacement is a long way off, so a click sent
+        // to the point measured before the wait lands on the decoy and is recorded as one
+        await onScroll("replaceElsewhere('race-q')");
         await tab.locator("#race-p").realistic().setValue("q");
         expect(await tab.locator("#race-p").value()).toBe("q");
         expect(await trustedClicks()).toEqual(["race-q@2"]);

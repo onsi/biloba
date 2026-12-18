@@ -405,6 +405,26 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 	})
 
+	Describe("realistic offset clicks on a control its fieldset disables", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/disabled_fieldset.html")
+			Eventually("#locked").Should(b.Exist())
+		})
+
+		It("refuses a click and a tap at an offset, and acts on the enabled legend's button", func() {
+			rb := b.Realistic().WithTimeout(time.Millisecond * 60)
+			rb.Click("#locked-btn", b.At(5, 5))
+			ExpectFailures(ContainSubstring("Timed out after"))
+			rb.Tap("#locked-btn", b.At(5, 5))
+			ExpectFailures(ContainSubstring("Timed out after"))
+			Expect(b.Run("window.trustedClicks.length")).To(BeNumerically("==", 0))
+			Expect("#result").To(b.HaveInnerText("none"))
+
+			b.Realistic().Click("#legend-btn", b.At(5, 5))
+			Expect("#result").To(b.HaveInnerText("legend-btn"))
+		})
+	})
+
 	Describe("realistic actions through a same-origin frame", func() {
 		trustedClicks := func() string { return b.Run("window.trustedClicks.join(',')").(string) }
 
@@ -422,6 +442,35 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			b.Run(`document.getElementById('overlay').remove()`)
 			b.Realistic().Click("#frame >>> #in-btn")
 			Expect("#frame >>> #in-result").To(b.HaveInnerText("clicked"))
+			Expect(trustedClicks()).To(Equal("frame:in-btn"))
+		})
+
+		It("refuses to click or tap at an offset when the page covers the frame, and acts once the cover is gone", func() {
+			rb := b.Realistic().WithTimeout(time.Millisecond * 60)
+			rb.Click("#frame >>> #in-btn", b.At(20, 5))
+			ExpectFailures(ContainSubstring("Timed out after"))
+			rb.Tap("#frame >>> #in-btn", b.At(20, 5))
+			ExpectFailures(ContainSubstring("Timed out after"))
+			Expect(trustedClicks()).To(BeEmpty())
+			Expect("#frame >>> #in-result").To(b.HaveInnerText("no"))
+
+			b.Run(`document.getElementById('overlay').remove()`)
+			b.Realistic().Click("#frame >>> #in-btn", b.At(20, 5))
+			Expect("#frame >>> #in-result").To(b.HaveInnerText("clicked"))
+			Expect(trustedClicks()).To(Equal("frame:in-btn"))
+
+			b.Run(`document.querySelector('#frame').contentDocument.getElementById('in-result').textContent = 'no'`)
+			b.Realistic().Tap("#frame >>> #in-btn", b.At(20, 5))
+			Eventually("#frame >>> #in-result").Should(b.HaveInnerText("clicked"))
+		})
+
+		It("refuses an offset that something in the frame covers though the element's center is clear", func() {
+			b.Run(`document.getElementById('overlay').remove()`)
+			b.Realistic().WithTimeout(time.Millisecond*60).Click("#frame >>> #in-btn", b.At(2, 2))
+			ExpectFailures(ContainSubstring("Timed out after"))
+			Expect(trustedClicks()).To(BeEmpty())
+
+			b.Realistic().Click("#frame >>> #in-btn") // the center is clear
 			Expect(trustedClicks()).To(Equal("frame:in-btn"))
 		})
 
@@ -457,14 +506,13 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			Expect(trustedClicks()).To(BeEmpty())
 		})
 
-		It("never clicks a radio the page replaced during the stability wait, and clicks its replacement", func() {
-			onScroll(`
-				let old = document.getElementById('race-q'), fresh = old.cloneNode(true)
-				fresh.dataset.gen = '2'
-				old.replaceWith(fresh)`)
+		It("never clicks where a radio the page replaced used to be, and clicks its replacement once", func() {
+			// a decoy now sits at the old radio's point and the replacement is a long way off, so a click
+			// sent to the point measured before the wait lands on the decoy and is recorded as one
+			onScroll(`replaceElsewhere('race-q')`)
 			b.Realistic().SetValue("#race-p", "q")
 			Expect(b.GetValue("#race-p")).To(Equal("q"))
-			Expect(trustedClicks()).To(Equal("race-q@2")) // the obsolete race-q@1 was never clicked
+			Expect(trustedClicks()).To(Equal("race-q@2")) // exactly one click, none on decoy-race-q@
 		})
 
 		It("sends no click when the subject stopped being a radio during the stability wait", func() {
@@ -473,6 +521,75 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			ExpectFailures(ContainSubstring("Timed out after"))
 			Expect(trustedClicks()).To(BeEmpty())
 			Expect("#race-q").NotTo(b.BeChecked())
+		})
+	})
+
+	Describe("a realistic checkbox the page changes while it scrolls into view", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/realistic_radio_races.html")
+			Eventually("#race-box").Should(b.Exist())
+		})
+
+		trustedClicks := func() string { return b.Run("window.trustedClicks.join(',')").(string) }
+		onScroll := func(js string) { b.Run("window.onScrollOnce = () => {" + js + "}") }
+
+		It("clicks a checkbox that needs toggling exactly once", func() {
+			b.Realistic().SetValue("#race-box", true)
+			Expect("#race-box").To(b.BeChecked())
+			Expect(trustedClicks()).To(Equal("race-box@1"))
+		})
+
+		It("sends no click when the page puts the checkbox in the desired state during the stability wait", func() {
+			onScroll(`document.getElementById('race-box').checked = true`)
+			b.Realistic().SetValue("#race-box", true)
+			Expect("#race-box").To(b.BeChecked()) // a click now would have toggled it back off
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+
+		It("never clicks where a checkbox the page replaced used to be, and clicks its replacement once", func() {
+			onScroll(`replaceElsewhere('race-box')`)
+			b.Realistic().SetValue("#race-box", true)
+			Expect("#race-box").To(b.BeChecked())
+			Expect(trustedClicks()).To(Equal("race-box@2")) // exactly one click, none on decoy-race-box@
+		})
+
+		It("sends no click when the subject stopped being a checkbox during the stability wait", func() {
+			onScroll(`document.getElementById('race-box').type = 'radio'`) // a radio takes a string, so the true is refused
+			b.Realistic().WithTimeout(time.Millisecond*200).SetValue("#race-box", true)
+			ExpectFailures(ContainSubstring("Timed out after"))
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+	})
+
+	Describe("realistic SetValue's text", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/realistic.html")
+			Eventually("#text-input").Should(b.Exist())
+		})
+
+		It("types a number as the digits it was written with, in either type", func() {
+			b.Realistic().SetValue("#text-input", 12345678901)
+			Expect("#text-input").To(b.HaveValue("12345678901"))
+			b.Realistic().SetValue("#text-input", float64(98765432109))
+			Expect("#text-input").To(b.HaveValue("98765432109"))
+			b.Realistic().SetValue("#text-input", 1.5)
+			Expect("#text-input").To(b.HaveValue("1.5"))
+		})
+
+		It("types a boolean as true or false, and nil as nothing", func() {
+			b.Realistic().SetValue("#text-input", true)
+			Expect("#text-input").To(b.HaveValue("true"))
+			b.Realistic().SetValue("#text-input", nil)
+			Expect("#text-input").To(b.HaveValue(""))
+		})
+
+		It("refuses a ValueLabel, which only a <select> takes, and types nothing", func() {
+			b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#text-input", b.ValueLabel("Sonnet"))
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("ValueLabel is only supported for <select> elements"),
+			))
+			Expect("#text-input").To(b.HaveValue("old")) // untouched
 		})
 	})
 

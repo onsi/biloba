@@ -49,10 +49,10 @@ export function expectTimedOutAssertion(error: unknown, expectations: {locator: 
   expectTimedOutOperation(error, {...expectations, summary: "Biloba assertion timed out"});
 }
 
-/** The action form: `click`, `setValue`. */
+/** The action form: `click`, `setValue`, `tap`. */
 export function expectTimedOutAction(
   error: unknown,
-  expectations: {locator: string; operation: "click" | "setValue"},
+  expectations: {locator: string; operation: "click" | "setValue" | "tap"},
 ): asserts error is BilobaError {
   expectTimedOutOperation(error, {
     locator: expectations.locator,

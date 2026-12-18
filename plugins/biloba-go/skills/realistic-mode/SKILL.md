@@ -46,10 +46,10 @@ Selection is track-agnostic (CSS, `>>>`, locators, XPath all work through either
 | `DblClick`/`RightClick`/`MiddleClick` | synthetic `dblclick`/`contextmenu`/`auxclick` | scroll + stability + occlusion + real button input (native context menu fires) |
 | `ClickEachImmediately` | clicks all visible+enabled matches | real input, scrolling and re-measuring each in turn; skips hidden/disabled/off-screen/obscured |
 | `Hover` | JS pointer/mouse events; **no** CSS `:hover` | real pointer → CSS `:hover` activates |
-| `SetValue` | sets value, fires `input`/`change` (no typing) | text inputs: real click → clear → real keystrokes → blur; checkboxes and radios: real click on the option holding the value (a covered radio is refused). `<select>`/multi-select fall back to fast JS (a native picker can't be driven by a pointer) |
+| `SetValue` | sets value, fires `input`/`change` (no typing) | text inputs: real click → clear → real keystrokes → blur (a string as is, a number as its digits, a bool as `true`/`false`, `nil` as nothing; a `ValueLabel` is refused); checkboxes and radios: real click, decided after the control stops moving (a covered one is refused, one already in the desired state is left alone). `<select>`/multi-select fall back to fast JS (a native picker can't be driven by a pointer) |
 | `Type` | real CDP key events already | additionally scrolls the element into view first |
 | `SendKeysToWindowImmediately` | real CDP key events already | no target element — nothing to scroll |
-| pointer options `b.At(x,y)`/`b.Shift()`… | any option switches a click off native `el.click()` to a synthetic event carrying coords + modifier flags | real CDP input honoring the offset (translated, bounds-checked) + modifier bitmask |
+| pointer options `b.At(x,y)`/`b.Shift()`… | any option switches a click off native `el.click()` to a synthetic event carrying coords + modifier flags | real CDP input at the offset point, which gets the same enabled, in-view and topmost checks as a center click (through every parent frame) + modifier bitmask |
 | `DragTo` | `pointerdown`/`move`/`up` events, both centers measured in one atomic read | real CDP mouse drag; both endpoints measured at **one** scroll position, and it fails if no position shows both |
 | `ScrollWheel` | synthetic `wheel` + manual ancestor scroll | real CDP wheel — trusted input, scrolls the page |
 | `Tap` | synthetic touch/pointer + `click` | real CDP `touchStart`/`touchEnd` |

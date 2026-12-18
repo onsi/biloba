@@ -1,6 +1,13 @@
 package engine
 
-import "fmt"
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+)
+
+// valueLabelKey is the key of the object a ValueLabel crosses the wire as; see setValue in biloba.js.
+const valueLabelKey = "__biloba_value_label"
 
 // RealisticSetValueOps are the client-specific steps RealisticSetValue drives, each bound to the
 // element being set.  The Go client and the daemon's Session reach the page differently (the Go
@@ -51,20 +58,30 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 		}
 		return clickAt("scrollToStablePoint", response)
 	}
-	switch fmt.Sprint(kind.Result) {
+	typed, err := decodeValue(value)
+	if err != nil {
+		return false, &Error{Code: CodeInvalidArgument, Operation: ops.Operation, Message: fmt.Sprintf("the value cannot be encoded: %v", err)}
+	}
+	kindName := fmt.Sprint(kind.Result)
+	if m, isMap := typed.(map[string]any); isMap && kindName != "select" {
+		if _, isLabel := m[valueLabelKey]; isLabel {
+			return false, &Error{Code: CodeInvalidArgument, Operation: ops.Operation, Message: "ValueLabel is only supported for <select> elements"}
+		}
+	}
+	switch kindName {
 	case "checkbox":
 		desired, ok := value.(bool)
 		if !ok {
 			return false, &Error{Code: CodeInvalidArgument, Operation: ops.Operation, Message: "checkboxes only accept boolean values"}
 		}
-		current, err := ops.Handler("getValue")
+		response, err := ops.HandlerAsync("scrollToStableCheckboxPoint", desired)
 		if err != nil {
 			return false, err
 		}
-		if current.Result == desired {
+		if m, ok := response.Result.(map[string]any); ok && m["satisfied"] == true {
 			return true, nil // already in the desired state - nothing to click
 		}
-		return click()
+		return clickAt("scrollToStableCheckboxPoint", response)
 	case "text":
 		if ok, err := click(); err != nil || !ok { // a real click to focus
 			return ok, err
@@ -72,7 +89,7 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 		if _, err := ops.Handler("setProperty", "value", ""); err != nil {
 			return false, err
 		}
-		if err := ops.Keys(keysFor(value)); err != nil {
+		if err := ops.Keys(keysFor(typed)); err != nil {
 			return false, err
 		}
 		if _, err := ops.Handler("blur"); err != nil {
@@ -94,10 +111,29 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 	}
 }
 
-// keysFor is the text a realistic SetValue types for value: nil types nothing, as the JS path sets "".
-func keysFor(value any) string {
-	if value == nil {
-		return ""
+// decodeValue is value as the page would receive it: a JSON round trip, with numbers kept as the text
+// they were written in.  The Go client holds native values (an int, a ValueLabel) and the daemon holds
+// decoded JSON, so this is what makes both look the same to the rules below.
+func decodeValue(value any) (any, error) {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
 	}
-	return fmt.Sprint(value)
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	var decoded any
+	return decoded, decoder.Decode(&decoded)
+}
+
+// keysFor is the text a realistic SetValue types for a decoded value: a string as it is, a number as
+// the digits it was written with, a boolean as "true" or "false", and nil nothing, as the JS path sets "".
+func keysFor(value any) string {
+	switch v := value.(type) {
+	case nil:
+		return ""
+	case json.Number:
+		return v.String()
+	default:
+		return fmt.Sprint(v)
+	}
 }
