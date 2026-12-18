@@ -105,9 +105,13 @@ var _ = Describe("the browser product", func() {
 		DeferCleanup(wrapped.Close)
 
 		launch := wrapped.LaunchMetadata()
+		// The resolved chrome-headless-shell can itself be a wrapper on PATH, so the executable it
+		// runs is the one the shared browser, launched from the same path, reports.
+		running := browser.LaunchMetadata().Executable
+		Expect(running).NotTo(BeEmpty())
 		Expect(launch.ExecutablePath).To(Equal(wrapper))
-		Expect(launch.Executable).To(Equal(shell))
-		Expect(launch.ReportedExecutable()).To(Equal(shell))
+		Expect(launch.Executable).To(Equal(running))
+		Expect(launch.ReportedExecutable()).To(Equal(running))
 	})
 })
 
