@@ -113,7 +113,7 @@ Eventually(".figure-frame").Should(b.HaveAttribute("data-block-id", Not(BeEmpty(
 - `b.HasElement(selector)` → bool (first; snapshot) · `b.Exist()`.
 - `b.Count(selector)` → int (snapshot) · `b.HaveCount(int|matcher)`.
 - `b.HaveDistinctCount(attribute, int|matcher)` — count of **distinct** values `attribute` takes across matches (dedupes double-painted nodes by a stable `data-*` key).
-- `b.BeVisible()` — non-zero `offsetWidth`/`offsetHeight`. · `b.BeEnabled()` — not disabled itself and not inside a `<fieldset disabled>` (`!el.disabled && !el.matches(":disabled")`; every action that needs an enabled element refuses it too). · `b.BeClickable()` — visible + enabled + topmost at its center (deterministic occlusion guard; `Click` does **not** run it). · `b.EachBeVisible()` / `b.EachBeEnabled()`.
+- `b.BeVisible()` — `offsetWidth > 0 || offsetHeight > 0 || offsetParent != null` (`display: none` is hidden; a zero-size element still in the layout is visible). · `b.BeEnabled()` — not disabled itself and not inside a `<fieldset disabled>` (`!el.disabled && !el.matches(":disabled")`; every action that needs an enabled element refuses it too). · `b.BeClickable()` — visible + enabled + topmost at its center (deterministic occlusion guard; `Click` does **not** run it). · `b.EachBeVisible()` / `b.EachBeEnabled()`.
 - **Every `Each*` matcher means "≥1 match AND all satisfy"** — it fails on zero matches instead of passing vacuously. Assert nothing matches with `HaveCount(0)` / `ShouldNot(b.Exist())`.
 
 ## Contents, classes, attributes, state

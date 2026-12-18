@@ -16,7 +16,7 @@ Biloba is a browser-testing framework for Go, built on [chromedp](https://github
 
 **2. Stability via pragmatism.** Biloba prefers a good-enough *simulation* run atomically in the browser over a realistic emulation across async round-trips. A click is `element.click()` after synchronous visibility/enabled checks — no scroll-into-view, no centroid, no occlusion test. This **fast track** is the default `b`. Consequences to internalize:
 
-- **Visibility = non-zero `offsetWidth`/`offsetHeight`.** The fast track won't catch an element hidden *behind* another or off-screen. Use `b.HaveComputedStyle` for explicit style assertions, or `b.BeClickable()` to assert topmost-at-its-center.
+- **Visibility = `offsetWidth > 0 || offsetHeight > 0 || offsetParent != null`.** `display: none` is hidden; a zero-size element still in the layout counts as visible. The fast track won't catch an element hidden *behind* another, `visibility: hidden`, transparent, or off-screen. Use `b.HaveComputedStyle` for explicit style assertions, or `b.BeClickable()` to assert topmost-at-its-center.
 - **`b.SetValue` sets the value and fires `input`/`change` — it does not type.** Apps wired to real key events (search-as-you-type, rich text, hotkeys) need `b.Type`.
 - **`b.Hover` fires pointer/mouse events but does not activate CSS `:hover`.**
 - **There are two interaction tracks.** For the handful of specs that need occlusion checks, scroll-into-view, CSS `:hover`, or real drags, opt into `b.Realistic()` — a view of the *same tab* routed through real Chrome DevTools Protocol input. Per-spec opt-in (it costs round-trips and can reintroduce timing flake). → `realistic-mode`

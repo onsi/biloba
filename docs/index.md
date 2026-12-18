@@ -319,7 +319,7 @@ This object provides simple Javascript simulations for a bunch of common actions
 - Validate that it is not disabled
 - Click on it via Javascripts `element.Click()`
 
-All of these steps happen synchronously, and atomically, in the browser.  And the implementation of each step is simple and pragmatic.  The visibility check simply asserts the element has a non-zero `offsetWidth` and `offsetHeight` - there's no scrolling or confirming that it isn't hidden behind some other element.  The interactibility check simply asserts that the element isn't disabled, either by its own `disabled` attribute or by a `<fieldset disabled>` around it.
+All of these steps happen synchronously, and atomically, in the browser.  And the implementation of each step is simple and pragmatic.  The visibility check simply asserts the element is rendered - it has a non-zero `offsetWidth` or `offsetHeight`, or an `offsetParent` - and there's no scrolling or confirming that it isn't hidden behind some other element.  The interactibility check simply asserts that the element isn't disabled, either by its own `disabled` attribute or by a `<fieldset disabled>` around it.
 
 The result is a fast _simulation_ of a click event that - because of its simplicity (this is not a real user click) and atomicity (nothing asynchronous is going to happen in between each substep because Javascript is single-threaded) - is far less likely to be slow or flakey.
 
@@ -1383,10 +1383,10 @@ Biloba's visibility check performs the following javascript as one atomic unit:
 Biloba's visibility check is simple and pragmatic.  The element must satisfy:
 
 ```js
-el.offsetWidth > 0 || el.offsetHeight > 0
+el.offsetWidth > 0 || el.offsetHeight > 0 || el.offsetParent != null
 ```
 
-This will catch cases where the DOM element has `display:none` or if it's parent is hidden.  It will not cover the case where the DOM element is transparent or is occluded by some other element.
+This will catch cases where the DOM element has `display:none` or if its parent is hidden.  An element with no size at all that is still part of the layout (an empty `<div>`, say) has an `offsetParent`, so it counts as visible.  It will not cover the case where the DOM element has `visibility:hidden`, is transparent, is off-screen, or is occluded by some other element.
 
 Since `BeVisible()` validates existence you do not need to have an `Eventually(selector).Should(b.Exist())` before checking `BeVisible()`
 
@@ -1428,7 +1428,7 @@ Eventually(selector).Should(b.EachBeEnabled())
 
 ---
 
-`BeVisible()` checks that an element has a non-zero footprint - but an element can be visible and still be impossible to actually click: another element might be sitting on top of it (a modal overlay, a sticky header, a transparent catch-all), or it might be scrolled out of view.  To assert that an element could really receive a click use `BeClickable()`:
+`BeVisible()` checks that an element is rendered - but an element can be visible and still be impossible to actually click: another element might be sitting on top of it (a modal overlay, a sticky header, a transparent catch-all), or it might be scrolled out of view.  To assert that an element could really receive a click use `BeClickable()`:
 
 ```go
 Eventually(selector).Should(b.BeClickable())
@@ -1676,7 +1676,7 @@ Eventually("input[type='radio']").ShouldNot(b.BeChecked())
 Eventually(selector).Should(b.BeFocused())
 ```
 
-`HaveComputedStyle(property, expected)` asserts on the element's computed CSS style (via `getComputedStyle`).  Biloba's notion of visibility is deliberately pragmatic (non-zero `offsetWidth`/`offsetHeight`) - when you need to assert on an explicit style use `HaveComputedStyle`.  `expected` can be a string or a Gomega matcher:
+`HaveComputedStyle(property, expected)` asserts on the element's computed CSS style (via `getComputedStyle`).  Biloba's notion of visibility is deliberately pragmatic (a non-zero `offsetWidth` or `offsetHeight`, or an `offsetParent`) - when you need to assert on an explicit style use `HaveComputedStyle`.  `expected` can be a string or a Gomega matcher:
 
 ```go
 Eventually(selector).Should(b.HaveComputedStyle("display", "none"))
@@ -2191,7 +2191,7 @@ var labels []string
 b.GetValueLabel("#away-team", &labels)                                 // a <select multiple>: the labels in document order
 ```
 
-The label is what the browser shows for the option, exactly as `ValueLabel` matches it: the `<option>`'s `label` attribute when it has one (`<option label="Sonnet">claude-sonnet-4-6</option>`), otherwise its text with the whitespace collapsed.  A single `<select>` yields a `string` (`""` when nothing is selected) and a `<select multiple>` a `[]string` (empty when nothing is selected), so `b.HaveValueLabel(ConsistOf("Riker", "Geordi"))` works as you would expect.  `b.HaveValueLabel` supports `.Capture(&label)` like `b.HaveValue`, and `b.CurrentValueLabelForEach(selector)` snapshots the label(s) of every matching `<select>`.  The element must be a `<select>`: pointing these at an `<input>` or a `<div>` is an error that names what Biloba found (a polling call keeps retrying until the timeout, `b.Immediate()` fails at once).  Asserting on the `option:checked` element's text still works if you prefer it.
+The label is what the browser shows for the option, exactly as `ValueLabel` matches it: the `<option>`'s `label` attribute when it has one (`<option label="Sonnet">claude-sonnet-4-6</option>`), otherwise its text with the whitespace collapsed.  A single `<select>` yields a `string` (`""` when nothing is selected) and a `<select multiple>` a `[]string` (empty when nothing is selected), so `b.HaveValueLabel(ConsistOf("Riker", "Geordi"))` works as you would expect.  `b.HaveValueLabel` supports `.Capture(&label)` like `b.HaveValue`, and `b.CurrentValueLabelForEach(selector)` snapshots the label(s) of every matching `<select>`.  The element must be a `<select>`: pointing these at an `<input>` or a `<div>` is an error that names what Biloba found (a polling call keeps retrying until the timeout, `b.Immediate()` fails at once).  Asserting on the `option:checked` element's text is the alternative only for options without a `label` attribute: when `label` differs from the text, the text is not what the browser shows.
 
 But `checkboxes`, `radio` buttons, and `<select multiple>` elements all behavior differently.  Biloba rationalizes all these differences for you through `GetValue`/`SetValue`/`HaveValue`
 
@@ -2233,8 +2233,8 @@ When `selector` refers to a radio button (any radio button in a given radio butt
 Let's look at a concrete example.  Let's say you've got:
 
 ```html
-<input type="radio" name="jedi" value="luke" id="luke"><label for="luke">Luke</label>
-<input type="radio" name="jedi" value="yoda" id="yoda" checked><label for="yoda">Yoda</label>
+<input type="radio" name="jedi" value="luke" id="luke" checked><label for="luke">Luke</label>
+<input type="radio" name="jedi" value="yoda" id="yoda"><label for="yoda">Yoda</label>
 <input type="radio" name="jedi" value="obi-wan" id="obi-wan"><label for="obi-wan">Obi-Wan</label>
 ```
 
@@ -2243,14 +2243,14 @@ Then you can interact with this group of radio buttons like so:
 ```go
 val := b.GetValue("[name='jedi']") //val will be "luke"
 Expect("[name='jedi']").To(b.HaveValue("luke"))
-Expect("#yoda").To(b.HaveValue("luke")) // #yoda refers to a radio button in the 'jedi' group, Biloba will find the value of the checked checkbox in the group and return it
+Expect("#yoda").To(b.HaveValue("luke")) // #yoda refers to a radio button in the 'jedi' group, Biloba will find the value of the checked radio button in the group and return it
 
 //we can use have property to validate that luke is checked and obi-wan is not
 Expect("#luke").To(b.HaveProperty("checked", true))
 Expect("#obi-wan").To(b.HaveProperty("checked", false))
 Expect("[name='jedi']").To(b.SetValue("obi-wan")) //We set the value to obi-wan...
 Expect("[name='jedi']").To(b.HaveValue("obi-wan")) //..so the value of the group is now obi-wan
-//...and the undelrying checked properties have changed
+//...and the underlying checked properties have changed
 Expect("#luke").To(b.HaveProperty("checked", false))
 Expect("#obi-wan").To(b.HaveProperty("checked", true))
 ```
@@ -2261,7 +2261,7 @@ Lastly, `SetValue` will fail if the value does not exist (i.e. no matching radio
 
 ### Working with Multi-Select Inputs
 
-`<select multiple>` inputs can have more than one associated `<option>` `selected`.  Recall that each `<option>` has a `value` attribute that denotes its value.  Biloba handles multi-select inputs by returning and setting `[]string{}` values.  When `selector` refers to a `<select mulitple>` element:
+`<select multiple>` inputs can have more than one associated `<option>` `selected`.  Recall that each `<option>` has a `value` attribute that denotes its value.  Biloba handles multi-select inputs by returning and setting `[]string{}` values.  When `selector` refers to a `<select multiple>` element:
 
 - `b.GetValue(selector)` returns a `[]string` that contains the `value` attributes of all of the `selected` options.  If none are selected then `[]string{}` is returned
 - `b.SetValue(selector, []string{"value1", "value2"})` and `Expect(select).To(b.SetValue([]string{"value1", "value2"}))` will ensure that exactly the options with values of `"value1"` or `"value2"` are selected.
@@ -2272,7 +2272,7 @@ Lastly, `SetValue` will fail if the value does not exist (i.e. no matching radio
 Let's look at a concrete example.  Let's say you've got:
 
 ```html
-<select id="away-team" mulitple>
+<select id="away-team" multiple>
 	<option value="picard">Picard</option>
 	<option value="riker" selected>Riker</option>
 	<option value="geordi" selected>Geordi</option>
@@ -2280,7 +2280,7 @@ Let's look at a concrete example.  Let's say you've got:
 </select>
 ```
 
-Then you can interact with this group of radio buttons like so:
+Then you can interact with this multi-select like so:
 
 ```go
 Expect("#away-team").To(b.HaveValue(ConsistOf("riker", "geordi"))) // we use gomega's ConsistOf to make assertions on the return slice of values

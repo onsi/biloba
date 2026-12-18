@@ -292,7 +292,7 @@ session.getByRole("link").filter({hasAttribute: {name: "target", value: "_blank"
 session.getByRole("link").filter({notHasAttribute: {name: "target", value: "_blank"}}) // attribute absent, or a different value
 ```
 
-`filter({visible: true})` keeps the visible elements, by the same test `expectVisible` applies, and `{visible: false}` the others.  When a locator matches a hidden and a shown copy of the same thing, `getByText("Save").filter({visible: true})` is the shown one, and `.first()` or `.nth(i)` then choose among those that remain.
+`filter({visible: true})` keeps the visible elements, by the same test `expectVisible` applies, and `{visible: false}` the others.  When a locator matches a hidden and a shown copy of the same thing, `getByText("Save").filter({visible: true})` is the shown one, and `.first()` or `.nth(i)` then choose among those that remain.  The test is `offsetWidth > 0 || offsetHeight > 0 || offsetParent != null`: `display: none` is hidden, an empty element that is still part of the layout is visible, and so are `visibility: hidden`, transparent, and off-screen elements.
 
 `notHasAttribute: "name"` keeps elements that lack the attribute.  An empty name is rejected, and `{name, value: ""}` matches only an empty attribute.  CSS `[attr=value]` does the same for a CSS locator; `hasAttribute` is for narrowing a role, text, or label locator.
 

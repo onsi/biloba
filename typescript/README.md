@@ -62,6 +62,20 @@ await session.getByRole("link").filter({hasAttribute: {name: "target", value: "_
 await session.locator("#model").selectOption(optionLabel("Sonnet"));
 await session.locator("#model").expectSelectedLabel("Sonnet");
 const picked = await session.locator("#team").selectedLabel();   // string[] for <select multiple>; currentSelectedLabels() snapshots every match
+
+// keep the shown copy of something a page renders twice: visible by the test expectVisible() applies
+await session.getByText("Save").filter({visible: true}).click();   // {visible: false} keeps the others
+
+// geometry across several elements, read in one atomic snippet; allMatches() expands a slot into every match
+const [a, b, c] = await session.boundingBoxes(["#col-1", "#col-2", "#col-3"]);
+const [rail, ...tabs] = await session.boundingBoxes(["#rail", allMatches("#tabs button")]);
+await session.expectBoundingBoxes(["#col-1", "#col-2"], equalTo(expected));
+// two elements agree on computed style: a name, a list, or {here, there} for a different property on each side
+await session.locator("#title").expectSameComputedStyleAs("#subtitle", ["font-family", {here: "--sc", there: "--c"}]);
+
+// realistic().setValue() on a radio is one trusted click (none if it is already selected); a covered radio
+// is refused rather than clicked through, and a <select> is still set in the page
+await session.locator("#size input").realistic().setValue("large");
 ```
 
 Cross-origin iframes—including same-site frames served from a different port—are first-class frame sessions:
