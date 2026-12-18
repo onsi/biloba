@@ -706,7 +706,7 @@ class ClientSession implements Session {
   async #waitForHandle(kind: "tab" | "frame", query: TabQuery, options: PollOptions): Promise<Session> {
     this.#assertOpen();
     assertPollOptions(options, `waitFor${kind === "tab" ? "Tab" : "Frame"}`);
-    const request = {sessionId: this.id, query: wireTabQuery(query), poll: pollPolicy(options)};
+    const request = {sessionId: this.id, query: wireTabQuery(this, query), poll: pollPolicy(options)};
     const transportOptions = {...options, ...(options.timeoutMs !== undefined && {deadlineMs: options.timeoutMs + 2_100})};
     const response = kind === "tab" ? await this.#transport.waitForTab(request, transportOptions) : await this.#transport.waitForFrame(request, transportOptions);
     await this.#flushWarnings();
@@ -1891,11 +1891,11 @@ function wireScreenshotSubject(session: ClientSession, locator: Locator | string
   throw new BilobaError({code: "INVALID_ARGUMENT", message: "screenshot mask locator belongs to a different session"});
 }
 
-function wireTabQuery(query: TabQuery): import("../generated/protocol.js").TabQueryRequest {
+function wireTabQuery(session: ClientSession, query: TabQuery): import("../generated/protocol.js").TabQueryRequest {
   return {
     ...(query.title !== undefined && {title: wireExpectation(query.title)}),
     ...(query.url !== undefined && {url: wireExpectation(query.url)}),
-    ...(query.has !== undefined && {has: wireLocator(query.has)}),
+    ...(query.has !== undefined && {has: wireSessionLocator(session, query.has, "tab query has")}),
   };
 }
 

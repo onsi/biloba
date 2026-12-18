@@ -73,10 +73,16 @@ await session.expectBoundingBoxes(["#col-1", "#col-2"], equalTo(expected));
 // two elements agree on computed style: a name, a list, or {here, there} for a different property on each side
 await session.locator("#title").expectSameComputedStyleAs("#subtitle", ["font-family", {here: "--sc", there: "--c"}]);
 
+// a pseudo-element: pseudoElement() is for computed style only (computedStyle, expectComputedStyle, expectComputedColor,
+// expectSameComputedStyleAs); every other method on it is rejected at once with INVALID_ARGUMENT
+await session.locator("#card").pseudoElement("::before").expectComputedColor("color", "var(--accent)");
+
 // realistic().setValue() on a radio is one trusted click (none if it is already selected); a covered radio
 // is refused rather than clicked through, and a <select> is still set in the page
 await session.locator("#size input").realistic().setValue("large");
 ```
+
+A locator belongs to the session that made it.  Every method that takes a second locator (`within`, `and`, `dragTo`, the geometry comparisons, the `has` of `waitForTab`) rejects one from another session with `INVALID_ARGUMENT`; a plain string is fine.
 
 Cross-origin iframes—including same-site frames served from a different port—are first-class frame sessions:
 

@@ -441,6 +441,17 @@ describe("Biloba TypeScript client", () => {
     expect(requests.filter(({method}) => method === "Dom" || method === "DragTo")).toHaveLength(0);
   });
 
+  it("rejects a tab or frame query whose has locator belongs to another session before sending", async () => {
+    browser = await connectClient();
+    const first = await browser.openSession();
+    const second = await browser.openSession();
+    const foreign = second.locator("#twin");
+    await expect(first.waitForTab({has: foreign})).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("different session")});
+    await expect(first.waitForFrame({has: foreign})).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("different session")});
+    await expect(first.findTab({has: foreign})).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("different session")});
+    expect(requests.filter(({method}) => method === "waitForTab" || method === "waitForFrame")).toHaveLength(0);
+  });
+
   it("keeps a session usable when close is rejected by active eventful work", async () => {
     browser = await connectClient();
     const session = await browser.openSession();

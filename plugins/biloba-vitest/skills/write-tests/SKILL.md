@@ -74,6 +74,8 @@ Lazy; building one talks to nobody.
 
 Prefer `getByRole`/`getByTestId` over brittle styling classes.
 
+A locator belongs to the session that made it: every method or composition that takes a second locator (`and`, `or`, `within`, `notWithin`, `filter({has, notHas})`, `dragTo`, `scrollIntoView({within})`, the geometry and `expectSameComputedStyleAs` comparisons, `boundingBoxes`, `pointer.moveToElement`, the `has` of `waitForTab`/`waitForFrame`) rejects one from another session with `INVALID_ARGUMENT` before sending anything. A plain string is fine.
+
 The XPath DSL is client-side. Build the expression, then bind it to the session:
 
 ```ts

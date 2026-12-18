@@ -296,6 +296,8 @@ session.getByRole("link").filter({notHasAttribute: {name: "target", value: "_bla
 
 `notHasAttribute: "name"` keeps elements that lack the attribute.  An empty name is rejected, and `{name, value: ""}` matches only an empty attribute.  CSS `[attr=value]` does the same for a CSS locator; `hasAttribute` is for narrowing a role, text, or label locator.
 
+A locator belongs to the session that made it.  Every method or composition that takes a second locator (`and`, `or`, `within`, `notWithin`, `filter({has, notHas})`, `dragTo`, `scrollIntoView({within})`, the geometry and `expectSameComputedStyleAs` comparisons, `boundingBoxes`, `pointer.moveToElement`, and the `has` of `waitForTab`/`waitForFrame`) refuses one from another session with `INVALID_ARGUMENT`, before anything is sent, because its selector would otherwise be resolved in this session's document.  A plain CSS string is always fine.
+
 The XPath DSL is a runner-independent string builder.  Build an expression, then bind it to a session:
 
 ```ts
@@ -369,7 +371,7 @@ await session.locator(".card .body").expectSameComputedStyleAs(".card .footer", 
 await session.locator("span.mark").expectSameComputedStyleAs(".card", [{here: "--sc", there: "--c"}, "opacity"]);
 ```
 
-`expectSameComputedStyleAs()` takes a locator from the same session only: one from another session is rejected with `INVALID_ARGUMENT`, because its selector would otherwise be read in this session's document.
+`expectSameComputedStyleAs()` takes a locator from the same session only (see the ownership rule under `filter()`).
 
 To read a pseudo-element, call `pseudoElement(name)` on a locator.  The name goes straight to `getComputedStyle`, so it is whatever Chrome resolves there (`"::before"`, `"::after"`, `"::marker"`, `"::placeholder"`, `"::selection"`, `"::backdrop"`, `"::highlight(name)"`) and has to start with `"::"`.  It applies to whichever element the rest of the locator resolves, and calling it again replaces the name:
 
