@@ -1406,11 +1406,11 @@ class ClientLocator implements Locator {
   }
 
   within(scope: Locator | string): Locator {
-    return new ClientLocator(this.#session, {...this.#locator, within: wireLocator(scope)}, this.#realistic);
+    return new ClientLocator(this.#session, {...this.#locator, within: wireSessionLocator(this.#session, scope, "within")}, this.#realistic);
   }
 
   notWithin(scope: Locator | string): Locator {
-    return this.#withFilter({kind: "WITHIN", selector: wireLocator(scope), negate: true});
+    return this.#withFilter({kind: "WITHIN", selector: wireSessionLocator(this.#session, scope, "notWithin"), negate: true});
   }
 
   filter(options: {
@@ -1430,10 +1430,10 @@ class ClientLocator implements Locator {
       locator = locator.#withFilter({kind: "CONTAINS_TEXT", value: options.notHasText, match: "CONTAINS", negate: true});
     }
     if (options.has !== undefined) {
-      locator = locator.#withFilter({kind: "CONTAINS", selector: wireLocator(options.has)});
+      locator = locator.#withFilter({kind: "CONTAINS", selector: wireSessionLocator(this.#session, options.has, "filter has")});
     }
     if (options.notHas !== undefined) {
-      locator = locator.#withFilter({kind: "CONTAINS", selector: wireLocator(options.notHas), negate: true});
+      locator = locator.#withFilter({kind: "CONTAINS", selector: wireSessionLocator(this.#session, options.notHas, "filter notHas"), negate: true});
     }
     if (options.hasAttribute !== undefined) {
       locator = locator.#withFilter(attributeFilter(options.hasAttribute, false));
@@ -1508,12 +1508,12 @@ class ClientLocator implements Locator {
 
   async dragTo(target: Locator | string, options: WaitOptions = {}): Promise<void> {
     const callsiteStack = new Error().stack;
-    const response = await this.#session.dragTo(this.#locator, wireLocator(target), options, this.#realistic);
+    const response = await this.#session.dragTo(this.#locator, wireSessionLocator(this.#session, target, "dragTo"), options, this.#realistic);
     operationResult(response, "drag to operation", callsiteStack);
   }
 
   async scrollIntoView(options: ScrollIntoViewOptions = {}): Promise<void> {
-    await this.#domAction({kind: "SCROLL_INTO_VIEW", ...(options.within && {container: wireLocator(options.within)}), ...(options.topOffset !== undefined && {topOffset: options.topOffset, hasTopOffset: true})}, options, "scroll into view");
+    await this.#domAction({kind: "SCROLL_INTO_VIEW", ...(options.within && {container: wireSessionLocator(this.#session, options.within, "scrollIntoView within")}), ...(options.topOffset !== undefined && {topOffset: options.topOffset, hasTopOffset: true})}, options, "scroll into view");
   }
 
   async scrollWheel(deltaX: number, deltaY: number, options: WaitOptions = {}): Promise<void> { await this.#domAction({kind: "SCROLL_WHEEL", deltaX, deltaY}, options, "scroll wheel"); }
@@ -1693,7 +1693,7 @@ class ClientLocator implements Locator {
   async expectInnerHTML(expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.expectProperty("innerHTML", expected, options); }
   async expectDistinctAttributeCount(name: string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "DISTINCT_ATTRIBUTE_COUNT", name}, expected, options); }
   async expectInViewport(options: WaitOptions & {fully?: boolean; negated?: boolean} = {}): Promise<AssertionResult> { return await this.#domBoolean("IN_VIEWPORT", {fully: options.fully ?? false}, options.negated ?? false, options); }
-  async expectGeometry(relation: GeometryRelation, other: Locator | string, options: WaitOptions & {negated?: boolean} = {}): Promise<AssertionResult> { return await this.#domBoolean("GEOMETRY_RELATION", {relation, target: wireLocator(other)}, options.negated ?? false, options); }
+  async expectGeometry(relation: GeometryRelation, other: Locator | string, options: WaitOptions & {negated?: boolean} = {}): Promise<AssertionResult> { return await this.#domBoolean("GEOMETRY_RELATION", {relation, target: wireSessionLocator(this.#session, other, "expectGeometry")}, options.negated ?? false, options); }
   async expectComputedStyle(name: string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "COMPUTED_STYLE", name}, expected, options); }
   async expectComputedStyleNumber(name: string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "COMPUTED_STYLE_NUMBER", name}, expected, options); }
   async expectComputedColor(name: string, expected: string, options: WaitOptions = {}): Promise<AssertionResult> {
@@ -1709,10 +1709,10 @@ class ClientLocator implements Locator {
   }
   async expectBoundingBox(expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "BOUNDING_BOX"}, expected, options); }
   async expectScrollOffset(expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "SCROLL_OFFSET"}, expected, options); }
-  async expectOffsetWithin(container: Locator | string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "OFFSET_WITHIN", target: wireLocator(container)}, expected, options); }
-  async expectRelativeBoxes(other: Locator | string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "RELATIVE_BOXES", target: wireLocator(other)}, expected, options); }
-  async expectGapBetween(other: Locator | string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "GAP_BETWEEN", target: wireLocator(other)}, expected, options); }
-  async expectDocumentOrder(other: Locator | string, expected: DocumentOrder, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "DOCUMENT_ORDER", target: wireLocator(other)}, expected, options); }
+  async expectOffsetWithin(container: Locator | string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "OFFSET_WITHIN", target: wireSessionLocator(this.#session, container, "expectOffsetWithin")}, expected, options); }
+  async expectRelativeBoxes(other: Locator | string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "RELATIVE_BOXES", target: wireSessionLocator(this.#session, other, "expectRelativeBoxes")}, expected, options); }
+  async expectGapBetween(other: Locator | string, expected: ExpectedValue, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "GAP_BETWEEN", target: wireSessionLocator(this.#session, other, "expectGapBetween")}, expected, options); }
+  async expectDocumentOrder(other: Locator | string, expected: DocumentOrder, options: WaitOptions = {}): Promise<AssertionResult> { return await this.#domAssert({kind: "DOCUMENT_ORDER", target: wireSessionLocator(this.#session, other, "expectDocumentOrder")}, expected, options); }
   async expectAbove(other: Locator | string, options: WaitOptions = {}): Promise<AssertionResult> { return await this.expectGeometry("above", other, options); }
   async expectBelow(other: Locator | string, options: WaitOptions = {}): Promise<AssertionResult> { return await this.expectGeometry("below", other, options); }
   async expectLeftOf(other: Locator | string, options: WaitOptions = {}): Promise<AssertionResult> { return await this.expectGeometry("leftOf", other, options); }
@@ -1779,10 +1779,10 @@ class ClientLocator implements Locator {
 
   async boundingBox(options: WaitOptions = {}): Promise<Box> { return await this.#domRead<Box>({kind: "BOUNDING_BOX"}, options); }
   async scrollOffset(options: WaitOptions = {}): Promise<ScrollOffset> { return await this.#domRead<ScrollOffset>({kind: "SCROLL_OFFSET"}, options); }
-  async offsetWithin(container: Locator | string, options: WaitOptions = {}): Promise<Offset> { return await this.#domRead<Offset>({kind: "OFFSET_WITHIN", target: wireLocator(container)}, options); }
-  async relativeBoxes(other: Locator | string, options: WaitOptions = {}): Promise<BoxPair> { return await this.#domRead<BoxPair>({kind: "RELATIVE_BOXES", target: wireLocator(other)}, options); }
-  async gapBetween(other: Locator | string, options: WaitOptions = {}): Promise<BoxDelta> { return await this.#domRead<BoxDelta>({kind: "GAP_BETWEEN", target: wireLocator(other)}, options); }
-  async documentOrder(other: Locator | string, options: WaitOptions = {}): Promise<DocumentOrder> { return await this.#domRead<DocumentOrder>({kind: "DOCUMENT_ORDER", target: wireLocator(other)}, options); }
+  async offsetWithin(container: Locator | string, options: WaitOptions = {}): Promise<Offset> { return await this.#domRead<Offset>({kind: "OFFSET_WITHIN", target: wireSessionLocator(this.#session, container, "offsetWithin")}, options); }
+  async relativeBoxes(other: Locator | string, options: WaitOptions = {}): Promise<BoxPair> { return await this.#domRead<BoxPair>({kind: "RELATIVE_BOXES", target: wireSessionLocator(this.#session, other, "relativeBoxes")}, options); }
+  async gapBetween(other: Locator | string, options: WaitOptions = {}): Promise<BoxDelta> { return await this.#domRead<BoxDelta>({kind: "GAP_BETWEEN", target: wireSessionLocator(this.#session, other, "gapBetween")}, options); }
+  async documentOrder(other: Locator | string, options: WaitOptions = {}): Promise<DocumentOrder> { return await this.#domRead<DocumentOrder>({kind: "DOCUMENT_ORDER", target: wireSessionLocator(this.#session, other, "documentOrder")}, options); }
   async computedStyle(name: string, options: WaitOptions = {}): Promise<string> { return await this.#domRead<string>({kind: "COMPUTED_STYLE", name}, options); }
   async computedStyleNumber(name: string, options: WaitOptions = {}): Promise<number> { return await this.#domRead<number>({kind: "COMPUTED_STYLE_NUMBER", name}, options); }
 
@@ -1839,7 +1839,7 @@ class ClientLocator implements Locator {
   #combine(kind: "AND" | "OR", other: Locator | string): ClientLocator {
     return new ClientLocator(this.#session, {
       kind,
-      operands: [this.#locator, wireLocator(other)],
+      operands: [this.#locator, wireSessionLocator(this.#session, other, "and/or")],
       match: "EXACT",
       first: false,
     }, this.#realistic);

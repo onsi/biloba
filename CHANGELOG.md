@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- TypeScript: methods that take a second locator (the geometry, relation, gap, document-order, and offset assertions and reads, `dragTo`, `scrollIntoView({within})`, and `and`/`or`/`within`/`notWithin`/`filter({has, notHas})`) refuse one from another session instead of evaluating it in this one.
 - Go and TypeScript: a radio's group is now found the way the browser finds it - the radios with the same `name` and form owner in the same document, shadow root, or `>>>` frame - for `GetValue`, `SetValue`, and realistic `SetValue`. Same-named groups in two forms no longer collide, an unnamed radio is a group of its own, a radio with no `value` attribute has the value `"on"`, and values with quotes or backslashes work. A realistic `SetValue` also decides whether to click after the radio has stopped moving, so a radio that became selected meanwhile is left alone.
 - Go and TypeScript: a control disabled by an enclosing `<fieldset disabled>` is now treated as disabled. `Click`, `SetValue`, `BeEnabled`, and the realistic actions refuse it, as they already refused a control with its own `disabled` attribute (the fieldset's first `<legend>` stays exempt, as in the browser).
 - Go and TypeScript: `ValueLabel`/`optionLabel` and the label reads (`GetValueLabel`, `selectedLabel()`, ...) use the option's `label` attribute when it has one, which is what the browser displays, and its text otherwise. An option such as `<option label="Sonnet">internal</option>` is now selected by `"Sonnet"`, not by `"internal"`.

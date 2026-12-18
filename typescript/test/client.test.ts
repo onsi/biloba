@@ -405,6 +405,42 @@ describe("Biloba TypeScript client", () => {
     expect(requests.filter(({method}) => method === "Dom")).toHaveLength(0);
   });
 
+  it("rejects a secondary locator owned by another session before sending", async () => {
+    browser = await connectClient();
+    const first = await browser.openSession();
+    const second = await browser.openSession();
+    const foreign = second.locator("#twin");
+    const here = first.locator("#here");
+    const rejected: Array<[string, () => Promise<unknown>]> = [
+      ["expectGeometry", () => here.expectGeometry("above" as never, foreign)],
+      ["expectOffsetWithin", () => here.expectOffsetWithin(foreign, {} as never)],
+      ["expectRelativeBoxes", () => here.expectRelativeBoxes(foreign, {} as never)],
+      ["expectGapBetween", () => here.expectGapBetween(foreign, {} as never)],
+      ["expectDocumentOrder", () => here.expectDocumentOrder(foreign, "before" as never)],
+      ["offsetWithin", () => here.offsetWithin(foreign)],
+      ["relativeBoxes", () => here.relativeBoxes(foreign)],
+      ["gapBetween", () => here.gapBetween(foreign)],
+      ["documentOrder", () => here.documentOrder(foreign)],
+      ["dragTo", () => here.dragTo(foreign)],
+      ["scrollIntoView within", () => here.scrollIntoView({within: foreign})],
+    ];
+    for (const [name, call] of rejected) {
+      await expect(call(), name).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("different session")});
+    }
+    const composed: Array<[string, () => unknown]> = [
+      ["and", () => here.and(foreign)],
+      ["or", () => here.or(foreign)],
+      ["within", () => here.within(foreign)],
+      ["notWithin", () => here.notWithin(foreign)],
+      ["filter has", () => here.filter({has: foreign})],
+      ["filter notHas", () => here.filter({notHas: foreign})],
+    ];
+    for (const [name, call] of composed) {
+      expect(call, name).toThrow(expect.objectContaining({code: "INVALID_ARGUMENT"}));
+    }
+    expect(requests.filter(({method}) => method === "Dom" || method === "DragTo")).toHaveLength(0);
+  });
+
   it("keeps a session usable when close is rejected by active eventful work", async () => {
     browser = await connectClient();
     const session = await browser.openSession();
