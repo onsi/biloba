@@ -232,7 +232,7 @@ if (!window["_biloba"]) {
     let sel = (s) => {
         if (typeof s == "string") {
             if (s.charAt(0) == "x") {
-                return document.evaluate(s.slice(1), document, null, XPathResult.ANY_UNORDERED_NODE_TYPE, null).singleNodeValue
+                return document.evaluate(s.slice(1), document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
             }
             if (s.charAt(0) == "a") {
                 let ns = locate(notPseudo(JSON.parse(s.slice(1))))
@@ -250,7 +250,7 @@ if (!window["_biloba"]) {
     let selEach = (s) => {
         if (typeof s == "string") {
             if (s.charAt(0) == "x") {
-                let xPathResult = document.evaluate(s.slice(1), document, null, XPathResult.UNORDERED_NODE_ITERATOR_TYPE, null)
+                let xPathResult = document.evaluate(s.slice(1), document, null, XPathResult.ORDERED_NODE_ITERATOR_TYPE, null)
                 const nodes = [];
                 for (let node = xPathResult.iterateNext(); node != null; node = xPathResult.iterateNext()) nodes.push(node)
                 return nodes
@@ -589,7 +589,9 @@ if (!window["_biloba"]) {
     // measurePoint reports an element's centroid in this SESSION'S viewport coordinates, plus whether
     // that point is in the viewport, is hittable (the element/descendant is topmost there), and whether
     // the element is enabled.  It does NOT scroll - callers scroll first.  A tab session that explicitly
-    // pierces a same-origin iframe still walks from the element back to the session window.  A frame
+    // pierces a same-origin iframe still walks from the element back to the session window, and on each
+    // step requires the translated point to land on the frame owner in the parent document, so an
+    // overlay over the iframe makes the element not hittable.  A frame
     // session stops at its own window, leaving its one frame-owner translation to the CDP side.
     let measurePoint = (n) => {
         let doc = n.ownerDocument, view = doc.defaultView
@@ -611,6 +613,9 @@ if (!window["_biloba"]) {
                 cx += fr.left + fe.clientLeft
                 cy += fr.top + fe.clientTop
                 view = view.parent
+                // the point is hittable in the frame's own document, but the parent document may paint
+                // something else over the frame there: it must be the frame owner (or inside it) too
+                if (hittable) { let over = hitTest(fe.ownerDocument, cx, cy); hittable = !!over && composedContains(fe, over) }
             }
         } catch (e) { translatable = false } // cross-origin frame: cannot translate
         let inViewport = translatable && cx >= 0 && cy >= 0 && cx <= window.innerWidth && cy <= window.innerHeight
@@ -1027,6 +1032,8 @@ if (!window["_biloba"]) {
         let resolve = () => {
             let n = sel(s)
             if (!n) return notFound(s)
+            // the page can change what the subject is while we wait: a radio today, something else later
+            if (n.type !== "radio") return rErr("the DOM element is no longer a radio input" + ann(s))
             for (let check of [b.isVisible, b.isEnabled]) {
                 let c = check(n)
                 if (!c.success) return rErr(c.guard + ann(s))
@@ -1057,13 +1064,17 @@ if (!window["_biloba"]) {
             if (label !== null) {
                 let o = [...n.options].find(o => optionLabel(o) == label)
                 if (!o) return rErr(`Select input does not have option with label "${label}"`)
-                v = o.value
+                n.focus()
+                // a label names one option: select that option, not the first one that shares its value
+                n.selectedIndex = o.index
+                n.blur()
             } else if (!n.querySelector(`[value="${v}"]`)) {
                 return rErr(`Select input does not have option with value "${v}"`)
+            } else {
+                n.focus()
+                n.value = v
+                n.blur()
             }
-            n.focus()
-            n.value = v
-            n.blur()
         } else if (n.type == "checkbox") {
             if (typeof v != "boolean") return rErr("Checkboxes only accept boolean values")
             n.focus()

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Realistic radios the page changes while they scroll into view</title>
+</head>
+<body>
+  <h1 id="heading">Races</h1>
+  <div style="height: 3000px">spacer, so a realistic action has to scroll to the radios below</div>
+
+  <div id="race-radios">
+    <label><input id="race-p" type="radio" name="race" value="p"> P</label>
+    <label><input id="race-q" type="radio" name="race" value="q" data-gen="1"> Q</label>
+  </div>
+
+  <script>
+    // every click Chrome itself sent (isTrusted), as "id@generation": a replaced element carries a new
+    // data-gen, so a click on the obsolete one is told apart from a click on its replacement
+    window.trustedClicks = [];
+    document.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      let t = e.composedPath()[0];
+      window.trustedClicks.push(t.id + '@' + (t.dataset.gen || ''));
+    }, true);
+    // a spec sets window.onScrollOnce to a function the page runs when Biloba's scroll lands, which is
+    // before it has finished waiting for the radios to stop moving
+    window.onScrollOnce = null;
+    window.addEventListener('scroll', () => {
+      let f = window.onScrollOnce;
+      window.onScrollOnce = null;
+      if (f) f();
+    });
+  </script>
+</body>
+</html>

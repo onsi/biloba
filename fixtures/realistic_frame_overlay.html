@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Realistic click through a frame</title>
+</head>
+<body style="margin: 0">
+  <!-- a same-origin iframe with an element of the parent document laid over it: the frame's own hit test
+       sees nothing in the way, the parent page paints the overlay on top -->
+  <div style="position: relative; display: inline-block; margin: 20px">
+    <iframe id="frame" src="realistic_frame_overlay_child.html" width="300" height="120" style="border: 1px solid black"></iframe>
+    <div id="overlay" style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.2)"></div>
+  </div>
+
+  <script>
+    // every click Chrome itself sent (isTrusted), by the id of the element it landed on: the child
+    // page adds its own, prefixed with "frame:"
+    window.trustedClicks = [];
+    document.addEventListener('click', (e) => { if (e.isTrusted) window.trustedClicks.push(e.composedPath()[0].id); }, true);
+  </script>
+</body>
+</html>

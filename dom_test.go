@@ -470,6 +470,30 @@ var _ = Describe("DOM manipulators and matchers", func() {
 				Eventually("#model").Should(b.Exist())
 			})
 
+			Describe("selecting by label among options that share a value", func() {
+				It("selects the option the label names, not the first with its value", func() {
+					b.SetValue("#dup-values", b.ValueLabel("Second X"))
+					Ω(b.GetValueLabel("#dup-values")).Should(Equal("Second X"))
+					Ω(b.GetProperty("#dup-values", "selectedIndex")).Should(BeNumerically("==", 1))
+					b.SetValue("#dup-values", b.ValueLabel("First X"))
+					Ω(b.GetProperty("#dup-values", "selectedIndex")).Should(BeNumerically("==", 0))
+				})
+
+				It("tells apart options whose value is empty", func() {
+					b.SetValue("#dup-empty", b.ValueLabel("Nothing at all"))
+					Ω(b.GetValueLabel("#dup-empty")).Should(Equal("Nothing at all"))
+					Ω(b.GetValue("#dup-empty")).Should(Equal(""))
+					Ω(b.GetProperty("#dup-empty", "selectedIndex")).Should(BeNumerically("==", 1))
+					b.SetValue("#dup-empty", b.ValueLabel("Pick one"))
+					Ω(b.GetProperty("#dup-empty", "selectedIndex")).Should(BeNumerically("==", 0))
+				})
+
+				It("selects the options the labels name in a multiple select", func() {
+					b.SetValue("#dup-team", []any{b.ValueLabel("Second X"), b.ValueLabel("Why")})
+					Ω(b.GetValueLabel("#dup-team")).Should(Equal([]string{"Second X", "Why"}))
+				})
+			})
+
 			Describe("GetValueLabel", func() {
 				It("returns the selected option's normalized label for a single select", func() {
 					Ω(b.GetValueLabel("#model")).Should(Equal("Sonnet 4.6"))

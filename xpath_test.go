@@ -194,3 +194,29 @@ var _ = DescribeTable("RelativeXPath() passes already-formed expressions through
 	Entry("relative path", "./li", "./li"),
 	Entry("parenthesized ordinal", "(./li)[1]", "(./li)[1]"),
 )
+
+var _ = Describe("XPath results come back in document order", func() {
+	// a union written in reverse document order: the browser's unordered evaluation may hand back either
+	reversed := func() biloba.XPath { return b.XPath("//p[@id='c'] | //p[@id='a'] | //p[@id='b']") }
+
+	BeforeEach(func() {
+		b.Navigate(fixtureServer + "/xpath_order.html")
+		Eventually("#a").Should(b.Exist())
+	})
+
+	It("acts on the first match in document order", func() {
+		Ω(b.GetInnerText(reversed())).Should(Equal("Alpha"))
+	})
+
+	It("lists every match in document order", func() {
+		Ω(b.CurrentInnerTextForEach(reversed())).Should(Equal([]string{"Alpha", "Beta", "Gamma"}))
+		Ω(reversed()).Should(b.EachHaveInnerText("Alpha", "Beta", "Gamma"))
+	})
+
+	It("expands an AllMatches slot in document order", func() {
+		boxes := b.GetBoundingBoxes(b.AllMatches(reversed()))
+		Ω(boxes).Should(HaveLen(3))
+		Ω(boxes[0].Top).Should(BeNumerically("<", boxes[1].Top))
+		Ω(boxes[1].Top).Should(BeNumerically("<", boxes[2].Top))
+	})
+})

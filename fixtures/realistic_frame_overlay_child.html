@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>The framed page</title>
+</head>
+<body style="margin: 0">
+  <button id="in-btn">Inside</button>
+  <span id="in-result">no</span>
+  <div id="in-radios">
+    <label><input id="pick-one" type="radio" name="pick" value="one"> One</label>
+    <label><input id="pick-two" type="radio" name="pick" value="two"> Two</label>
+  </div>
+
+  <script>
+    document.addEventListener('click', (e) => { if (e.isTrusted) parent.trustedClicks.push('frame:' + e.composedPath()[0].id); }, true);
+    document.getElementById('in-btn').addEventListener('click', () => (document.getElementById('in-result').textContent = 'clicked'));
+  </script>
+</body>
+</html>

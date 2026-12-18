@@ -50,6 +50,10 @@ const goFixtures = new Set([
   "/geometry_moving.html",
   "/realistic.html",
   "/pseudo_elements.html",
+  "/realistic_frame_overlay.html",
+  "/realistic_frame_overlay_child.html",
+  "/realistic_radio_races.html",
+  "/xpath_order.html",
 ]);
 
 // This is the only test that drives the real daemon against a real Chrome, so it fails loudly when
@@ -682,6 +686,98 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     });
   });
 
+  describe("realistic actions the page interferes with", () => {
+    let tab: Session;
+    const fast = {timeoutMs: 100, intervalMs: 5};
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+
+    const trustedClicks = async () => await tab.evaluate<string[]>("window.trustedClicks");
+
+    describe("through a same-origin frame the page covers", () => {
+      beforeEach(async () => {
+        await tab.navigate(`${baseUrl}/realistic_frame_overlay.html`);
+        await tab.locator("#frame >>> #in-btn").expectVisible();
+      });
+
+      it("refuses to click an element, and clicks it once the cover is gone", async () => {
+        const failure = await tab.locator("#frame >>> #in-btn").realistic().click(fast).catch((error: unknown) => error);
+        expectTimedOutAction(failure, {locator: `locator("#frame >>> #in-btn")`, operation: "click"});
+        expect(await trustedClicks()).toEqual([]);
+        await tab.locator("#frame >>> #in-result").expectText("no");
+
+        await tab.evaluate("document.getElementById('overlay').remove()");
+        await tab.locator("#frame >>> #in-btn").realistic().click();
+        await tab.locator("#frame >>> #in-result").expectText("clicked");
+        expect(await trustedClicks()).toEqual(["frame:in-btn"]);
+      });
+
+      it("refuses to click a radio, and clicks it once the cover is gone", async () => {
+        const failure = await tab.locator("#frame >>> input").realistic().setValue("two", fast).catch((error: unknown) => error);
+        expectTimedOutAction(failure, {locator: `locator("#frame >>> input")`, operation: "setValue"});
+        expect(await trustedClicks()).toEqual([]);
+        expect(await tab.locator("#frame >>> input").value()).toBeNull();
+
+        await tab.evaluate("document.getElementById('overlay').remove()");
+        await tab.locator("#frame >>> input").realistic().setValue("two");
+        expect(await tab.locator("#frame >>> input").value()).toBe("two");
+        expect(await trustedClicks()).toEqual(["frame:pick-two"]);
+      });
+    });
+
+    describe("radios the page changes while they scroll into view", () => {
+      beforeEach(async () => {
+        await tab.navigate(`${baseUrl}/realistic_radio_races.html`);
+        await tab.locator("#race-q").expectVisible(); // below the fold, but laid out
+      });
+      const onScroll = (js: string) => tab.evaluate(`window.onScrollOnce = () => {${js}}`);
+
+      it("sends no click when the page selects the radio during the stability wait", async () => {
+        await onScroll("document.getElementById('race-q').checked = true");
+        await tab.locator("#race-p").realistic().setValue("q");
+        expect(await tab.locator("#race-p").value()).toBe("q");
+        expect(await trustedClicks()).toEqual([]);
+      });
+
+      it("never clicks a radio the page replaced during the stability wait, and clicks its replacement", async () => {
+        await onScroll("let old = document.getElementById('race-q'), fresh = old.cloneNode(true); fresh.dataset.gen = '2'; old.replaceWith(fresh)");
+        await tab.locator("#race-p").realistic().setValue("q");
+        expect(await tab.locator("#race-p").value()).toBe("q");
+        expect(await trustedClicks()).toEqual(["race-q@2"]);
+      });
+
+      it("sends no click when the subject stopped being a radio during the stability wait", async () => {
+        await onScroll("document.getElementById('race-p').type = 'checkbox'");
+        const failure = await tab.locator("#race-p").realistic().setValue("q", {timeoutMs: 200, intervalMs: 5}).catch((error: unknown) => error);
+        expect(failure).toMatchObject({code: "TIMEOUT"});
+        expect(await trustedClicks()).toEqual([]);
+        expect(await tab.evaluate("document.getElementById('race-q').checked")).toBe(false);
+      });
+    });
+  });
+
+  describe("XPath results in document order", () => {
+    let tab: Session;
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => { await tab.navigate(`${baseUrl}/xpath_order.html`); });
+
+    // a union written in reverse document order: unordered evaluation may hand back either
+    const reversed = () => tab.xpath(xpath("//p[@id='c'] | //p[@id='a'] | //p[@id='b']"));
+
+    it("acts on the first match in document order, and lists every match in it", async () => {
+      expect(await reversed().innerText()).toBe("Alpha");
+      expect(await reversed().currentInnerTexts()).toEqual(["Alpha", "Beta", "Gamma"]);
+    });
+
+    it("expands an allMatches slot in document order", async () => {
+      const boxes = await tab.boundingBoxes([allMatches(reversed())]);
+      expect(boxes.map((box) => box.top)).toEqual([...boxes.map((box) => box.top)].sort((a, b) => a - b));
+      expect(boxes).toHaveLength(3);
+    });
+  });
+
   describe("typed keys", () => {
     // fixtures/key_events.html, the page keyboard_test.go types into
     const events = async (on: Session) => await on.evaluate<string[]>(`[...document.querySelectorAll("#events li")].map(li => li.innerText)`);
@@ -819,6 +915,18 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await tab.locator("#labelled").selectOption(optionLabel("Haiku 4.5"));
       expect(await tab.locator("#labelled").value()).toBe("fast");
       await expect(tab.locator("#labelled").selectOption(optionLabel("Internal smart text"), {mode: "immediate"})).rejects.toMatchObject({daemonDetail: expect.stringContaining(`does not have option with label "Internal smart text"`)});
+    });
+
+    it("selects the option a label names among options that share a value, even an empty one", async () => {
+      const selectedIndex = (selector: string) => tab.evaluate<number>(`document.querySelector(${JSON.stringify(selector)}).selectedIndex`);
+      await tab.locator("#dup-values").selectOption(optionLabel("Second X"));
+      expect(await tab.locator("#dup-values").selectedLabel()).toBe("Second X");
+      expect(await selectedIndex("#dup-values")).toBe(1);
+      await tab.locator("#dup-empty").selectOption(optionLabel("Nothing at all"));
+      expect(await tab.locator("#dup-empty").selectedLabel()).toBe("Nothing at all");
+      expect(await selectedIndex("#dup-empty")).toBe(1);
+      await tab.locator("#dup-team").setValue([optionLabel("Second X"), optionLabel("Why")]);
+      expect(await tab.locator("#dup-team").selectedLabel()).toEqual(["Second X", "Why"]);
     });
 
     it("answers an empty label for a select with nothing selected", async () => {

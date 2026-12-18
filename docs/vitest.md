@@ -248,7 +248,7 @@ A frame handle records its own document's console messages, page errors, and req
 
 `frame.captureScreenshot()` and a page-level `frame.expectScreenshot()` capture the frame's viewport, and a `clip` is a region of the frame's viewport; element screenshots and masks work inside the frame. Chrome can only capture top-level targets, so screenshots on an out-of-process frame's handle fail with `INVALID_ARGUMENT`; capture the iframe element from the owning session instead.
 
-An iframe with no `src`, or with a `srcdoc`, shares the page's origin, so it is not listed here: reach into it with `>>>`.
+An iframe with no `src`, or with a `srcdoc`, shares the page's origin, so it is not listed here: reach into it with `>>>`. A realistic action through `>>>` checks that the translated point lands on the iframe in the embedding page too, so an overlay in the page that covers a same-origin iframe is refused, like one inside the frame.
 
 If several frames match a `waitForFrame()` query, it returns a ready match without waiting for other renderers. Use a specific URL, title, or `has` locator when you need a particular frame.
 
@@ -310,7 +310,7 @@ const languageList = xpath("ul").withChildMatching(
 await session.xpath(languageList).expectVisible();
 ```
 
-The builder includes attributes, text, boolean predicates, tree axes, sibling axes, and XPath's one-based `first()`/`nth(position)`/`last()` positions. Locator-level `.nth(index)` remains zero-based after the expression is bound with `session.xpath(...)`.
+The builder includes attributes, text, boolean predicates, tree axes, sibling axes, and XPath's one-based `first()`/`nth(position)`/`last()` positions. Locator-level `.nth(index)` remains zero-based after the expression is bound with `session.xpath(...)`. An expression that matches several elements yields them in document order, whatever order it names them in, so a union such as `//p[@id='b'] | //p[@id='a']` acts on `#a` first when `#a` comes first.
 
 ### Acting and asserting
 
@@ -327,7 +327,7 @@ await session.locator("a.home").expectAttribute("href", "/");
 await session.getByRole("heading", {name: "Dashboard"}).expectVisible();
 ```
 
-A `<select>` is set with `selectOption`, by the option's `value` or, with `optionLabel`, by its visible label.  `selectOption` takes one choice, so a `<select multiple>` is set with `setValue` and an array of values and labels.  `expectValue` and `value()` read the chosen option's `value`; `expectSelectedLabel` and `selectedLabel()` read its label.  A single select gives a string (`""` when nothing is selected) and a `<select multiple>` an array of strings in document order. Pointing the label reads at anything but a `<select>` is an error naming the element. `currentSelectedLabels()` snapshots every match without polling.
+A `<select>` is set with `selectOption`, by the option's `value` or, with `optionLabel`, by its visible label.  `selectOption` takes one choice, so a `<select multiple>` is set with `setValue` and an array of values and labels.  A label names one option: when several options share a value, even an empty one, `optionLabel("Second")` selects the option labelled "Second", not the first with that value.  `expectValue` and `value()` read the chosen option's `value`; `expectSelectedLabel` and `selectedLabel()` read its label.  A single select gives a string (`""` when nothing is selected) and a `<select multiple>` an array of strings in document order. Pointing the label reads at anything but a `<select>` is an error naming the element. `currentSelectedLabels()` snapshots every match without polling.
 
 ```ts
 await session.locator("#model").selectOption(optionLabel("Sonnet"));

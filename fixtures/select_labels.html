@@ -45,6 +45,23 @@
         <option value="c" label="Gamma" selected>third</option>
     </select>
 
+    <!-- options that share a value: a label names one of them, whichever value it carries -->
+    <select id="dup-values">
+        <option value="x">First X</option>
+        <option value="x">Second X</option>
+        <option value="y">Why</option>
+    </select>
+    <select id="dup-empty">
+        <option value="">Pick one</option>
+        <option value="">Nothing at all</option>
+        <option value="z">Zed</option>
+    </select>
+    <select id="dup-team" multiple>
+        <option value="x">First X</option>
+        <option value="x">Second X</option>
+        <option value="y">Why</option>
+    </select>
+
     <input id="text-input" type="text" value="hello">
     <div id="not-a-select">hi</div>
 </body>

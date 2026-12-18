@@ -405,6 +405,77 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 	})
 
+	Describe("realistic actions through a same-origin frame", func() {
+		trustedClicks := func() string { return b.Run("window.trustedClicks.join(',')").(string) }
+
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/realistic_frame_overlay.html")
+			Eventually("#frame >>> #in-btn").Should(b.Exist())
+		})
+
+		It("refuses to click an element when the page covers the frame, and clicks it once the cover is gone", func() {
+			b.Realistic().WithTimeout(time.Millisecond * 60).Click("#frame >>> #in-btn")
+			ExpectFailures(ContainSubstring("Timed out after"))
+			Expect(trustedClicks()).To(BeEmpty()) // neither the overlay nor the framed button was clicked
+			Expect("#frame >>> #in-result").To(b.HaveInnerText("no"))
+
+			b.Run(`document.getElementById('overlay').remove()`)
+			b.Realistic().Click("#frame >>> #in-btn")
+			Expect("#frame >>> #in-result").To(b.HaveInnerText("clicked"))
+			Expect(trustedClicks()).To(Equal("frame:in-btn"))
+		})
+
+		It("refuses to click a radio when the page covers the frame, and clicks it once the cover is gone", func() {
+			b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#frame >>> input", "two")
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("to be value-settable (realistically)"),
+			))
+			Expect(trustedClicks()).To(BeEmpty())
+			Expect(b.GetValue("#frame >>> input")).To(BeNil())
+
+			b.Run(`document.getElementById('overlay').remove()`)
+			b.Realistic().SetValue("#frame >>> input", "two")
+			Expect(b.GetValue("#frame >>> input")).To(Equal("two"))
+			Expect(trustedClicks()).To(Equal("frame:pick-two"))
+		})
+	})
+
+	Describe("realistic radios the page changes while they scroll into view", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/realistic_radio_races.html")
+			Eventually("#race-q").Should(b.Exist())
+		})
+
+		trustedClicks := func() string { return b.Run("window.trustedClicks.join(',')").(string) }
+		onScroll := func(js string) { b.Run("window.onScrollOnce = () => {" + js + "}") }
+
+		It("sends no click when the page selects the radio during the stability wait", func() {
+			onScroll(`document.getElementById('race-q').checked = true`)
+			b.Realistic().SetValue("#race-p", "q")
+			Expect(b.GetValue("#race-p")).To(Equal("q"))
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+
+		It("never clicks a radio the page replaced during the stability wait, and clicks its replacement", func() {
+			onScroll(`
+				let old = document.getElementById('race-q'), fresh = old.cloneNode(true)
+				fresh.dataset.gen = '2'
+				old.replaceWith(fresh)`)
+			b.Realistic().SetValue("#race-p", "q")
+			Expect(b.GetValue("#race-p")).To(Equal("q"))
+			Expect(trustedClicks()).To(Equal("race-q@2")) // the obsolete race-q@1 was never clicked
+		})
+
+		It("sends no click when the subject stopped being a radio during the stability wait", func() {
+			onScroll(`document.getElementById('race-p').type = 'checkbox'`)
+			b.Realistic().WithTimeout(time.Millisecond * 200).SetValue("#race-p", "q")
+			ExpectFailures(ContainSubstring("Timed out after"))
+			Expect(trustedClicks()).To(BeEmpty())
+			Expect("#race-q").NotTo(b.BeChecked())
+		})
+	})
+
 	Describe("realistic Hover", func() {
 		It("activates real CSS :hover, revealing a submenu - unlike plain Hover", func() {
 			// plain Hover fires synthetic events but does not activate CSS :hover

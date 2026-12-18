@@ -101,7 +101,7 @@ await session.locator("a.home").expectAttribute("href", "/"); // {exact?: boolea
 await session.getByRole("heading", {name: "Dashboard"}).expectVisible();
 ```
 
-A `<select>`: `selectOption("value")` or `selectOption(optionLabel("Sonnet"))` sets it (one choice; a `<select multiple>` takes `setValue(["data", optionLabel("Captain Picard")])`); `expectValue(...)`/`value()` read the chosen option's `value`, and `expectSelectedLabel(...)`/`selectedLabel()` its visible label (a string, or `string[]` in document order for `<select multiple>`; `currentSelectedLabels()` snapshots every match). The label reads fail on anything that is not a `<select>`.
+A `<select>`: `selectOption("value")` or `selectOption(optionLabel("Sonnet"))` sets it (one choice; a `<select multiple>` takes `setValue(["data", optionLabel("Captain Picard")])`); `expectValue(...)`/`value()` read the chosen option's `value`, and `expectSelectedLabel(...)`/`selectedLabel()` its visible label (a string, or `string[]` in document order for `<select multiple>`; `currentSelectedLabels()` snapshots every match). The label reads fail on anything that is not a `<select>`. A label names one option, so options that share a value (even an empty one) are told apart.
 
 ```ts
 await session.locator("#model").selectOption(optionLabel("Sonnet"));
@@ -131,7 +131,7 @@ await session.getByTestId("card").realistic().dragTo(session.getByTestId("column
 await session.getByTestId("menu").realistic().hover();
 ```
 
-The realistic track also covers click variants, tap, and wheel input. Realistic `setValue()` types into text inputs and clicks checkboxes and radios (a covered radio is refused); a `<select>` is set in the page, since a native picker can't be driven by a pointer. The fast default keeps find-and-act atomic in the page runtime.
+The realistic track also covers click variants, tap, and wheel input. Realistic `setValue()` types into text inputs and clicks checkboxes and radios (a covered radio is refused, including by a page overlay over a same-origin `>>>` iframe); a `<select>` is set in the page, since a native picker can't be driven by a pointer. The fast default keeps find-and-act atomic in the page runtime.
 
 `locator.type(keys, {modifiers})` and `session.sendKeys(keys, {modifiers})` send real key events (`Keys.Enter` and the other named keys come from `biloba`). A key sent with `"Control"`, `"Alt"`, or `"Meta"` held is a shortcut: `keydown`/`keyup` fire with the flag set, but there is no `keypress` and no text is typed, so `type("a", {modifiers: ["Meta"]})` leaves an input's value alone. `"Shift"` alone still types. To type a character Option makes on macOS, send the character itself.
 
