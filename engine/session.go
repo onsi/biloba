@@ -947,7 +947,7 @@ func (s *Session) actionablePointIn(ctx context.Context, response HandlerRespons
 	x, xOK := number(point["x"])
 	y, yOK := number(point["y"])
 	if !xOK || !yOK || point["enabled"] != true || point["inViewport"] != true || point["hittable"] != true {
-		return actionPoint{}, &Error{Code: CodeActionFailed, Operation: "resolve pointer target", Message: "element is not actionable"}
+		return actionPoint{}, notActionable(point)
 	}
 	translated, reachable, err := s.translatePointerPoint(ctx, actionPoint{x: x, y: y})
 	if err != nil {
@@ -957,6 +957,16 @@ func (s *Session) actionablePointIn(ctx context.Context, response HandlerRespons
 		return actionPoint{}, frameObscuredError()
 	}
 	return translated, nil
+}
+
+// notActionable is the refusal for a point a real click would not reach, carrying the reason biloba.js
+// measured with it.
+func notActionable(point map[string]any) error {
+	message := "element is not actionable"
+	if reason, _ := point["reason"].(string); reason != "" {
+		message = reason
+	}
+	return &Error{Code: CodeActionFailed, Operation: "resolve pointer target", Message: message}
 }
 
 // registerBilobaOnNewDocument hands Chrome the script to run at the start of every document of a tab.

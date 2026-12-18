@@ -44,6 +44,23 @@ type clickPoint struct {
 	inViewport bool
 	hittable   bool
 	enabled    bool
+	// reason says why a real click here would be refused ("" when it would not be), as biloba.js measured it
+	reason string
+}
+
+// refusal is the error that carries why a real click at the point would be refused, or nil when it
+// would not be.  Returned as (false, refusal) a polling matcher retries it and the timeout shows the
+// last one; Immediate() fails with it at once.  It names the selector because Gomega's report of a
+// matcher's error does not.
+func (pt clickPoint) refusal(selector any) error {
+	if pt.enabled && pt.inViewport && pt.hittable {
+		return nil
+	}
+	reason := pt.reason
+	if reason == "" {
+		reason = "a real click there would be refused"
+	}
+	return fmt.Errorf("%v is not actionable: %s", selector, reason)
 }
 
 // pointFromResult decodes a measurePoint object returned by the browser into a clickPoint.
@@ -58,7 +75,13 @@ func pointFromResult(result any) (clickPoint, bool) {
 		inViewport: m["inViewport"] == true,
 		hittable:   m["hittable"] == true,
 		enabled:    m["enabled"] == true,
+		reason:     reasonOf(m),
 	}, true
+}
+
+func reasonOf(m map[string]any) string {
+	reason, _ := m["reason"].(string)
+	return reason
 }
 
 // scrollToStablePoint scrolls the element matching selector to the viewport center, waits for its
@@ -101,6 +124,9 @@ func (b *Biloba) tabClickPoint(pt clickPoint) (clickPoint, error) {
 	x, y, reachable, err := b.toTabPoint(pt.x, pt.y)
 	if err != nil {
 		return clickPoint{}, err
+	}
+	if pt.hittable && !reachable {
+		pt.reason = "the point is covered in the embedding document"
 	}
 	pt.x, pt.y, pt.hittable = x, y, pt.hittable && reachable
 	return pt, nil
@@ -176,8 +202,8 @@ func (b *Biloba) resolvePointerTarget(selector any, cfg pointerConfig) (float64,
 	if err != nil {
 		return 0, 0, false, err
 	}
-	if !pt.enabled || !pt.inViewport || !pt.hittable {
-		return 0, 0, false, nil
+	if err := pt.refusal(selector); err != nil {
+		return 0, 0, false, err
 	}
 	return pt.x, pt.y, true, nil
 }
@@ -329,7 +355,7 @@ func (b *Biloba) realisticScrollWheel(selector any, deltaX, deltaY float64) erro
 		return err
 	}
 	if !pt.inViewport || !pt.hittable {
-		return fmt.Errorf("element is not actionable (it is off-screen or obscured by another element)")
+		return pt.refusal(selector)
 	}
 	return b.runEngine("dispatch realistic scroll input", func(ctx context.Context) error {
 		return engine.ScrollWheelContext(ctx, pt.x, pt.y, deltaX, deltaY)
@@ -352,7 +378,10 @@ func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
 		},
 		Point: func(name string, response engine.HandlerResponse) (engine.Point, bool, error) {
 			pt, err := b.clickPointFrom(name, response.Result)
-			return engine.Point{X: pt.x, Y: pt.y}, err == nil && pt.enabled && pt.inViewport && pt.hittable, err
+			if err == nil {
+				err = pt.refusal(selector)
+			}
+			return engine.Point{X: pt.x, Y: pt.y}, err == nil, err
 		},
 		Click: func(pt engine.Point) error {
 			return b.runEngine("dispatch realistic mouse input", func(ctx context.Context) error {

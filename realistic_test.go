@@ -1,6 +1,7 @@
 package biloba_test
 
 import (
+	"github.com/onsi/biloba"
 	"strconv"
 	"strings"
 	"time"
@@ -114,9 +115,81 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			b.Realistic().WithTimeout(time.Millisecond * 60).Click("#covered-btn")
 			ExpectFailures(SatisfyAll(
 				ContainSubstring("Timed out after"),
-				ContainSubstring("to be clickable"),
+				ContainSubstring("#covered-btn is not actionable: hit-test at its centre"),
 			))
 			Expect("#covered-result").To(b.HaveInnerText("reset"))
+		})
+	})
+
+	Describe("saying why a realistic click was refused", func() {
+		var rb *biloba.Biloba
+		BeforeEach(func() { rb = b.Realistic().WithTimeout(time.Millisecond * 60) })
+
+		It("names the element covering the centre of the target", func() {
+			rb.Click("#covered-btn")
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("hit-test at its centre → viewport ("),
+				ContainSubstring("landed on div#cover, not the target; target rect "),
+				Not(ContainSubstring("ancestor")),
+			))
+		})
+
+		It("says it at once under Immediate, and for the matcher form", func() {
+			b.Realistic().Immediate().Click("#covered-btn")
+			ExpectFailures(SatisfyAll(ContainSubstring("#covered-btn is not actionable"), ContainSubstring("landed on div#cover, not the target")))
+
+			NewWithT(gt).Eventually("#covered-btn").WithTimeout(60 * time.Millisecond).Should(b.Realistic().Click())
+			ExpectFailures(ContainSubstring("landed on div#cover, not the target"))
+		})
+
+		It("names the element and the offset of a covered point, and the tap, double-click and right-click that share the check", func() {
+			rb.Tap("#covered-btn", b.At(3, 4))
+			rb.DblClick("#covered-btn", b.At(3, 4))
+			rb.RightClick("#covered-btn", b.At(3, 4))
+			ExpectFailures(
+				ContainSubstring("hit-test at offset (3,4) → viewport ("),
+				ContainSubstring("hit-test at offset (3,4) → viewport ("),
+				ContainSubstring("hit-test at offset (3,4) → viewport ("),
+			)
+		})
+
+		It("says an ancestor is what a rounded corner hit-tests to, rather than an overlay", func() {
+			rb.Click("#round-btn", b.At(2, 2))
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("hit-test at offset (2,2) → viewport ("),
+				ContainSubstring(`landed on div#round-wrap.round-wrap[data-testid="round-wrap"], not the target; target rect `),
+				ContainSubstring("(an ancestor of the target, likely a rounded corner, padding or a non-hit-testable part of the target at that point)"),
+				Not(ContainSubstring("pixel-snapped")), // 2px from the edge is not on it
+			))
+		})
+
+		It("says to move the offset inward when a point sits on the edge of an inline span", func() {
+			width := b.GetBoundingBox("#inline-span").Width
+			rb.Click("#inline-span", b.At(width+0.5, 4))
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("landed on p#inline-p, not the target"),
+				ContainSubstring("(an ancestor of the target"),
+				ContainSubstring("text and inline boxes hit-test against pixel-snapped bounds; move the offset inward"),
+			))
+		})
+
+		It("does not suggest the edge when the point is well inside the target", func() {
+			rb.Click("#covered-btn", b.At(10, 10))
+			ExpectFailures(SatisfyAll(ContainSubstring("landed on div#cover"), Not(ContainSubstring("pixel-snapped"))))
+		})
+
+		It("says the point is outside the viewport", func() {
+			rb.Click("#plain-btn", b.At(5000, 5))
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("the point is outside the viewport (it is at ("),
+			))
+		})
+
+		It("says the target is disabled", func() {
+			rb.Click("#disabled-btn")
+			ExpectFailures(SatisfyAll(ContainSubstring("#disabled-btn is not actionable: the target is disabled")))
 		})
 	})
 
@@ -315,7 +388,7 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#covered-radios input", "loose")
 			ExpectFailures(SatisfyAll(
 				ContainSubstring("Timed out after"),
-				ContainSubstring("to be value-settable (realistically)"),
+				ContainSubstring("#covered-radios input is not actionable: hit-test at its centre"),
 			))
 			Expect(b.GetValue("#covered-radios input")).To(Equal("snug"))
 			Expect(trustedClicks()).To(BeEmpty()) // refused, so nothing was clicked
@@ -429,9 +502,11 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		It("refuses a click and a tap at an offset, and acts on the enabled legend's button", func() {
 			rb := b.Realistic().WithTimeout(time.Millisecond * 60)
 			rb.Click("#locked-btn", b.At(5, 5))
-			ExpectFailures(ContainSubstring("Timed out after"))
+			ExpectFailures(SatisfyAll(ContainSubstring("Timed out after"), ContainSubstring("the target is disabled")))
 			rb.Tap("#locked-btn", b.At(5, 5))
-			ExpectFailures(ContainSubstring("Timed out after"))
+			ExpectFailures(SatisfyAll(ContainSubstring("Timed out after"), ContainSubstring("the target is disabled")))
+			rb.Click("#locked-btn")
+			ExpectFailures(ContainSubstring("the target is disabled"))
 			Expect(b.Run("window.trustedClicks.length")).To(BeNumerically("==", 0))
 			Expect("#result").To(b.HaveInnerText("none"))
 
@@ -450,7 +525,10 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 
 		It("refuses to click an element when the page covers the frame, and clicks it once the cover is gone", func() {
 			b.Realistic().WithTimeout(time.Millisecond * 60).Click("#frame >>> #in-btn")
-			ExpectFailures(ContainSubstring("Timed out after"))
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("the point is covered in the embedding document by div#overlay"),
+			))
 			Expect(trustedClicks()).To(BeEmpty()) // neither the overlay nor the framed button was clicked
 			Expect("#frame >>> #in-result").To(b.HaveInnerText("no"))
 
@@ -493,7 +571,7 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#frame >>> input", "two")
 			ExpectFailures(SatisfyAll(
 				ContainSubstring("Timed out after"),
-				ContainSubstring("to be value-settable (realistically)"),
+				ContainSubstring("the point is covered in the embedding document by div#overlay"),
 			))
 			Expect(trustedClicks()).To(BeEmpty())
 			Expect(b.GetValue("#frame >>> input")).To(BeNil())

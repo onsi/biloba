@@ -662,7 +662,7 @@ if (!window["_biloba"]) {
         let ly = at ? rect.top + at.y : inLocalViewport ? (vy0 + vy1) / 2 : rect.top + rect.height / 2
         let top = inLocalViewport ? hitTest(doc, lx, ly) : null
         let hittable = !!top && composedContains(n, top)
-        let cx = lx, cy = ly, translatable = inLocalViewport
+        let cx = lx, cy = ly, translatable = inLocalViewport, frameCover = null
         try {
             while (view && view !== window && view.frameElement) {
                 let fe = view.frameElement, fr = fe.getBoundingClientRect()
@@ -671,11 +671,33 @@ if (!window["_biloba"]) {
                 view = view.parent
                 // the point is hittable in the frame's own document, but the parent document may paint
                 // something else over the frame there: it must be the frame owner (or inside it) too
-                if (hittable) { let over = hitTest(fe.ownerDocument, cx, cy); hittable = !!over && composedContains(fe, over) }
+                if (hittable) { let over = hitTest(fe.ownerDocument, cx, cy); hittable = !!over && composedContains(fe, over); if (!hittable) frameCover = over }
             }
         } catch (e) { translatable = false } // cross-origin frame: cannot translate
         let inViewport = translatable && cx >= 0 && cy >= 0 && cx <= window.innerWidth && cy <= window.innerHeight
-        return { x: cx, y: cy, inViewport: inViewport, hittable: hittable, enabled: enabledNode(n) }
+        let enabled = enabledNode(n)
+        // reason says why a real click at this point would be refused, in the order the callers check: the
+        // facts measured above, put where a failure message can show them.  It is absent for an actionable point.
+        let reason = enabled && inViewport && hittable ? "" : !enabled ? "the target is disabled"
+            : !inViewport ? `the point is outside the viewport (it is at ${coord(cx, cy)}, the viewport is ${window.innerWidth}×${window.innerHeight})`
+            : frameCover ? `the point is covered in the embedding document by ${describeHit(frameCover)}`
+            : hitReason(n, rect, top, at, lx, ly)
+        return { x: cx, y: cy, inViewport: inViewport, hittable: hittable, enabled: enabled, ...(reason && { reason }) }
+    }
+    // hitReason words a hit test that did not land on the target: where it looked, what it found, and the
+    // two readings that are easy to mistake for an overlay - an ancestor under the point (a rounded corner,
+    // padding, a part of the target that does not hit-test) and a point on the target's very edge (text and
+    // inline boxes hit-test against pixel-snapped bounds, so a point a fraction inside can miss).
+    let fmt1 = (v) => +v.toFixed(1)
+    let coord = (x, y) => `(${fmt1(x)},${fmt1(y)})`
+    let hitReason = (n, rect, top, at, lx, ly) => {
+        let head = `hit-test ${at ? `at offset (${at.x},${at.y})` : "at its centre"} → viewport ${coord(lx, ly)}`
+        let box = `target rect ${fmt1(rect.left)},${fmt1(rect.top)} ${fmt1(rect.width)}×${fmt1(rect.height)}`
+        if (!top) return `${head} found no element; ${box}`
+        let out = `${head} landed on ${describeHit(top)}, not the target; ${box}`
+        if (composedContains(top, n)) out += " (an ancestor of the target, likely a rounded corner, padding or a non-hit-testable part of the target at that point)"
+        if (at && Math.min(lx - rect.left, rect.right - lx, ly - rect.top, rect.bottom - ly) <= 1.0001) out += "; text and inline boxes hit-test against pixel-snapped bounds; move the offset inward"
+        return out
     }
     // docBox reports an element's rectangle in CSS pixels relative to the TOP-LEVEL document (so x/y
     // already include page scroll).  Like measurePoint it walks the frameElement chain so an element
@@ -706,6 +728,8 @@ if (!window["_biloba"]) {
         if (cls) s += "." + cls.split(/\s+/).slice(0, 3).join(".")
         return s
     }
+    // describeHit is describeNode plus the data-testid, the attribute test suites point at elements with.
+    let describeHit = (n) => { let id = n.getAttribute("data-testid"); return describeNode(n) + (id ? `[data-testid="${id}"]` : "") }
     // clipperOf finds the ancestor that is CLIPPING an element out of its own capture, and reports how
     // much of the element survives that clip.  This exists because a screenshot can only contain what
     // the browser painted: captureBeyondViewport expands the MAIN FRAME's viewport, so an element

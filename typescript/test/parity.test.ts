@@ -730,6 +730,68 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     });
   });
 
+  describe("saying why a realistic click was refused", () => {
+    let tab: Session;
+    const fast = {timeoutMs: 300, intervalMs: 5};
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => { await tab.navigate(`${baseUrl}/realistic.html`); });
+
+    // the reason the attempts gave for retrying (the last attempt is usually cut off by the deadline, which says nothing about the page)
+    const refusedWith = async (attempt: Promise<unknown>) => {
+      const failure = await attempt.then(() => undefined, (error: unknown) => error);
+      expect(failure).toMatchObject({code: "TIMEOUT"});
+      const reasons = (failure as BilobaError).trajectory.map((entry) => entry.retryReason ?? "").filter((reason) => !reason.includes("context deadline exceeded"));
+      expect(reasons.length).toBeGreaterThan(0);
+      return reasons[reasons.length - 1] ?? "";
+    };
+
+    it("names the element covering the centre of the target", async () => {
+      const reason = await refusedWith(tab.locator("#covered-btn").realistic().click(fast));
+      expect(reason).toContain("hit-test at its centre → viewport (");
+      expect(reason).toContain("landed on div#cover, not the target; target rect ");
+      expect(reason).not.toContain("ancestor");
+    });
+
+    it("names the offset, for a click or a tap", async () => {
+      expect(await refusedWith(tab.locator("#covered-btn").realistic().click({position: {x: 3, y: 4}, ...fast}))).toContain("hit-test at offset (3,4) → viewport (");
+      expect(await refusedWith(tab.locator("#covered-btn").realistic().tap({position: {x: 3, y: 4}, ...fast}))).toContain("hit-test at offset (3,4) → viewport (");
+    });
+
+    it("says an ancestor is what a rounded corner hit-tests to, rather than an overlay", async () => {
+      const reason = await refusedWith(tab.locator("#round-btn").realistic().click({position: {x: 2, y: 2}, ...fast}));
+      expect(reason).toContain('landed on div#round-wrap.round-wrap[data-testid="round-wrap"], not the target; target rect ');
+      expect(reason).toContain("(an ancestor of the target, likely a rounded corner, padding or a non-hit-testable part of the target at that point)");
+      expect(reason).not.toContain("pixel-snapped"); // 2px from the edge is not on it
+    });
+
+    it("says to move the offset inward when a point sits on the edge of an inline span", async () => {
+      const {width} = await tab.locator("#inline-span").boundingBox();
+      const reason = await refusedWith(tab.locator("#inline-span").realistic().click({position: {x: width + 0.5, y: 4}, ...fast}));
+      expect(reason).toContain("landed on p#inline-p, not the target");
+      expect(reason).toContain("(an ancestor of the target");
+      expect(reason).toContain("text and inline boxes hit-test against pixel-snapped bounds; move the offset inward");
+    });
+
+    it("says the point is outside the viewport", async () => {
+      expect(await refusedWith(tab.locator("#plain-btn").realistic().click({position: {x: 5000, y: 5}, ...fast}))).toContain("the point is outside the viewport (it is at (");
+    });
+
+    it("says the target is disabled, including through a disabled fieldset", async () => {
+      expect(await refusedWith(tab.locator("#disabled-btn").realistic().click(fast))).toContain("the target is disabled");
+      await tab.navigate(`${baseUrl}/disabled_fieldset.html`);
+      expect(await refusedWith(tab.locator("#locked-btn").realistic().click({position: {x: 5, y: 5}, ...fast}))).toContain("the target is disabled");
+      expect(await refusedWith(tab.locator("#locked-btn").realistic().tap(fast))).toContain("the target is disabled");
+    });
+
+    it("names what the embedding page puts over a frame's element", async () => {
+      await tab.navigate(`${baseUrl}/realistic_frame_overlay.html`);
+      await tab.locator("#frame >>> #in-btn").expectVisible();
+      expect(await refusedWith(tab.locator("#frame >>> #in-btn").realistic().click(fast))).toContain("the point is covered in the embedding document by div#overlay");
+    });
+  });
+
   describe("realistic actions the page interferes with", () => {
     let tab: Session;
     const fast = {timeoutMs: 100, intervalMs: 5};

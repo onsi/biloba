@@ -19,6 +19,8 @@ try {
 
 The trajectory tells you what the daemon observed on every attempt. A flat trajectory is usually a stable product/test bug; a monotone approach suggests latency; a match followed by failures points to a detached or replaced node. Widen a timeout only when the evidence shows genuine slow progress.
 
+A refused realistic click, tap, or `setValue` says why in each attempt's `retryReason`: `hit-test at offset (2,2) → viewport (499.6,121.3) landed on div.toolbar-float-anchor, not the target; target rect 497.6,119.3 145×39`. It names the tested point (the centre or the `position`) and what was there. An *ancestor* at a corner is a rounded corner or padding, not an overlay; a point within 1px of the edge hints at pixel-snapped inline boxes (move the offset inward). Other reasons: `the target is disabled` (also through `<fieldset disabled>`), `the point is outside the viewport`, `the point is covered in the embedding document by <element>`. Read it before writing `elementFromPoint` instrumentation.
+
 A timeout whose message ends `This tab's page clock is paused at <t>; timers and animation frames won't run until you call runFor, fastForward, or resume.` comes from the test's own `installClock`/`pauseAt`: the page's timers never ran, so the trajectory is flat. Advance the clock before asserting (`biloba-vitest:flaky-tests`).
 
 ## Failure codes

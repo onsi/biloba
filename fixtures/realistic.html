@@ -65,6 +65,14 @@
   </div>
   <span id="covered-result">no</span>
 
+  <!-- a rounded button in a wrapper: a point in its square corner is outside the rounded border box, so the wrapper is what a hit test finds there -->
+  <div id="round-wrap" class="round-wrap" data-testid="round-wrap" style="display: flex; width: 120px; padding: 6px; background: #ddd">
+    <button id="round-btn" style="width: 100%; height: 40px; border-radius: 20px">Round</button>
+  </div>
+
+  <!-- an inline span: a point just past its right edge hit-tests against the paragraph around it -->
+  <p id="inline-p">Some text <span id="inline-span">an inline span</span> and more text after it</p>
+
   <!-- submenu revealed purely by CSS :hover -->
   <div id="menu">Menu
     <div id="submenu"><button id="submenu-item">Choose</button></div>

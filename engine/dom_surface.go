@@ -593,6 +593,7 @@ func frameObscuredError() error {
 type stablePointerPoint struct {
 	x, y                          float64
 	enabled, inViewport, hittable bool
+	reason                        string
 }
 
 func (s *Session) stablePointerPoint(ctx context.Context, selector Selector) (stablePointerPoint, error) {
@@ -613,7 +614,17 @@ func (s *Session) stablePointerPoint(ctx context.Context, selector Selector) (st
 	if err != nil {
 		return stablePointerPoint{}, err
 	}
-	return stablePointerPoint{x: translated.x, y: translated.y, enabled: point["enabled"] == true, inViewport: point["inViewport"] == true, hittable: point["hittable"] == true && reachable}, nil
+	return stablePointerPoint{x: translated.x, y: translated.y, enabled: point["enabled"] == true, inViewport: point["inViewport"] == true, hittable: point["hittable"] == true && reachable, reason: pointReason(point, reachable)}, nil
+}
+
+// pointReason is why a real click at a measured point would be refused: what biloba.js said, or that
+// the embedding page covers a point it found clear in the frame.
+func pointReason(point map[string]any, reachable bool) string {
+	if point["hittable"] == true && !reachable {
+		return "the point is covered in the embedding document"
+	}
+	reason, _ := point["reason"].(string)
+	return reason
 }
 
 // translateFramePoint maps a point in this session's viewport into the viewport of the renderer target
@@ -733,7 +744,11 @@ func (s *Session) ScrollWheel(ctx context.Context, selector Selector, deltaX, de
 			return err
 		}
 		if !point.inViewport || !point.hittable {
-			return &Error{Code: CodeActionFailed, Operation: "realistic scroll wheel", Message: "element is outside the viewport or obscured"}
+			message := "element is outside the viewport or obscured"
+			if point.reason != "" {
+				message = "element is not actionable: " + point.reason
+			}
+			return &Error{Code: CodeActionFailed, Operation: "realistic scroll wheel", Message: message}
 		}
 		return ScrollWheelContext(opCtx, point.x, point.y, deltaX, deltaY)
 	})

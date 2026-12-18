@@ -113,7 +113,7 @@ b.Click("#submit")
 // or: b.Realistic().Click("#submit")           // refuses to click through
 ```
 
-The click records a hit-test and names the occluder in the failure artifacts, but only *after* a spec fails — it never changes whether one passes.
+The click records a hit-test and names the occluder in the failure artifacts, but only *after* a spec fails — it never changes whether one passes. A *realistic* click that is refused says why in its timeout (the element it landed on, the tested point, whether it was an ancestor or the target's edge): read that before assuming flake.
 
 **Two verbs genuinely can't poll — gate them by hand.** `b.SendKeysToWindowImmediately(...)` (focus-free; only you know what should be focused) and the `*Immediately` plural verbs (`ClickEachImmediately`, `SetPropertyForEachImmediately`):
 

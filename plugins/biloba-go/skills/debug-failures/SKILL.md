@@ -99,6 +99,8 @@ The shape line (`one box`, `changed regions: N boxes`, `scattered`, `uniform shi
   — the node was likely replaced, or its identifying attribute changed in place.
 ```
 
+**A refused realistic click says why.** `b.Realistic().Click(sel)` and its variants (`At` offsets, taps, realistic `SetValue`'s clicks) fail with the last refusal's reason, not just "to be clickable": `<sel> is not actionable: hit-test at offset (2,2) → viewport (499.6,121.3) landed on div.toolbar-float-anchor, not the target; target rect 497.6,119.3 145×39`. An *ancestor* hit at a corner means a rounded corner or padding, not an overlay; a point within 1px of the edge hints at pixel-snapped inline boxes (move the offset inward); `the target is disabled`, `the point is outside the viewport` and `the point is covered in the embedding document by <element>` name the other cases. Also under `Immediate()`.
+
 **"Click dispatched onto a covered element"** — fast `Click` stays occlusion-blind by design and still succeeds through an overlay, but records a hit-test so the downstream failure points somewhere. Diagnostic only; never changes whether a spec passes.
 
 ```
