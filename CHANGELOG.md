@@ -2,6 +2,8 @@
 
 ### Features
 
+- Go: the always-shown `Biloba: using ...` report entry from `SpinUpChrome` now carries how many Chromes the run launched, including one, as its value (`{"instances": 3, "parallelProcesses": 12}` in a JSON report). The entry's name is unchanged.
+
 ### Fixes
 
 ## 0.26.0

@@ -2,6 +2,8 @@ package biloba_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -264,16 +266,34 @@ var _ = Describe("the notice naming the Chrome", func() {
 	It("goes in as a report entry when the GinkgoT can add one", Label("no-browser"), func() {
 		reporter := newBilobaT(GinkgoT())
 
-		biloba.AnnounceChromeForTest(reporter, "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)")
+		biloba.AnnounceChromeForTest(reporter, "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)", 1, 1)
 
 		Ω(reporter.alwaysShown).Should(Equal([]string{"Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)"}))
 		Ω(reporter.buffer.Contents()).Should(BeEmpty())
 	})
 
+	DescribeTable("carries how many Chromes the run launched as the entry's value",
+		func(instances, procs int, expectedJSON, expectedText string) {
+			reporter := newBilobaT(GinkgoT())
+
+			biloba.AnnounceChromeForTest(reporter, "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)", instances, procs)
+
+			Ω(reporter.alwaysShownValues).Should(HaveLen(1))
+			value := reporter.alwaysShownValues[0]
+			Ω(json.Marshal(value)).Should(MatchJSON(expectedJSON))
+			stringer, ok := value.(fmt.Stringer)
+			Ω(ok).Should(BeTrue(), "Ginkgo shows String() in the console")
+			Ω(stringer.String()).Should(Equal(expectedText))
+		},
+		Entry("one Chrome", Label("no-browser"), 1, 1, `{"instances": 1, "parallelProcesses": 1}`, "1 Chrome instance for 1 parallel process"),
+		Entry("one Chrome for a larger run", Label("no-browser"), 1, 4, `{"instances": 1, "parallelProcesses": 4}`, "1 Chrome instance for 4 parallel processes"),
+		Entry("several Chromes", Label("no-browser"), 3, 12, `{"instances": 3, "parallelProcesses": 12}`, "3 Chrome instances for 12 parallel processes"),
+	)
+
 	It("goes to the GinkgoWriter when the GinkgoT cannot", Label("no-browser"), func() {
 		inner := newBilobaT(GinkgoT())
 
-		biloba.AnnounceChromeForTest(plainT{inner}, "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)")
+		biloba.AnnounceChromeForTest(plainT{inner}, "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)", 1, 1)
 
 		Ω(inner.alwaysShown).Should(BeEmpty())
 		Ω(string(inner.buffer.Contents())).Should(Equal("Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/shell)\n"))
@@ -282,7 +302,7 @@ var _ = Describe("the notice naming the Chrome", func() {
 	It("says nothing when the notice names no Chrome", Label("no-browser"), func() {
 		reporter := newBilobaT(GinkgoT())
 
-		biloba.AnnounceChromeForTest(reporter, engine.ChromeNotice(engine.ChromeModeHeadlessShell, "", ""))
+		biloba.AnnounceChromeForTest(reporter, engine.ChromeNotice(engine.ChromeModeHeadlessShell, "", ""), 1, 1)
 
 		Ω(reporter.alwaysShown).Should(BeEmpty())
 		Ω(reporter.buffer.Contents()).Should(BeEmpty())

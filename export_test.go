@@ -365,7 +365,9 @@ func SetLocateFullChromeForTest(locate func(explicit string) string) func() {
 }
 
 // AnnounceChromeForTest says a Chrome notice the way SpinUpChrome does.
-func AnnounceChromeForTest(ginkgoT GinkgoTInterface, notice string) { announceChrome(ginkgoT, notice) }
+func AnnounceChromeForTest(ginkgoT GinkgoTInterface, notice string, instances, parallelProcesses int) {
+	announceChrome(ginkgoT, notice, instances, parallelProcesses)
+}
 
 // ChromeInstanceCountForTest applies the given SpinUpOptions to a fresh spinUpConfig and reports how
 // many Chromes SpinUpChrome would launch for that many parallel processes, without launching any.  It

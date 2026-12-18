@@ -422,7 +422,7 @@ SwiftShader is a software renderer, so what it draws is stable from run to run o
 Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/Users/me/Library/Caches/biloba/chrome-headless-shell/159.0.8154.59/chrome-headless-shell-mac-arm64/chrome-headless-shell)
 ```
 
-Biloba takes the newest cached `chrome-headless-shell`, so a Chrome release you have downloaded but not thought about can become the one your suite runs on; the line is how you notice.  The path is the executable Chrome reports running, so it is right even when `ChromeFlags` names a different `ExecPath`.  If you hand `SpinUpChrome` a `GinkgoT` of your own that cannot add report entries, the line goes to the `GinkgoWriter` instead.
+Biloba takes the newest cached `chrome-headless-shell`, so a Chrome release you have downloaded but not thought about can become the one your suite runs on; the line is how you notice.  The path is the executable Chrome reports running, so it is right even when `ChromeFlags` names a different `ExecPath`.  The entry also carries how many Chromes the run launched, [one or several](#running-several-chrome-instances), as its value: the console shows `1 Chrome instance for 1 parallel process` under the line, and a JSON report has `{"instances": 1, "parallelProcesses": 1}` for a tool that reads it.  If you hand `SpinUpChrome` a `GinkgoT` of your own that cannot add report entries, the line goes to the `GinkgoWriter` instead.
 
 ##### Hardware (GPU) WebGL in headless Chrome
 
@@ -447,6 +447,8 @@ The count `k` is automatic: one Chrome for every four parallel processes, but no
 ```
 Biloba: launched 5 Chrome instances for 35 parallel processes
 ```
+
+The count is also recorded, for one Chrome as well as several, in the value of the `Biloba: using ...` report entry (`{"instances": 5, "parallelProcesses": 35}` in the JSON report).
 
 Nothing in the bootstrap changes: `SpinUpChrome` writes a connection file for every parallel process, and `ConnectToChrome` reads its own.  Each Chrome has the same flags and its own profile, so they share no cookies or storage, which your specs could not see across processes anyway.  `SpinUpChrome` returns the `ChromeConnection` of process 1's Chrome.
 

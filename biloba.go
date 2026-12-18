@@ -90,17 +90,37 @@ func warnIfChromeUnsupported(ginkgoT GinkgoTInterface, product string, highFidel
 		major, minimumSupportedChromeMajor, upgrade)
 }
 
+// chromeRunReport is the value of the report entry SpinUpChrome adds: how many Chromes the run
+// launched and how many parallel processes share them.  Ginkgo's console shows String(), and a report
+// reader gets the JSON.
+type chromeRunReport struct {
+	Instances         int `json:"instances"`
+	ParallelProcesses int `json:"parallelProcesses"`
+}
+
+func (r chromeRunReport) String() string {
+	return fmt.Sprintf("%d Chrome %s for %d parallel %s", r.Instances, plural(r.Instances, "instance", "instances"), r.ParallelProcesses, plural(r.ParallelProcesses, "process", "processes"))
+}
+
+func plural(n int, singular, many string) string {
+	if n == 1 {
+		return singular
+	}
+	return many
+}
+
 // announceChrome says which Chrome SpinUpChrome launched, and nothing when the notice is empty.
 // Ginkgo hides a passing suite-setup node's GinkgoWriter output, so the line goes in as a report
-// entry that is always shown when the GinkgoT can add one.
-func announceChrome(ginkgoT GinkgoTInterface, notice string) {
+// entry that is always shown when the GinkgoT can add one.  The entry is named by the notice and
+// carries how many Chromes the run launched as its value.
+func announceChrome(ginkgoT GinkgoTInterface, notice string, instances, parallelProcesses int) {
 	if notice == "" {
 		return
 	}
 	if reporter, ok := ginkgoT.(interface {
 		AddReportEntryVisibilityAlways(name string, args ...any)
 	}); ok {
-		reporter.AddReportEntryVisibilityAlways(notice, types.NewCustomCodeLocation("SpinUpChrome"))
+		reporter.AddReportEntryVisibilityAlways(notice, types.NewCustomCodeLocation("SpinUpChrome"), chromeRunReport{Instances: instances, ParallelProcesses: parallelProcesses})
 		return
 	}
 	ginkgoT.Printf("%s\n", notice)
@@ -475,7 +495,7 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 	// instance runs the same binary, so the first one speaks for all of them.
 	if first := launches[0]; first.launched != nil {
 		warnIfChromeUnsupported(ginkgoT, first.cc.ChromeProduct, cfg.highFidelity)
-		announceChrome(ginkgoT, engine.ChromeNotice(mode, first.cc.ChromeProduct, first.cc.ChromePath))
+		announceChrome(ginkgoT, engine.ChromeNotice(mode, first.cc.ChromeProduct, first.cc.ChromePath), instances, ginkgoT.ParallelTotal())
 	}
 	for _, launch := range launches {
 		if launch.err != nil {

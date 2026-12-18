@@ -171,7 +171,10 @@ type bilobaT struct {
 	// showAlways also passes them on to Ginkgo: only the suite's own gt sets it, so the notice
 	// SpinUpChrome gives is shown, while a throwaway bilobaT keeps its entries to itself.
 	alwaysShown []string
-	showAlways  bool
+	// alwaysShownValues records each such entry's value: the arguments after its name that are
+	// neither a code location nor a visibility.
+	alwaysShownValues []any
+	showAlways        bool
 	// onFailure records the callbacks Biloba registers with DeferOnFailure (they are also passed on
 	// to Ginkgo), so a spec can run one against a page it controls.
 	onFailure []func(context.Context)
@@ -190,6 +193,7 @@ func (b *bilobaT) reset() {
 	b.failed = false
 	b.reportEntries = nil
 	b.alwaysShown = nil
+	b.alwaysShownValues = nil
 	b.onFailure = nil
 }
 
@@ -241,6 +245,13 @@ func (b *bilobaT) AddReportEntryVisibilityFailureOrVerbose(name string, args ...
 }
 func (b *bilobaT) AddReportEntryVisibilityAlways(name string, args ...any) {
 	b.alwaysShown = append(b.alwaysShown, name)
+	for _, arg := range args {
+		switch arg.(type) {
+		case types.CodeLocation, types.ReportEntryVisibility:
+		default:
+			b.alwaysShownValues = append(b.alwaysShownValues, arg)
+		}
+	}
 	if reporter, ok := b.ginkgoT.(interface {
 		AddReportEntryVisibilityAlways(name string, args ...any)
 	}); ok && b.showAlways {

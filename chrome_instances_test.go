@@ -1,6 +1,7 @@
 package biloba_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -256,6 +257,12 @@ var _ = Describe("ChromeInstances", func() {
 			Ω(spinUpT.alwaysShown).Should(HaveLen(1))
 		})
 
+		It("puts the count in the report entry's value, for a reader of the report", func() {
+			Ω(spinUpT.alwaysShownValues).Should(HaveLen(1))
+			Ω(json.Marshal(spinUpT.alwaysShownValues[0])).Should(MatchJSON(`{"instances": 3, "parallelProcesses": 3}`))
+			Ω(fmt.Sprint(spinUpT.alwaysShownValues[0])).Should(Equal("3 Chrome instances for 3 parallel processes"))
+		})
+
 		It("lets every process connect to its own Chrome and drive it", func() {
 			for process := 1; process <= 3; process++ {
 				cc := readConfig(dir, process)
@@ -352,6 +359,9 @@ var _ = Describe("ChromeInstances", func() {
 		Ω(err).ShouldNot(HaveOccurred())
 		Ω(entries).Should(HaveLen(1))
 		Ω(string(spinUpT.buffer.Contents())).ShouldNot(ContainSubstring("Chrome instances"))
+		// the line stays silent for one Chrome, but the report entry records the count anyway
+		Ω(spinUpT.alwaysShownValues).Should(HaveLen(1))
+		Ω(json.Marshal(spinUpT.alwaysShownValues[0])).Should(MatchJSON(`{"instances": 1, "parallelProcesses": 4}`))
 	})
 
 	It("launches one Chrome and writes only its own file when BILOBA_CHROME_INSTANCES is 1", func() {
