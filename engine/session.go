@@ -597,6 +597,9 @@ func (s *Session) SetUpload(ctx context.Context, selector Selector, paths []stri
 		if err := s.ensureBiloba(opCtx); err != nil {
 			return err
 		}
+		if err := selector.Err(); err != nil {
+			return invalidArgument("set upload", err.Error())
+		}
 		arguments, err := EncodeArgs(selector.Encoded())
 		if err != nil {
 			return err

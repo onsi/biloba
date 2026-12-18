@@ -343,6 +343,21 @@ func (s Selector) Err() error {
 	return nil
 }
 
+// encodedArguments encodes selectors that are arguments to a handler (a drag target, a scroll
+// container, the other side of a comparison, a box slot, a mask) rather than the one it runs against.
+// runHandler validates the latter; these never pass through it, so each is validated here first and
+// an invalid one is refused as an invalid argument naming the operation.
+func encodedArguments(operation string, selectors ...Selector) ([]string, error) {
+	encoded := make([]string, len(selectors))
+	for index, selector := range selectors {
+		if err := selector.Err(); err != nil {
+			return nil, invalidArgument(operation, err.Error())
+		}
+		encoded[index] = selector.Encoded()
+	}
+	return encoded, nil
+}
+
 func (s Selector) addFilter(filter selectorFilter) Selector {
 	filters := make([]selectorFilter, len(s.filters), len(s.filters)+1)
 	copy(filters, s.filters)

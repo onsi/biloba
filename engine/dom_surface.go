@@ -700,7 +700,11 @@ func cdpModifiers(modifiers Modifier) chromedp.Modifier {
 }
 
 func (s *Session) FastDragTo(ctx context.Context, source, target Selector) error {
-	_, err := s.handler(ctx, "dragTo", source, target.Encoded())
+	encoded, err := encodedArguments("drag", target)
+	if err != nil {
+		return err
+	}
+	_, err = s.handler(ctx, "dragTo", source, encoded[0])
 	return err
 }
 
@@ -717,7 +721,11 @@ func (s *Session) DragWith(ctx context.Context, source, target Selector, mode In
 func (s *Session) ScrollIntoView(ctx context.Context, selector Selector, options ScrollIntoViewOptions) error {
 	payload := map[string]any{"hasOffset": options.HasTopOffset, "offset": options.TopOffset}
 	if options.Container.kind != "" {
-		payload["container"] = options.Container.Encoded()
+		encoded, err := encodedArguments("scroll into view", options.Container)
+		if err != nil {
+			return err
+		}
+		payload["container"] = encoded[0]
 	}
 	_, err := s.handler(ctx, "scrollIntoViewP", selector, payload)
 	return err
@@ -822,7 +830,11 @@ func (s *Session) ScrollOffset(ctx context.Context, selector Selector) (ScrollOf
 }
 
 func (s *Session) OffsetWithin(ctx context.Context, selector, container Selector) (Offset, error) {
-	response, err := s.handler(ctx, "offsetWithinP", selector, container.Encoded())
+	encoded, err := encodedArguments("read offset", container)
+	if err != nil {
+		return Offset{}, err
+	}
+	response, err := s.handler(ctx, "offsetWithinP", selector, encoded[0])
 	if err != nil {
 		return Offset{}, err
 	}
@@ -834,7 +846,11 @@ func (s *Session) OffsetWithin(ctx context.Context, selector, container Selector
 }
 
 func (s *Session) RelativeBoxes(ctx context.Context, selector, other Selector) (BoxPair, error) {
-	response, err := s.handler(ctx, "relativeBoxesP", selector, other.Encoded())
+	encoded, err := encodedArguments("read relative boxes", other)
+	if err != nil {
+		return BoxPair{}, err
+	}
+	response, err := s.handler(ctx, "relativeBoxesP", selector, encoded[0])
 	if err != nil {
 		return BoxPair{}, err
 	}
@@ -864,9 +880,9 @@ func (s *Session) manyHandler(ctx context.Context, name string, selectors []Sele
 // not-found error reworded by describe(i), so it names the selector by its description rather than its
 // wire encoding.
 func (s *Session) manyHandlerExpanding(ctx context.Context, name string, selectors []Selector, allMatches []int, describe func(index int) string, args ...any) (HandlerResponse, error) {
-	others := make([]string, len(selectors)-1)
-	for index, selector := range selectors[1:] {
-		others[index] = selector.Encoded()
+	others, err := encodedArguments(name, selectors[1:]...)
+	if err != nil {
+		return HandlerResponse{}, err
 	}
 	if allMatches == nil {
 		allMatches = []int{}
@@ -969,7 +985,11 @@ func (s *Session) InViewport(ctx context.Context, selector Selector, fully bool)
 }
 
 func (s *Session) DocumentOrder(ctx context.Context, selector, other Selector) (DocumentOrder, error) {
-	response, err := s.handler(ctx, "documentOrderP", selector, other.Encoded())
+	encoded, err := encodedArguments("read document order", other)
+	if err != nil {
+		return "", err
+	}
+	response, err := s.handler(ctx, "documentOrderP", selector, encoded[0])
 	if err != nil {
 		return "", err
 	}

@@ -295,6 +295,13 @@ var _ = Describe("Role / text / label locators", func() {
 			}
 		})
 
+		It("applies BeVisible's offset test: a zero-size element still in the layout is visible, and so is one that is not painted", func() {
+			Expect("#zero-size").To(b.BeVisible())
+			Expect("#see-through").To(b.BeVisible())
+			Expect(ids(b.ByCSS(".odd").Visible())).To(Equal([]string{"zero-size", "see-through"}))
+			Expect(b.ByCSS(".odd").NotVisible()).NotTo(b.Exist())
+		})
+
 		It("composes with Nth, First and Last, which choose among the elements that remain", func() {
 			Expect(ids(b.ByCSS(".save").Visible().First())).To(Equal([]string{"desktop-save"}))
 			Expect(ids(b.ByCSS(".save").First().Visible())).To(Equal([]string{"desktop-save"}))

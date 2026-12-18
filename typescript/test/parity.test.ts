@@ -8,6 +8,7 @@ import {afterAll, beforeAll, beforeEach, describe, expect, it} from "vitest";
 
 import {
   allOf,
+  anything,
   BilobaError,
   connect,
   contains,
@@ -45,6 +46,8 @@ const goFixtures = new Set([
   "/select_labels.html",
   "/radio_groups.html",
   "/disabled_fieldset.html",
+  "/geometry.html",
+  "/geometry_moving.html",
   "/realistic.html",
 ]);
 
@@ -705,6 +708,84 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     });
   });
 
+  describe("geometry that is not laid out yet, and geometry that moves", () => {
+    // fixtures/geometry.html and fixtures/geometry_moving.html, the pages geometry_test.go reads
+    let tab: Session;
+    const fast = {timeoutMs: 200, intervalMs: 5};
+    const retryReasons = (error: unknown) => (error as BilobaError).trajectory.map((attempt) => attempt.retryReason ?? "");
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+
+    describe("an element that is in the DOM but has no layout box", () => {
+      beforeEach(async () => { await tab.navigate(`${baseUrl}/geometry.html`); });
+
+      it("does not satisfy anything(), and keeps retrying the read", async () => {
+        const error = await tab.expectBoundingBoxes(["#col-1", "#col-late"], anything(), fast).then(() => undefined, (rejected: unknown) => rejected);
+        expect(error).toMatchObject({code: "TIMEOUT"});
+        expect((error as BilobaError).trajectory.length).toBeGreaterThan(1);
+        expect(retryReasons(error).every((reason) => reason.includes("operation did not succeed"))).toBe(true);
+        await expect(tab.locator("#late").expectBoundingBox(anything(), fast)).rejects.toMatchObject({code: "TIMEOUT"});
+      });
+
+      it("does not satisfy the negation of a matcher either", async () => {
+        await expect(tab.expectBoundingBoxes(["#col-1", "#col-late"], not(equalTo([])), fast)).rejects.toMatchObject({code: "TIMEOUT"});
+        await expect(tab.locator("#late").expectBoundingBox(not(equalTo({})), fast)).rejects.toMatchObject({code: "TIMEOUT"});
+        await expect(tab.locator("#late").expectBoundingBox(not(equalTo({})), {immediate: true})).rejects.toMatchObject({code: "TIMEOUT"});
+      });
+
+      it("waits for the layout, including an element inside an allMatches slot", async () => {
+        await tab.evaluate("setTimeout(layoutColumns, 100)");
+        const boxes = await tab.expectBoundingBoxes(["#hero", allMatches(".col")], anything(), {timeoutMs: 5000}).then(() => tab.boundingBoxes(["#hero", allMatches(".col")]));
+        expect(boxes).toHaveLength(5);
+        expect(boxes[4]?.height).toBe(50);
+      });
+
+      it("fails at once, after one attempt, when the read is immediate", async () => {
+        const started = Date.now();
+        const error = await tab.boundingBoxes(["#hero", allMatches(".col")], {immediate: true, timeoutMs: 5000}).then(() => undefined, (rejected: unknown) => rejected);
+        expect(error).toMatchObject({code: "TIMEOUT"});
+        expect((error as BilobaError).trajectory).toHaveLength(1);
+        expect(Date.now() - started).toBeLessThan(2000);
+        await expect(tab.expectBoundingBoxes(["#col-late"], anything(), {immediate: true})).rejects.toMatchObject({code: "TIMEOUT"});
+      });
+
+      it("names the missing subject as well as the missing comparison target", async () => {
+        const subject = await tab.locator("#nope").expectSameComputedStyleAs("#style-a", "font-size", fast).then(() => undefined, (rejected: unknown) => rejected);
+        expect(subject).toMatchObject({code: "TIMEOUT"});
+        expect(retryReasons(subject).join("\n")).toContain('could not find DOM element matching selector: locator("#nope")');
+        const other = await tab.locator("#style-a").expectSameComputedStyleAs("#nope", "font-size", fast).then(() => undefined, (rejected: unknown) => rejected);
+        expect(retryReasons(other).join("\n")).toContain('could not find DOM element matching other selector: locator("#nope")');
+      });
+    });
+
+    describe("elements the page moves together on every frame", () => {
+      beforeEach(async () => {
+        await tab.navigate(`${baseUrl}/geometry_moving.html`);
+        await tab.locator("#mv-1").expectVisible();
+      });
+
+      it("reads every box from one layout instant", async () => {
+        const gaps = (boxes: readonly {left: number; right: number}[]) => [boxes[1]!.left - boxes[0]!.right, boxes[2]!.left - boxes[1]!.right];
+        const seen = new Set<number>();
+        for (let probe = 0; probe < 60; probe++) {
+          const [first, second] = gaps(await tab.boundingBoxes(["#mv-1", "#mv-2", "#mv-3"]));
+          expect(Math.abs(first! - second!)).toBeLessThan(0.5);
+          seen.add(Math.round(first!));
+        }
+        expect(seen.size, "the page was moving the boxes while they were read").toBeGreaterThan(1);
+        await tab.expectBoundingBoxes(["#mv-1", allMatches(".mv")], anything(), {mode: "consistently", timeoutMs: 300, intervalMs: 1});
+      });
+
+      it("compares the style of two elements from one instant", async () => {
+        const sizes = new Set<string>();
+        for (let probe = 0; probe < 20; probe++) sizes.add(await tab.locator("#twin-a").computedStyle("font-size"));
+        expect(sizes.size, "the page was changing the font size while it was read").toBeGreaterThan(1);
+        await tab.locator("#twin-a").expectSameComputedStyleAs("#twin-b", "font-size", {mode: "consistently", timeoutMs: 300, intervalMs: 1});
+      });
+    });
+  });
+
   describe("a select's chosen option by label", () => {
     // fixtures/select_labels.html, the page dom_test.go reads labels from
     let tab: Session;
@@ -1107,6 +1188,11 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     await saves.filter({visible: true}).click();
     await session.locator("#desktop-save").expectAttribute("data-clicked", "yes");
     expect(() => saves.filter({visible: "yes" as unknown as boolean})).toThrow(/takes true or false/);
+    // the offset test: no size but still in the layout is visible, and so is an element that is not painted
+    await session.locator("#zero-size").expectVisible();
+    await session.locator("#see-through").expectVisible();
+    expect(await ids(session.locator(".odd").filter({visible: true}))).toEqual(["zero-size", "see-through"]);
+    expect(await session.locator(".odd").filter({visible: false}).exists()).toBe(false);
   });
 
   it("rejects an attribute filter with no name, instead of matching everything", async () => {

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Geometry that moves together</title>
+    <style>
+        html, body { margin: 0; padding: 0; }
+        .mv { position: absolute; top: 100px; width: 60px; height: 40px; background: #ccd; }
+        /* two elements whose font-size is always written together */
+        .twin { position: absolute; top: 300px; }
+        #twin-a { left: 0; }
+        #twin-b { left: 300px; }
+    </style>
+</head>
+
+<body>
+    <div id="mv-1" class="mv"></div>
+    <div id="mv-2" class="mv"></div>
+    <div id="mv-3" class="mv"></div>
+    <div id="twin-a" class="twin">a</div>
+    <div id="twin-b" class="twin">b</div>
+    <script>
+        // Every step writes all three boxes and both font sizes from one counter, so between steps the
+        // three gaps are equal and the two font sizes are the same.  A read that looked at the elements
+        // one eval at a time would see them from different steps.  The steps run on every animation frame
+        // and on a 2ms timer, so a probe that is not atomic is caught quickly.
+        let step = 0
+        function move() {
+            step++
+            const gap = 10 + (step % 40) * 3
+            const width = 60
+            for (let i = 0; i < 3; i++) {
+                document.querySelector("#mv-" + (i + 1)).style.left = (20 + i * (width + gap)) + "px"
+            }
+            const size = (12 + (step % 20)) + "px"
+            document.querySelector("#twin-a").style.fontSize = size
+            document.querySelector("#twin-b").style.fontSize = size
+            window.steps = step
+        }
+        function frame() { move(); requestAnimationFrame(frame) }
+        requestAnimationFrame(frame)
+        setInterval(move, 2)
+    </script>
+</body>
+
+</html>

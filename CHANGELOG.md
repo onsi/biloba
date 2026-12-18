@@ -17,6 +17,10 @@
 - Go and TypeScript: `ValueLabel`/`optionLabel` and the label reads (`GetValueLabel`, `selectedLabel()`, ...) use the option's `label` attribute when it has one, which is what the browser displays, and its text otherwise. An option such as `<option label="Sonnet">internal</option>` is now selected by `"Sonnet"`, not by `"internal"`.
 - Go: the `GetValue` doc said an unselected radio group reads as `""`; it reads as `nil`.
 - Go and TypeScript: realistic `SetValue` on a text input types a non-string value's text (`42` types "42") in both clients, where the Go client panicked and the TypeScript client typed `<nil>` for a null value. Both clients now share one implementation of realistic `SetValue`.
+- TypeScript: `expectBoundingBoxes`, `expectBoundingBox`, and the other geometry assertions no longer pass against an element that has no layout box yet. `expectBoundingBoxes(["#hidden"], anything())` used to pass at once, as did the negation of any matcher; both now retry until the element is laid out. A read that fails having observed nothing is no longer handed to the expectation.
+- Go: an empty string selector is refused with an `invalid selector` error naming the problem, instead of panicking.
+- TypeScript: an invalid attribute filter on a selector in a secondary position (a box slot, the other side of a gap, relation, or style comparison, a drag target, a scroll container, a screenshot mask, an upload input) is refused like one on the primary selector.
+- Docs: `BeVisible`/`expectVisible` are described by their full test, `offsetWidth > 0 || offsetHeight > 0 || offsetParent != null` (a zero-size element still in the layout is visible); the radio and multi-select examples are corrected.
 
 ## 0.26.0
 

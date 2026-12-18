@@ -233,6 +233,42 @@ var _ = Describe("typed DOM engine surface", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(count.Value).To(BeNumerically("==", 0), "an explicit empty value is valid and matches only an empty attribute")
 	})
+
+	It("refuses an invalid attribute filter on any selector a call takes, not only the one it runs against", func(ctx SpecContext) {
+		session := openDOMSurfaceSession(ctx)
+		good := engine.CSS("#action")
+		bad := engine.CSS("button").HavingAttribute("")
+		refused := ContainSubstring("HavingAttribute requires an attribute name")
+
+		_, err := session.BoundingBoxes(ctx, []engine.Selector{good, bad}, nil)
+		Expect(err).To(MatchError(refused), "a later box slot")
+		_, err = session.BoundingBoxes(ctx, []engine.Selector{good, good, bad}, []int{2})
+		Expect(err).To(MatchError(refused), "an all-matches slot")
+		_, err = session.GapBetween(ctx, good, bad)
+		Expect(err).To(MatchError(refused), "the other side of a gap")
+		_, err = session.RelativeBoxes(ctx, good, bad)
+		Expect(err).To(MatchError(refused), "the other side of a pair")
+		_, err = session.GeometryRelation(ctx, good, bad, engine.Above)
+		Expect(err).To(MatchError(refused), "the other side of a relation")
+		_, err = session.OffsetWithin(ctx, good, bad)
+		Expect(err).To(MatchError(refused), "an offset container")
+		_, err = session.DocumentOrder(ctx, good, bad)
+		Expect(err).To(MatchError(refused), "the other side of a document order")
+		_, err = session.SameComputedStyle(ctx, good, bad, []engine.StylePair{engine.SameStyle("color")})
+		Expect(err).To(MatchError(refused), "the other element of a style comparison")
+		Expect(session.FastDragTo(ctx, good, bad)).To(MatchError(refused), "a drag target")
+		Expect(session.ScrollIntoView(ctx, good, engine.ScrollIntoViewOptions{Container: bad})).To(MatchError(refused), "a scroll container")
+		_, err = session.CaptureElementScreenshot(ctx, good, engine.ScreenshotCaptureOptions{Masks: []engine.Selector{bad}})
+		Expect(err).To(MatchError(refused), "a screenshot mask")
+		_, err = session.CaptureElementScreenshot(ctx, bad, engine.ScreenshotCaptureOptions{})
+		Expect(err).To(MatchError(refused), "a screenshot subject")
+		_, err = session.SetUpload(ctx, bad, []string{"unused"})
+		Expect(err).To(MatchError(refused), "an upload input")
+
+		// the valid selector in the same position still works
+		_, err = session.BoundingBoxes(ctx, []engine.Selector{good, good}, nil)
+		Expect(err).NotTo(HaveOccurred())
+	})
 })
 
 func openDOMSurfaceSession(ctx context.Context) *engine.Session {

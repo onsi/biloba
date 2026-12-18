@@ -320,6 +320,65 @@ var _ = Describe("Geometry getters and matchers", func() {
 		})
 	})
 
+	Describe("elements that move together", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/geometry_moving.html")
+			Eventually("#mv-1").Should(b.Exist())
+		})
+
+		equalGaps := func(boxes []biloba.Box) bool {
+			if len(boxes) != 3 {
+				return false
+			}
+			gap := boxes[1].Left - boxes[0].Right
+			return boxes[2].Left-boxes[1].Right > gap-0.5 && boxes[2].Left-boxes[1].Right < gap+0.5
+		}
+
+		It("reads every box from one layout instant, however fast the page moves them", func() {
+			first := b.GetBoundingBoxes("#mv-1", "#mv-2", "#mv-3")
+			Eventually(func() float64 { return b.GetBoundingBoxes("#mv-1", "#mv-2", "#mv-3")[2].Left }).ShouldNot(BeNumerically("~", first[2].Left, 0.5))
+			Consistently([]any{"#mv-1", "#mv-2", b.ByCSS("#mv-3")}, 300*time.Millisecond, time.Millisecond).Should(b.HaveBoundingBoxes(Satisfy(equalGaps)))
+			Consistently([]any{"#mv-1", b.AllMatches(".mv")}, 300*time.Millisecond, time.Millisecond).Should(b.HaveBoundingBoxes(HaveLen(4)))
+		})
+
+		It("compares the style of two elements from one instant, however fast the page changes them", func() {
+			first := b.GetComputedStyle("#twin-a", "font-size")
+			Eventually(func() string { return b.GetComputedStyle("#twin-a", "font-size") }).ShouldNot(Equal(first))
+			Consistently("#twin-a", 300*time.Millisecond, time.Millisecond).Should(b.HaveSameComputedStyleAs("#twin-b", "font-size"))
+		})
+	})
+
+	Describe("an empty selector", func() {
+		const refused = "invalid selector: an empty string selects nothing"
+
+		It("is refused in the first slot of GetBoundingBoxes", func() {
+			b.Immediate().GetBoundingBoxes("", "#col-1")
+			ExpectFailures(ContainSubstring(refused))
+		})
+
+		It("is refused in a later slot, without waiting", func() {
+			b.GetBoundingBoxes("#col-1", "")
+			ExpectFailures(ContainSubstring(refused))
+		})
+
+		It("is refused inside AllMatches", func() {
+			b.Immediate().GetBoundingBoxes("#col-1", b.AllMatches(""))
+			ExpectFailures(ContainSubstring(refused))
+		})
+
+		It("is an error from HaveBoundingBoxes rather than a panic", func() {
+			match, err := b.HaveBoundingBoxes(HaveLen(2)).Match([]any{"#col-1", ""})
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring(refused)))
+		})
+
+		It("is refused as the other element of a style comparison", func() {
+			match, err := b.HaveSameComputedStyleAs("", "font-size").Match("#style-a")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError(ContainSubstring(refused)))
+		})
+	})
+
 	Describe("HaveSameComputedStyleAs", func() {
 		It("passes when the two elements agree on every property, trimming whitespace", func() {
 			Eventually("#style-a").Should(b.HaveSameComputedStyleAs("#style-b", "font-size"))

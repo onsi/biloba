@@ -722,6 +722,24 @@ var _ = Describe("bilobad", func() {
 		})
 	})
 
+	Describe("a read that observed nothing", func() {
+		// A bounding box of an element with no layout yet fails with condition-not-met and no value.
+		// Judging JSON null would let anything(), or the negation of any matcher, pass against it.
+		answeredNo := &engine.Error{Code: engine.CodeConditionNotMet, Operation: "boundingBoxesP", Message: "operation did not succeed"}
+
+		It("leaves the expectation nothing to judge", func() {
+			Expect(readObserved(engine.Observation{}, answeredNo)).To(BeFalse())
+		})
+
+		It("judges a read that succeeded, even when it saw null", func() {
+			Expect(readObserved(engine.Observation{}, nil)).To(BeTrue())
+		})
+
+		It("judges a read that answered no and still observed a value", func() {
+			Expect(readObserved(engine.Observation{Value: false}, answeredNo)).To(BeTrue())
+		})
+	})
+
 	Describe("comparing a value assertion against its expected JSON", func() {
 		It("matches an equal value and rejects a different one", func() {
 			Expect(jsonEqual("selected", `"selected"`)).To(BeTrue())

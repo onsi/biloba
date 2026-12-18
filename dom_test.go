@@ -37,6 +37,13 @@ var _ = Describe("DOM manipulators and matchers", func() {
 		})
 	})
 
+	Describe("an empty selector", func() {
+		It("is refused by any method rather than panicking", func() {
+			b.WithTimeout(time.Millisecond * 60).Click("")
+			ExpectFailures(ContainSubstring("invalid selector: an empty string selects nothing"))
+		})
+	})
+
 	Describe("counting elements", func() {
 		It("count returns the number of elements", func() {
 			Ω(b.Count("#non-existing")).Should(Equal(0))

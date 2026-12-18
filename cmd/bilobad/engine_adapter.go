@@ -1631,23 +1631,33 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 		case protocol.DOMBoundingBox:
 			var box engine.Box
 			box, operationErr = s.session.BoundingBox(ctx, selector)
-			observation.Value = box
+			if operationErr == nil {
+				observation.Value = box
+			}
 		case protocol.DOMScrollOffset:
 			var offset engine.ScrollOffset
 			offset, operationErr = s.session.ScrollOffset(ctx, selector)
-			observation.Value = offset
+			if operationErr == nil {
+				observation.Value = offset
+			}
 		case protocol.DOMOffsetWithin:
 			var offset engine.Offset
 			offset, operationErr = s.session.OffsetWithin(ctx, selector, target)
-			observation.Value = offset
+			if operationErr == nil {
+				observation.Value = offset
+			}
 		case protocol.DOMRelativeBoxes:
 			var boxes engine.BoxPair
 			boxes, operationErr = s.session.RelativeBoxes(ctx, selector, target)
-			observation.Value = boxes
+			if operationErr == nil {
+				observation.Value = boxes
+			}
 		case protocol.DOMBoundingBoxes:
 			var boxes []engine.Box
 			boxes, operationErr = s.session.BoundingBoxes(ctx, append([]engine.Selector{selector}, targets...), operation.AllMatches)
-			observation.Value = boxes
+			if operationErr == nil {
+				observation.Value = boxes
+			}
 		case protocol.DOMSameComputedStyle:
 			pairs := make([]engine.StylePair, len(plainNames))
 			for index, name := range plainNames {
@@ -1666,13 +1676,17 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 		case protocol.DOMGapBetween:
 			var gap engine.BoxDelta
 			gap, operationErr = s.session.GapBetween(ctx, selector, target)
-			observation.Value = gap
+			if operationErr == nil {
+				observation.Value = gap
+			}
 		case protocol.DOMInViewport:
 			observation, operationErr = s.session.InViewport(ctx, selector, operation.Fully)
 		case protocol.DOMDocumentOrder:
 			var order engine.DocumentOrder
 			order, operationErr = s.session.DocumentOrder(ctx, selector, target)
-			observation.Value = order
+			if operationErr == nil {
+				observation.Value = order
+			}
 		case protocol.DOMComputedStyle:
 			observation, operationErr = s.session.ComputedStyle(ctx, selector, operation.Name)
 		case protocol.DOMComputedStyleNumber:
@@ -1693,7 +1707,7 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 			return observation, false, engine.Fatal(protocol.NewError(protocol.CodeInvalidArgument, "unsupported DOM operation"))
 		}
 		matched := operationErr == nil
-		if operation.Expectation.Kind != 0 {
+		if operation.Expectation.Kind != 0 && readObserved(observation, operationErr) {
 			if operation.Every {
 				matched, err = everyMatches(jsonShape(observation.Value), operation.ProjectName, expectation)
 			} else {
@@ -2023,6 +2037,9 @@ func (s *engineSession) assertion(assertion protocol.Assertion) (engine.Assertio
 			// Unreachable from the wire (assertionFromWire rejects unknown kinds first), but if it
 			// ever were reached, retrying would turn a rejected request into an assertion timeout.
 			return observation, false, engine.Fatal(protocol.NewError(protocol.CodeInvalidArgument, "unsupported assertion"))
+		}
+		if !readObserved(observation, readErr) {
+			return observation, false, readErr
 		}
 		matched, compareErr := engine.MatchExpectation(jsonShape(observation.Value), expectation)
 		if compareErr != nil {
@@ -2457,6 +2474,15 @@ func jsonShape(value any) any {
 		return value
 	}
 	return decoded
+}
+
+// readObserved reports whether a read left something for an expectation to judge: it succeeded, or it
+// failed after observing a value (a visibility read that answered "no", a style comparison that
+// differed).  A read that failed having observed nothing - a bounding box of an element with no layout
+// yet - has no value to judge, and handing the expectation JSON null would let anything(), or the
+// negation of any matcher, pass against an element that was never read.
+func readObserved(observation engine.Observation, err error) bool {
+	return err == nil || observation.Value != nil
 }
 
 // clearedReadError decides whether a satisfied expectation may swallow the error the read reported.

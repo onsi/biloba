@@ -206,6 +206,9 @@ func (s *Session) captureScreenshot(ctx context.Context, selector *Selector, opt
 	} else if selector == nil {
 		pngBytes, err = CapturePageContext(ctx, &cssWidth)
 	} else {
+		if selectorErr := selector.Err(); selectorErr != nil {
+			return shot, invalidArgument("capture screenshot", selectorErr.Error())
+		}
 		response, callErr := RunHandlerContext(ctx, "boundingBox", selector.Encoded())
 		if callErr != nil || response.Err != "" || !response.Success {
 			return shot, handlerCallError("resolve screenshot element", response, callErr)
@@ -258,9 +261,9 @@ func (s *Session) captureScreenshot(ctx context.Context, selector *Selector, opt
 		if cssWidth > 0 {
 			scale = float64(config.Width) / cssWidth
 		}
-		encoded := make([]string, len(options.Masks))
-		for i, mask := range options.Masks {
-			encoded[i] = mask.Encoded()
+		encoded, maskErr := encodedArguments("capture screenshot", options.Masks...)
+		if maskErr != nil {
+			return shot, maskErr
 		}
 		response, callErr := RunHandlerContext(ctx, "maskBoxes", "", encoded)
 		if callErr != nil || response.Err != "" || !response.Success {

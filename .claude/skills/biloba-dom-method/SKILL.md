@@ -31,7 +31,7 @@ b.click    = one(b.isVisible, b.isEnabled, n => r(n.click()))   // composes guar
 b.count    = each(ns => rRes(ns.length))
 ```
 
-Keep checks atomic and pragmatic (e.g. visibility = non-zero offset, not occlusion testing). That is a deliberate stability tradeoff, not a shortcut to fix.
+Keep checks atomic and pragmatic (e.g. visibility = `offsetWidth > 0 || offsetHeight > 0 || offsetParent != null`, so a zero-size element still in the layout is visible; no occlusion testing). That is a deliberate stability tradeoff, not a shortcut to fix.
 
 `engine/biloba.js` is a generated copy that `bilobad` embeds. After editing `biloba.js`, run `go generate ./engine`; otherwise the engine suite's drift spec fails (see the `biloba-testing` skill).
 
@@ -160,6 +160,10 @@ The get-handler is a **single atomic JS op** that returns `found + value` in one
 **Readiness can be more than "element found."** A getter may keep polling (`{success:false}` with no error) until the value is *usable*, not just present — the handler adds its own gate on top of finding the element. The two-axis property getters gate on "property defined"; the **geometry getters** (`geometry.go` / `boundingBoxP`/`scrollOffsetP`/`offsetWithinP` in `biloba.js`) gate on a *non-degenerate layout box* (`width`/`height` > 0), so a getter never reads a zero box mid-layout.
 
 **Split the two cases deliberately: missing → error, present-but-not-ready → silent retry.** The geometry handlers are the reference. They're built on `one(...)` (or hand-rolled `sel()` + `notFound(...)` for the two-selector probes) rather than `poll(...)`, so a **missing** element returns an error — which under `Eventually` is still just a failed attempt, but keeps `ShouldNot(b.BeInViewport())` from passing instantly against an element that never rendered. The **degenerate box** stays `{success:false}` with no error, so the positive direction polls through late layout. Same rule elsewhere: `isChecked` errors when the node has no `checked` property at all (the "I selected the label, not the input" bug) instead of coercing `undefined` to `false`. Whenever you write a `poll(...)`-backed handler, ask what a negated assertion on it would do against an empty page.
+
+**A read that failed has no value for the TypeScript client's expectation to judge.** The daemon (`cmd/bilobad/engine_adapter.go`) runs an expectation against what a read observed, and `clearedReadError` lets a satisfied expectation swallow a `CodeConditionNotMet` ("the handler answered no", right for `expectNotVisible`). A geometry read that fails on a degenerate box observed nothing, and judging JSON `null` made `anything()` and every negated matcher pass. So an engine read returns its value only on success, and the adapter skips the expectation when the read failed without one (`readObserved`). A new read that can fail with condition-not-met must do the same.
+
+**Selectors that are arguments need validating, and the empty string is not a selector.** `runHandler` validates the selector a handler runs against (`Selector.Err()`); a second selector (a box slot, the other side of a gap, a drag target, a mask) never passes through it, so encode those with `encodedArguments` in `engine/selector.go`. On the Go side `encodeSelector` refuses `""` rather than indexing it.
 
 **And say what the negation should be instead.** An error is never a satisfied assertion in *either* direction, so making missing-is-an-error also breaks the legitimate wait-for-teardown spec (`Eventually(sel).ShouldNot(b.BeInViewport())` on a toast that gets removed). Whenever you flip a matcher this way, the docs/skills/changelog entry must name the replacement idiom — assert disappearance with the matchers that are *about* existence, `ShouldNot(b.Exist())` / `Should(b.HaveCount(0))` — not just the vacuous pass it fixed.
 

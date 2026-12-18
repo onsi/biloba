@@ -51,6 +51,9 @@ func encodeSelector(selector any) (string, error) {
 	case AllMatchesSelector:
 		return "", fmt.Errorf("%s is only meaningful as a slot in GetBoundingBoxes/HaveBoundingBoxes", x)
 	case string:
+		if x == "" {
+			return "", fmt.Errorf("invalid selector: an empty string selects nothing; give a CSS selector or an XPath")
+		}
 		if x[0] == '/' {
 			return "x" + x, nil
 		}

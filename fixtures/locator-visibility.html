@@ -10,5 +10,9 @@
   <div class="card"><button class="save" id="desktop-save" onclick="this.dataset.clicked = 'yes'">Save</button></div>
   <div id="hidden-section" hidden><button class="save" id="nested-save">Save</button></div>
   <button id="other">Other</button>
+  <!-- no size at all, but still part of the layout, so it has an offsetParent: Biloba calls it visible -->
+  <div id="zero-size" class="odd" style="width: 0; height: 0"></div>
+  <!-- takes up space but cannot be seen: the offset test does not look at visibility -->
+  <div id="see-through" class="odd" style="visibility: hidden">Not painted</div>
 </body>
 </html>
