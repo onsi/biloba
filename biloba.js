@@ -185,13 +185,15 @@ if (!window["_biloba"]) {
         } else {
             matched = []
         }
-        // 3. filters: visible-text and has-descendant, each optionally negated.
+        // 3. filters: visible-text, has-descendant, and attribute, each optionally negated.
         if (q.filters) for (let f of q.filters) {
             if (f.kind === "containsText") {
                 matched = matched.filter(el => matchText(normText(el.textContent), f.value, f.mode) !== f.negate)
             } else if (f.kind === "contains") {
                 let targets = selEach(f.selector)
                 matched = matched.filter(el => targets.some(t => t !== el && el.contains(t)) !== f.negate)
+            } else if (f.kind === "hasAttribute") {
+                matched = matched.filter(el => (el.hasAttribute(f.name) && (!f.valueSet || el.getAttribute(f.name) === f.value)) !== f.negate)
             } else if (f.kind === "within") {
                 let scopes = selEach(f.selector)
                 matched = matched.filter(el => scopes.some(s => s !== el && s.contains(el)) !== f.negate)

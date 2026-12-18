@@ -623,6 +623,9 @@ export class BilobaError extends Error {
   }
 }
 
+/** A locator attribute filter: an attribute name (it is present, with any value) or `{name, value}` (its value equals `value` exactly). */
+export type AttributeFilter = string | {name: string; value: string};
+
 export interface Locator {
   realistic(): Locator;
   first(): Locator;
@@ -643,6 +646,8 @@ export interface Locator {
     notHasText?: string | undefined;
     has?: Locator | string | undefined;
     notHas?: Locator | string | undefined;
+    hasAttribute?: AttributeFilter | undefined;
+    notHasAttribute?: AttributeFilter | undefined;
   }): Locator;
   click(options?: ClickOptions): Promise<void>;
   dblclick(options?: PointerOptions): Promise<void>;

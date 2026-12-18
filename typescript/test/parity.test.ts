@@ -63,7 +63,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       if (request.url === "/slow-download") { response.setHeader("content-disposition", "attachment; filename=slow.bin"); response.write(Buffer.alloc(1024)); const timer = setInterval(() => { if (response.destroyed) { clearInterval(timer); return; } response.write(Buffer.alloc(1024)); }, 50); setTimeout(() => { clearInterval(timer); response.end(); }, 1_000); return; }
       if (request.url === "/echo-request") { const chunks: Buffer[] = []; request.on("data", (chunk: Buffer) => chunks.push(chunk)); request.on("end", () => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify({method: request.method, header: request.headers["x-modified"], body: Buffer.concat(chunks).toString("utf8")})); }); return; }
       if (request.url?.startsWith("/network-json") || request.url?.startsWith("/callback")) { response.setHeader("content-type", "text/plain"); response.setHeader("x-duplicate", ["first", "second"]); response.end(request.url.startsWith("/callback") ? "callback" : "network"); return; }
-      if (request.url === "/pointer.html" || request.url === "/screencast.html" || request.url === "/clock.html" || request.url === "/key_events.html" || request.url === "/webgl.html") { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
+      if (request.url === "/pointer.html" || request.url === "/screencast.html" || request.url === "/clock.html" || request.url === "/key_events.html" || request.url === "/webgl.html" || request.url === "/locator-attributes.html") { response.setHeader("content-type", "text/html"); createReadStream(goFixture(request.url.slice(1))).pipe(response); return; }
       if (request.url === "/released") { pointerReleases++; response.end(); return; }
       if (request.url === "/user-agent") { response.setHeader("content-type", "text/plain"); response.end(request.headers["user-agent"] ?? ""); return; }
       if (request.url === "/empty") { response.statusCode = 202; response.end(); return; }
@@ -888,6 +888,21 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
   // page runs a keydown ahead of that update - so an input-started fetch right after the session's
   // first registration used to escape.  prepare() turns interception off, so every round registers
   // the first handler again.
+  it("narrows a role locator by attribute presence and value, and negates both", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/locator-attributes.html`);
+
+    const ids = async (locator: ReturnType<Session["getByRole"]>) => await locator.currentProperty<string>("id");
+    const links = session.getByRole("link");
+    expect(await ids(links.filter({hasAttribute: {name: "target", value: "_blank"}}))).toEqual(["external"]);
+    expect(await ids(links.filter({hasAttribute: {name: "target", value: ""}}))).toEqual(["empty-target"]);
+    expect(await ids(links.filter({hasAttribute: "target"}))).toEqual(["external", "internal", "empty-target"]);
+    expect(await ids(links.filter({notHasAttribute: "target"}))).toEqual(["plain"]);
+    expect(await ids(links.filter({notHasAttribute: {name: "target", value: "_blank"}}))).toEqual(["internal", "empty-target", "plain"]);
+    expect(await ids(links.filter({hasAttribute: {name: "target", value: "_top"}}))).toEqual([]);
+    await links.filter({hasAttribute: {name: "rel", value: "noopener"}}).expectText("External");
+  });
+
   it("intercepts a request that keyboard input starts straight after the first registration", async () => {
     for (let round = 0; round < 25; round++) {
       await session.prepare();

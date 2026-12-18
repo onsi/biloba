@@ -67,6 +67,8 @@ Lazy; building one talks to nobody.
 | `session.getByTitle("Close")` | title |
 | `session.xpath("//button[@name='save']")` | raw XPath |
 | `.first()` | narrow to the first match |
+| `.filter({hasText, notHasText, has, notHas})` | narrow by visible text or a descendant locator |
+| `.filter({hasAttribute, notHasAttribute})` | narrow by attribute: a name string (present, any value) or `{name, value}` (exact value; `notHasAttribute` also keeps elements without it) |
 
 Prefer `getByRole`/`getByTestId` over brittle styling classes.
 

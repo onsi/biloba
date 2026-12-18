@@ -529,6 +529,25 @@ var _ = Describe("bilobad", func() {
 		Expect(semantic.Encoded()).To(Equal(`a{"by":"label","value":"Email","valueMode":"exact"}`))
 	})
 
+	It("adapts attribute filters to the engine encoding", func() {
+		selector, err := selectorFromProtocol(protocol.Locator{
+			Kind: protocol.LocatorRole, Role: "link",
+			Filters: []protocol.LocatorFilter{
+				{Kind: protocol.LocatorFilterHasAttribute, Name: "target", Value: "_blank", ValueSet: true},
+				{Kind: protocol.LocatorFilterHasAttribute, Name: "rel", Negate: true},
+			},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(selector.Encoded()).To(And(
+			ContainSubstring(`"kind":"hasAttribute"`),
+			ContainSubstring(`"name":"target"`),
+			ContainSubstring(`"valueSet":true`),
+			ContainSubstring(`"value":"_blank"`),
+			ContainSubstring(`"name":"rel"`),
+		))
+		Expect(selector.Description()).To(Equal(`getByRole("link").havingAttribute("target", "_blank").notHavingAttribute("rel")`))
+	})
+
 	It("adapts XPath locators to the engine encoding", func() {
 		selector, err := selectorFromProtocol(protocol.Locator{
 			Kind: protocol.LocatorXPath, Value: `//button[text()="Save"]`,

@@ -185,6 +185,59 @@ var _ = Describe("Role / text / label locators", func() {
 		})
 	})
 
+	Describe("HavingAttribute / NotHavingAttribute", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/locator-attributes.html")
+			Eventually("#plain").Should(b.Exist())
+		})
+
+		ids := func(locator biloba.Locator) []string {
+			var out []string
+			b.CurrentPropertyForEach(locator, "id", &out)
+			return out
+		}
+
+		It("filters a role to elements whose attribute equals a value", func() {
+			Expect(ids(b.ByRole("link").HavingAttribute("target", "_blank"))).To(Equal([]string{"external"}))
+		})
+
+		It("matches an empty value exactly", func() {
+			Expect(ids(b.ByRole("link").HavingAttribute("target", ""))).To(Equal([]string{"empty-target"}))
+		})
+
+		It("filters by presence when no value is given, counting an empty value as present", func() {
+			Expect(ids(b.ByRole("link").HavingAttribute("target"))).To(Equal([]string{"external", "internal", "empty-target"}))
+		})
+
+		It("matches nothing when no element qualifies", func() {
+			Expect(b.ByRole("link").HavingAttribute("target", "_top")).NotTo(b.Exist())
+			Expect(b.ByRole("link").HavingAttribute("download")).NotTo(b.Exist())
+		})
+
+		It("keeps elements that lack the attribute with NotHavingAttribute(name)", func() {
+			Expect(ids(b.ByRole("link").NotHavingAttribute("target"))).To(Equal([]string{"plain"}))
+		})
+
+		It("keeps elements whose attribute is absent or different with NotHavingAttribute(name, value)", func() {
+			Expect(ids(b.ByRole("link").NotHavingAttribute("target", "_blank"))).To(Equal([]string{"internal", "empty-target", "plain"}))
+		})
+
+		It("composes with other filters and flows through actions", func() {
+			Expect(b.ByRole("link").HavingAttribute("rel", "noopener").WithName("External")).To(b.HaveCount(1))
+			Expect(b.ByRole("link").HavingAttribute("target").NotHavingAttribute("target", "_self").NotHavingAttribute("rel")).To(b.HaveCount(1))
+			Expect(b.GetProperty(b.ByRole("link").NotHavingAttribute("target"), "id")).To(Equal("plain"))
+		})
+
+		It("shows the filters in the locator's description", func() {
+			Expect(b.ByRole("link").HavingAttribute("target", "_blank").NotHavingAttribute("rel").String()).To(Equal(`role=link attr(target="_blank") !attr(rel)`))
+		})
+
+		It("fails the test when given more than one value", func() {
+			b.Immediate().Click(b.ByRole("link").HavingAttribute("target", "_blank", "_self"))
+			ExpectFailures(ContainSubstring(`HavingAttribute takes at most one value, got 2`))
+		})
+	})
+
 	Describe("Containing / NotContaining", func() {
 		It("filters a role to elements that have a matching descendant", func() {
 			Expect(b.ByRole("listitem").Containing(".del")).To(b.HaveCount(2))

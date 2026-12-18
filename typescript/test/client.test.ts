@@ -845,6 +845,26 @@ describe("Biloba TypeScript client", () => {
     ]);
   });
 
+  it("serializes attribute filters, telling an empty value from none", async () => {
+    browser = await connectClient();
+    const session = await browser.openSession();
+
+    await session.getByRole("link").filter({
+      hasAttribute: "target",
+      notHasAttribute: {name: "rel", value: ""},
+    }).expectExists();
+    await session.getByRole("link").filter({hasAttribute: {name: "target", value: "_blank"}}).expectExists();
+
+    const [presence, empty] = requests.filter(({method}) => method === "Assert").slice(-2);
+    expect(presence).toMatchObject({request: {assertion: {locator: {filters: [
+      {kind: "HAS_ATTRIBUTE", name: "target"},
+      {kind: "HAS_ATTRIBUTE", name: "rel", value: "", valueSet: true, negate: true},
+    ]}}}});
+    const {filters} = (presence!.request as {assertion: {locator: {filters: object[]}}}).assertion.locator;
+    expect(filters[0]).not.toHaveProperty("valueSet");
+    expect(empty).toMatchObject({request: {assertion: {locator: {filters: [{kind: "HAS_ATTRIBUTE", name: "target", value: "_blank", valueSet: true}]}}}});
+  });
+
   it("serializes raw and composed XPath locators", async () => {
     browser = await connectClient();
     const session = await browser.openSession();

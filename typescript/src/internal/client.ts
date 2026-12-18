@@ -20,6 +20,7 @@ import {
   type ConnectOptions,
   type Cookie,
   type ClickOptions,
+  type AttributeFilter,
   type CommandOptions,
   type WaitingCommandOptions,
   type PollOptions,
@@ -1390,6 +1391,8 @@ class ClientLocator implements Locator {
     notHasText?: string;
     has?: Locator | string;
     notHas?: Locator | string;
+    hasAttribute?: AttributeFilter;
+    notHasAttribute?: AttributeFilter;
   }): Locator {
     let locator: ClientLocator = this;
     if (options.hasText !== undefined) {
@@ -1403,6 +1406,12 @@ class ClientLocator implements Locator {
     }
     if (options.notHas !== undefined) {
       locator = locator.#withFilter({kind: "CONTAINS", selector: wireLocator(options.notHas), negate: true});
+    }
+    if (options.hasAttribute !== undefined) {
+      locator = locator.#withFilter(attributeFilter(options.hasAttribute, false));
+    }
+    if (options.notHasAttribute !== undefined) {
+      locator = locator.#withFilter(attributeFilter(options.notHasAttribute, true));
     }
     return locator;
   }
@@ -1805,6 +1814,11 @@ class ClientLocator implements Locator {
   }
 
   belongsTo(session: ClientSession): boolean { return this.#session === session; }
+}
+
+function attributeFilter(attribute: AttributeFilter, negate: boolean): NonNullable<WireLocator["filters"]>[number] {
+  const filter = typeof attribute === "string" ? {name: attribute} : {name: attribute.name, value: attribute.value, valueSet: true};
+  return {kind: "HAS_ATTRIBUTE", ...filter, ...(negate && {negate: true})};
 }
 
 function wireLocator(locator: Locator | string): WireLocator {

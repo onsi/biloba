@@ -84,6 +84,16 @@ var _ = Describe("runner-neutral engine primitives", func() {
 		Expect(union.Encoded()).To(And(ContainSubstring(`"by":"or"`), ContainSubstring(`"nth":-1`)))
 	})
 
+	It("encodes attribute filters, sending a value only when one is given", func() {
+		presence := engine.CSS("a").HavingAttribute("target")
+		Expect(presence.Encoded()).To(ContainSubstring(`{"kind":"hasAttribute","name":"target","negate":false}`))
+		Expect(presence.Description()).To(Equal(`locator("a").havingAttribute("target")`))
+
+		exact := engine.CSS("a").NotHavingAttribute("target", "")
+		Expect(exact.Encoded()).To(ContainSubstring(`"valueSet":true`))
+		Expect(exact.Description()).To(Equal(`locator("a").notHavingAttribute("target", "")`))
+	})
+
 	It("polls entirely in Go and returns the attempt trajectory", func() {
 		attempt := 0
 		result, err := engine.Poll(context.Background(), engine.PollPolicy{

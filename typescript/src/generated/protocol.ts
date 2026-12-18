@@ -212,8 +212,10 @@ export interface Locator {
 }
 
 export interface LocatorFilter {
-  kind: "CONTAINS_TEXT" | "CONTAINS" | "WITHIN";
+  kind: "CONTAINS_TEXT" | "CONTAINS" | "WITHIN" | "HAS_ATTRIBUTE";
   value?: string;
+  name?: string;
+  valueSet?: boolean;
   match?: "EXACT" | "CONTAINS";
   selector?: Locator;
   negate?: boolean;

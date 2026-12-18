@@ -497,11 +497,14 @@ const (
 	LocatorFilterContainsText LocatorFilterKind = iota + 1
 	LocatorFilterContains
 	LocatorFilterWithin
+	LocatorFilterHasAttribute
 )
 
 type LocatorFilter struct {
 	Kind     LocatorFilterKind
 	Value    string
+	Name     string
+	ValueSet bool
 	Match    MatchMode
 	Selector *Locator
 	Negate   bool
@@ -843,6 +846,8 @@ type DOMRequest struct {
 type WireLocatorFilter struct {
 	Kind     string       `json:"kind"`
 	Value    string       `json:"value,omitempty"`
+	Name     string       `json:"name,omitempty"`
+	ValueSet bool         `json:"valueSet,omitempty"`
 	Match    string       `json:"match,omitempty"`
 	Selector *WireLocator `json:"selector,omitempty"`
 	Negate   bool         `json:"negate,omitempty"`
@@ -2559,7 +2564,7 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 		}
 		result.Within = &within
 	}
-	filterKinds := map[string]LocatorFilterKind{"CONTAINS_TEXT": LocatorFilterContainsText, "CONTAINS": LocatorFilterContains, "WITHIN": LocatorFilterWithin}
+	filterKinds := map[string]LocatorFilterKind{"CONTAINS_TEXT": LocatorFilterContainsText, "CONTAINS": LocatorFilterContains, "WITHIN": LocatorFilterWithin, "HAS_ATTRIBUTE": LocatorFilterHasAttribute}
 	for _, filter := range locator.Filters {
 		filterKind, ok := filterKinds[filter.Kind]
 		if !ok {
@@ -2569,10 +2574,14 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 		if err != nil {
 			return Locator{}, err
 		}
-		converted := LocatorFilter{Kind: filterKind, Value: filter.Value, Match: filterMatch, Negate: filter.Negate}
+		converted := LocatorFilter{Kind: filterKind, Value: filter.Value, Name: filter.Name, ValueSet: filter.ValueSet, Match: filterMatch, Negate: filter.Negate}
 		if filterKind == LocatorFilterContainsText {
 			if filter.Value == "" {
 				return Locator{}, NewError(CodeInvalidArgument, "contains-text filter requires value")
+			}
+		} else if filterKind == LocatorFilterHasAttribute {
+			if filter.Name == "" {
+				return Locator{}, NewError(CodeInvalidArgument, "has-attribute filter requires name")
 			}
 		} else {
 			selector, selectorErr := locatorFromWireAt(filter.Selector, depth+1)

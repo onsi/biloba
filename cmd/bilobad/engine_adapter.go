@@ -2114,6 +2114,16 @@ func selectorFromProtocol(locator protocol.Locator) (engine.Selector, error) {
 			} else {
 				selector = selector.ContainingText(filter.Value)
 			}
+		case protocol.LocatorFilterHasAttribute:
+			var value []string
+			if filter.ValueSet {
+				value = []string{filter.Value}
+			}
+			if filter.Negate {
+				selector = selector.NotHavingAttribute(filter.Name, value...)
+			} else {
+				selector = selector.HavingAttribute(filter.Name, value...)
+			}
 		case protocol.LocatorFilterContains, protocol.LocatorFilterWithin:
 			converted, err := selectorFromProtocol(*filter.Selector)
 			if err != nil {

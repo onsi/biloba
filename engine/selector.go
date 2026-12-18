@@ -34,6 +34,8 @@ type Selector struct {
 type selectorFilter struct {
 	kind     string
 	value    string
+	name     string
+	valueSet bool
 	mode     MatchMode
 	selector *Selector
 	negate   bool
@@ -104,6 +106,26 @@ func (s Selector) NotContaining(selector Selector) Selector {
 	return s.addFilter(selectorFilter{kind: "contains", selector: selectorPointer(selector), negate: true})
 }
 
+// HavingAttribute keeps elements that have the attribute name (any value).  Given a value, it
+// keeps elements whose attribute equals it exactly.  The value is optional, as in the Go client.
+func (s Selector) HavingAttribute(name string, value ...string) Selector {
+	return s.addFilter(attributeFilter(name, value, false))
+}
+
+// NotHavingAttribute is the negation of HavingAttribute: elements that lack the attribute, or
+// whose attribute differs from the value.
+func (s Selector) NotHavingAttribute(name string, value ...string) Selector {
+	return s.addFilter(attributeFilter(name, value, true))
+}
+
+func attributeFilter(name string, value []string, negate bool) selectorFilter {
+	filter := selectorFilter{kind: "hasAttribute", name: name, negate: negate}
+	if len(value) > 0 {
+		filter.value, filter.valueSet = value[0], true
+	}
+	return filter
+}
+
 func (s Selector) And(other Selector) Selector {
 	return Selector{kind: "and", operands: []Selector{s, other}}
 }
@@ -168,6 +190,11 @@ func (s Selector) payload() map[string]any {
 			encoded := map[string]any{"kind": filter.kind, "negate": filter.negate}
 			if filter.kind == "containsText" {
 				encoded["value"], encoded["mode"] = filter.value, normalizedMode(filter.mode)
+			} else if filter.kind == "hasAttribute" {
+				encoded["name"] = filter.name
+				if filter.valueSet {
+					encoded["valueSet"], encoded["value"] = true, filter.value
+				}
 			} else if filter.selector != nil {
 				encoded["selector"] = filter.selector.Encoded()
 			}
@@ -229,6 +256,10 @@ func (s Selector) Description() string {
 			description += ".notContaining(" + filter.selector.Description() + ")"
 		case filter.kind == "contains":
 			description += ".containing(" + filter.selector.Description() + ")"
+		case filter.kind == "hasAttribute" && filter.valueSet:
+			description += fmt.Sprintf(".%s(%q, %q)", attributeMethod(filter.negate), filter.name, filter.value)
+		case filter.kind == "hasAttribute":
+			description += fmt.Sprintf(".%s(%q)", attributeMethod(filter.negate), filter.name)
 		case filter.kind == "within" && filter.negate:
 			description += ".notWithin(" + filter.selector.Description() + ")"
 		}
@@ -253,6 +284,13 @@ func (s Selector) Description() string {
 		}
 	}
 	return description
+}
+
+func attributeMethod(negate bool) string {
+	if negate {
+		return "notHavingAttribute"
+	}
+	return "havingAttribute"
 }
 
 func (s Selector) addFilter(filter selectorFilter) Selector {

@@ -578,6 +578,41 @@ var _ = Describe("driver protocol", func() {
 		Expect(locator.Filters[0].Value).To(Equal("Ada"))
 	})
 
+	It("carries attribute filters, telling an empty value from none", func() {
+		recorder := &recordingSession{}
+		client, cleanup := startTestServer(&fakeBackend{custom: recorder})
+		DeferCleanup(cleanup)
+		var opened protocol.OpenSessionResponse
+		Expect(client.call("openSession", struct{}{}, &opened)).To(Succeed())
+
+		Expect(client.call("click", protocol.LocatorRequest{
+			SessionID: opened.SessionID,
+			Locator: &protocol.WireLocator{
+				Kind: "CSS", Value: "a",
+				Filters: []protocol.WireLocatorFilter{
+					{Kind: "HAS_ATTRIBUTE", Name: "target"},
+					{Kind: "HAS_ATTRIBUTE", Name: "target", ValueSet: true, Negate: true},
+				},
+			},
+		}, nil)).To(Succeed())
+
+		filters := recorder.lastOperation().Locator.Filters
+		Expect(filters).To(HaveLen(2))
+		Expect(filters[0].Kind).To(Equal(protocol.LocatorFilterHasAttribute))
+		Expect(filters[0].Name).To(Equal("target"))
+		Expect(filters[0].ValueSet).To(BeFalse())
+		Expect(filters[0].Negate).To(BeFalse())
+		Expect(filters[1].ValueSet).To(BeTrue())
+		Expect(filters[1].Value).To(Equal(""))
+		Expect(filters[1].Negate).To(BeTrue())
+
+		err := client.call("click", protocol.LocatorRequest{
+			SessionID: opened.SessionID,
+			Locator:   &protocol.WireLocator{Kind: "CSS", Value: "a", Filters: []protocol.WireLocatorFilter{{Kind: "HAS_ATTRIBUTE"}}},
+		}, nil)
+		Expect(err).To(MatchError(ContainSubstring("requires name")))
+	})
+
 	It("carries XPath locators as typed selectors", func() {
 		recorder := &recordingSession{}
 		client, cleanup := startTestServer(&fakeBackend{custom: recorder})

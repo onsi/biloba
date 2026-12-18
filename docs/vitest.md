@@ -282,6 +282,18 @@ session.locator(".row").first()                        // just the first match
 
 Use semantic locators for user-facing behavior and stable CSS hooks for structural state.
 
+`filter()` narrows a locator by what an element contains or has:
+
+```ts
+session.getByRole("listitem").filter({hasText: "Product 2"})        // visible text contains; notHasText drops them
+session.getByRole("listitem").filter({has: session.getByRole("button", {name: "Delete"})})   // a matching descendant; notHas drops them
+session.getByRole("link").filter({hasAttribute: "download"})                 // has the attribute, any value (even empty)
+session.getByRole("link").filter({hasAttribute: {name: "target", value: "_blank"}})  // the attribute equals the value exactly
+session.getByRole("link").filter({notHasAttribute: {name: "target", value: "_blank"}}) // attribute absent, or a different value
+```
+
+`notHasAttribute: "name"` keeps elements that lack the attribute.  CSS `[attr=value]` does the same for a CSS locator; `hasAttribute` is for narrowing a role, text, or label locator.
+
 The XPath DSL is a runner-independent string builder.  Build an expression, then bind it to a session:
 
 ```ts

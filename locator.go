@@ -20,7 +20,7 @@ Locator is a semantic selector that matches elements the way a user (or the acce
 
 Locators are resilient to DOM churn the way structural selectors are not, and they nudge you toward testing what the user perceives.  Build them with the By* constructors ([Biloba.ByRole], [Biloba.ByText], [Biloba.ByLabel], [Biloba.ByPlaceholder], [Biloba.ByAltText], [Biloba.ByTitle], [Biloba.ByTestID]).
 
-Locators compose.  Filter and combine them with [Locator.WithName], [Locator.ContainingText], [Locator.Containing], [Locator.Within] (scoping), [Locator.And]/[Locator.Or] (set combination - which accept any CSS/XPath/Locator selector), [Locator.Nth]/[Locator.First]/[Locator.Last] (ordinal), [Locator.Level] (heading level), and the ARIA-state filters ([Locator.Checked], [Locator.Disabled], [Locator.Expanded], [Locator.Pressed], [Locator.Selected]).
+Locators compose.  Filter and combine them with [Locator.WithName], [Locator.ContainingText], [Locator.Containing], [Locator.HavingAttribute], [Locator.Within] (scoping), [Locator.And]/[Locator.Or] (set combination - which accept any CSS/XPath/Locator selector), [Locator.Nth]/[Locator.First]/[Locator.Last] (ordinal), [Locator.Level] (heading level), and the ARIA-state filters ([Locator.Checked], [Locator.Disabled], [Locator.Expanded], [Locator.Pressed], [Locator.Selected]).
 
 Coverage is pragmatic, not the full ARIA spec: explicit role="" plus the common implicit roles, and accessible names from aria-labelledby/aria-label/<label>/alt/placeholder/value/text/figcaption/caption/title.  Locators pierce open shadow roots (closed roots and cross-origin frames are skipped).  For the long tail of structural queries, drop to [Biloba.XPath] or CSS :has().
 
@@ -55,13 +55,16 @@ type Locator struct {
 	nthSet bool
 }
 
-// locatorFilter is a post-match predicate: a visible-text test ("containsText") or a
-// has-a-descendant-matching-selector test ("contains"). negate flips the sense.
+// locatorFilter is a post-match predicate: a visible-text test ("containsText"), a
+// has-a-descendant-matching-selector test ("contains"), or an attribute test ("hasAttribute").
+// negate flips the sense.
 type locatorFilter struct {
-	kind     string // "containsText" | "contains"
-	value    string // containsText
-	mode     string // containsText: "exact" | "contains"
-	selector any    // contains: the descendant selector
+	kind     string   // "containsText" | "contains" | "within" | "hasAttribute"
+	value    string   // containsText
+	mode     string   // containsText: "exact" | "contains"
+	selector any      // contains: the descendant selector
+	name     string   // hasAttribute: the attribute name
+	values   []string // hasAttribute: the optional exact value (more than one is rejected when encoded)
 	negate   bool
 }
 
@@ -260,6 +263,25 @@ func (l Locator) NotContaining(selector any) Locator {
 }
 
 /*
+HavingAttribute(name) narrows the [Locator] to elements that have the attribute name, whatever its value (an empty value counts).  HavingAttribute(name, value) narrows it to elements whose attribute equals value exactly:
+
+	b.Click(b.ByRole("link").HavingAttribute("target", "_blank"))
+	Expect(b.ByRole("button").HavingAttribute("disabled")).To(b.HaveCount(2))
+
+Passing more than one value fails the test when the locator is used.
+
+Read https://onsi.github.io/biloba/#selecting-dom-elements to learn more about selectors.
+*/
+func (l Locator) HavingAttribute(name string, value ...string) Locator {
+	return l.addFilter(locatorFilter{kind: "hasAttribute", name: name, values: value})
+}
+
+// NotHavingAttribute(name) narrows the [Locator] to elements that lack the attribute name.  NotHavingAttribute(name, value) keeps the elements whose attribute is absent or differs from value - the negation of [Locator.HavingAttribute](name, value).
+func (l Locator) NotHavingAttribute(name string, value ...string) Locator {
+	return l.addFilter(locatorFilter{kind: "hasAttribute", name: name, values: value, negate: true})
+}
+
+/*
 NotWithin(scope) narrows the [Locator] to elements that are NOT descendants of any element matching scope (any CSS/XPath/Locator).  It is the complement of [Locator.Within] and composes with the document-order matchers to express "follows Y in the flow, and is not nested inside it":
 
 	Eventually(b.ByText("Continue").NotWithin("#quiz")).Should(b.BePrecededBy("#quiz"))
@@ -344,6 +366,26 @@ func (l Locator) addFilter(f locatorFilter) Locator {
 	return l
 }
 
+// method names the public method that built an attribute filter, for error messages.
+func (f locatorFilter) method() string {
+	if f.negate {
+		return "NotHavingAttribute"
+	}
+	return "HavingAttribute"
+}
+
+// attrString renders an attribute filter's name (and value, when given) for failure annotations.
+func (f locatorFilter) attrString() string {
+	switch len(f.values) {
+	case 0:
+		return f.name
+	case 1:
+		return fmt.Sprintf("%s=%q", f.name, f.values[0])
+	default:
+		return fmt.Sprintf("%s=%q", f.name, f.values)
+	}
+}
+
 func (l Locator) addState(s string) Locator {
 	ns := make([]string, len(l.states), len(l.states)+1)
 	copy(ns, l.states)
@@ -403,6 +445,14 @@ func (l Locator) payload() (map[string]any, error) {
 			switch f.kind {
 			case "containsText":
 				fm["value"], fm["mode"] = f.value, f.mode
+			case "hasAttribute":
+				if len(f.values) > 1 {
+					return nil, fmt.Errorf("%s takes at most one value, got %d: %q", f.method(), len(f.values), f.values)
+				}
+				fm["name"] = f.name
+				if len(f.values) == 1 {
+					fm["valueSet"], fm["value"] = true, f.values[0]
+				}
 			case "contains", "within":
 				enc, err := encodeSelector(f.selector)
 				if err != nil {
@@ -469,6 +519,8 @@ func (l Locator) String() string {
 		}
 		if f.kind == "containsText" {
 			base += fmt.Sprintf(" %scontainsText%q", not, f.value)
+		} else if f.kind == "hasAttribute" {
+			base += fmt.Sprintf(" %sattr(%s)", not, f.attrString())
 		} else if f.kind == "within" {
 			base += fmt.Sprintf(" %swithin(%s)", not, describeSelector(f.selector))
 		} else {
