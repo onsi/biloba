@@ -54,6 +54,14 @@ await session.getByTestId("name").setValue("Ada");
 await session.getByRole("button", {name: "Increment"}).click();
 await session.xpath("//h1[text()='Dashboard']").expectVisible();
 await session.locator("#count").expectText("1");
+
+// narrow a role, text, or label locator by attribute; notHasAttribute drops the matches instead
+await session.getByRole("link").filter({hasAttribute: {name: "target", value: "_blank"}}).click();
+
+// a <select> by its visible label: optionLabel() picks, expectSelectedLabel() / selectedLabel() read it back
+await session.locator("#model").selectOption(optionLabel("Sonnet"));
+await session.locator("#model").expectSelectedLabel("Sonnet");
+const picked = await session.locator("#team").selectedLabel();   // string[] for <select multiple>; currentSelectedLabels() snapshots every match
 ```
 
 Cross-origin iframes—including same-site frames served from a different port—are first-class frame sessions:

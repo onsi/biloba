@@ -1236,6 +1236,7 @@ Read https://onsi.github.io/biloba/#working-with-the-dom to learn more about sel
 Read https://onsi.github.io/biloba/#form-elements to learn more about working with form elements
 */
 func (b *Biloba) HaveValueLabel(expected any) *ValueMatcher {
+	b.guardBareMatcher("HaveValueLabel")
 	var data = map[string]any{}
 	var matcher = matcherOrEqual(expected)
 	data["Matcher"] = matcher

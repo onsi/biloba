@@ -46,6 +46,44 @@ var _ = Describe("Bucket-guard config enforcement", func() {
 		})
 	})
 
+	Describe("value-label reads", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/select_labels.html")
+			Eventually("#model").Should(b.Exist())
+		})
+
+		It("honors every knob on the polling getter (GetValueLabel)", func() {
+			Expect(b.WithTimeout(time.Second).WithPolling(10 * time.Millisecond).GetValueLabel("#model")).To(Equal("Sonnet 4.6"))
+			Expect(b.Immediate().GetValueLabel("#model")).To(Equal("Sonnet 4.6"))
+			b.WithTimeout(60 * time.Millisecond).GetValueLabel("#non-existing")
+			ExpectFailures(ContainSubstring("Timed out after"))
+		})
+
+		It("rejects every knob on the snapshot (CurrentValueLabelForEach), as on CurrentValueForEach", func() {
+			b.WithTimeout(time.Second).CurrentValueForEach(".pick")
+			ExpectFailures(ContainSubstring("CurrentValueForEach does not support WithTimeout"))
+			b.WithTimeout(time.Second).CurrentValueLabelForEach(".pick")
+			ExpectFailures(ContainSubstring("CurrentValueLabelForEach does not support WithTimeout"))
+			b.Immediate().CurrentValueLabelForEach(".pick")
+			ExpectFailures(ContainSubstring("CurrentValueLabelForEach does not support Immediate"))
+		})
+
+		It("rejects every knob on the bare matcher (HaveValueLabel)", func() {
+			b.WithTimeout(time.Second).HaveValueLabel("Haiku")
+			ExpectFailures(ContainSubstring("HaveValueLabel(...) returns a matcher"))
+			b.WithPolling(time.Second).HaveValueLabel("Haiku")
+			ExpectFailures(ContainSubstring("HaveValueLabel(...) returns a matcher"))
+			b.WithContext(context.Background()).HaveValueLabel("Haiku")
+			ExpectFailures(ContainSubstring("HaveValueLabel(...) returns a matcher"))
+			b.Immediate().HaveValueLabel("Haiku")
+			ExpectFailures(ContainSubstring("HaveValueLabel(...) returns a matcher"))
+		})
+
+		It("leaves a configuration-free HaveValueLabel working", func() {
+			Expect("#model").To(b.HaveValueLabel("Sonnet 4.6"))
+		})
+	})
+
 	Describe("snapshot actions (Cat 4) reject all config", func() {
 		It("rejects config on a *Immediately action (ClickEachImmediately)", func() {
 			b.WithPolling(time.Second).ClickEachImmediately("#non-existing")

@@ -575,6 +575,15 @@ var _ = Describe("DOM manipulators and matchers", func() {
 					b.CurrentValueLabelForEach("#model, #text-input")
 					ExpectFailures(ContainSubstring("but this is an <input type=\"text\">"))
 				})
+
+				It("rejects every poll-config knob, being a snapshot", func() {
+					b.WithTimeout(time.Second).CurrentValueLabelForEach(".pick")
+					ExpectFailures(ContainSubstring("CurrentValueLabelForEach does not support WithTimeout"))
+					b.WithPolling(time.Second).CurrentValueLabelForEach(".pick")
+					ExpectFailures(ContainSubstring("CurrentValueLabelForEach does not support WithPolling"))
+					b.Immediate().CurrentValueLabelForEach(".pick")
+					ExpectFailures(ContainSubstring("CurrentValueLabelForEach does not support Immediate"))
+				})
 			})
 
 			Describe("HaveValueLabel", func() {
@@ -632,6 +641,33 @@ var _ = Describe("DOM manipulators and matchers", func() {
 					match, err := b.HaveValueLabel("hello").Match("#text-input")
 					Ω(match).Should(BeFalse())
 					Ω(err).Should(MatchError(`a value label is only defined for <select> elements, but this is an <input type="text">: #text-input`))
+				})
+
+				It("polls under Eventually until the select appears", func() {
+					go func() {
+						defer GinkgoRecover()
+						<-time.After(time.Millisecond * 100)
+						b.Run(`document.querySelector("#team").id = "delayed-team"`)
+					}()
+					Eventually("#delayed-team").Should(b.HaveValueLabel(ConsistOf("Commander Riker", "Lt. Cmdr. La Forge")))
+				})
+
+				It("does not pass vacuously when negated against a missing element", func() {
+					failure := ""
+					g := NewGomega(func(message string, callerSkip ...int) { failure = message })
+					g.Expect("#non-existing").ShouldNot(b.HaveValueLabel("Haiku"))
+					Ω(failure).Should(ContainSubstring("could not find DOM element matching selector: #non-existing"))
+
+					failure = ""
+					g.Eventually("#non-existing").WithTimeout(time.Millisecond * 60).ShouldNot(b.HaveValueLabel("Haiku"))
+					Ω(failure).Should(SatisfyAll(ContainSubstring("Timed out after"), ContainSubstring("could not find DOM element matching selector: #non-existing")))
+				})
+
+				It("rejects the poll-config knobs, which belong on the Eventually/Expect that polls it", func() {
+					b.WithTimeout(time.Second).HaveValueLabel("Haiku")
+					ExpectFailures(SatisfyAll(ContainSubstring("HaveValueLabel(...) returns a matcher"), ContainSubstring("WithTimeout")))
+					b.Immediate().HaveValueLabel("Haiku")
+					ExpectFailures(SatisfyAll(ContainSubstring("HaveValueLabel(...) returns a matcher"), ContainSubstring("Immediate")))
 				})
 			})
 		})

@@ -92,7 +92,22 @@ var _ = Describe("runner-neutral engine primitives", func() {
 		exact := engine.CSS("a").NotHavingAttribute("target", "")
 		Expect(exact.Encoded()).To(ContainSubstring(`"valueSet":true`))
 		Expect(exact.Description()).To(Equal(`locator("a").notHavingAttribute("target", "")`))
+		Expect(presence.Err()).NotTo(HaveOccurred())
+		Expect(exact.Err()).NotTo(HaveOccurred())
 	})
+
+	DescribeTable("reports an attribute filter the Go locator would reject",
+		func(selector engine.Selector, message string) {
+			Expect(selector.Err()).To(MatchError(message))
+		},
+		Entry("an empty name", engine.CSS("a").HavingAttribute(""), "HavingAttribute requires an attribute name"),
+		Entry("an empty name, negated", engine.CSS("a").NotHavingAttribute("", "x"), "NotHavingAttribute requires an attribute name"),
+		Entry("more than one value", engine.CSS("a").HavingAttribute("target", "_blank", "_self"), `HavingAttribute takes at most one value, got 2: ["_blank" "_self"]`),
+		Entry("more than one value, negated", engine.CSS("a").NotHavingAttribute("target", "a", "b", "c"), `NotHavingAttribute takes at most one value, got 3: ["a" "b" "c"]`),
+		Entry("a bad filter nested in a combinator", engine.CSS("li").Or(engine.CSS("a").HavingAttribute("")), "HavingAttribute requires an attribute name"),
+		Entry("a bad filter nested in a descendant filter", engine.CSS("ul").Containing(engine.CSS("a").HavingAttribute("")), "HavingAttribute requires an attribute name"),
+		Entry("a bad filter nested in a scope", engine.CSS("a").Within(engine.CSS("nav").HavingAttribute("")), "HavingAttribute requires an attribute name"),
+	)
 
 	It("polls entirely in Go and returns the attempt trajectory", func() {
 		attempt := 0

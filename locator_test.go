@@ -236,6 +236,28 @@ var _ = Describe("Role / text / label locators", func() {
 			b.Immediate().Click(b.ByRole("link").HavingAttribute("target", "_blank", "_self"))
 			ExpectFailures(ContainSubstring(`HavingAttribute takes at most one value, got 2`))
 		})
+
+		It("fails the test when given more than one value to NotHavingAttribute", func() {
+			b.Immediate().Click(b.ByRole("link").NotHavingAttribute("target", "_blank", "_self"))
+			ExpectFailures(ContainSubstring(`NotHavingAttribute takes at most one value, got 2`))
+		})
+
+		It("fails the test when given an empty name, rather than matching everything", func() {
+			b.Immediate().Click(b.ByRole("link").HavingAttribute(""))
+			ExpectFailures(ContainSubstring(`HavingAttribute requires an attribute name`))
+			b.Immediate().Click(b.ByRole("link").NotHavingAttribute(""))
+			ExpectFailures(ContainSubstring(`NotHavingAttribute requires an attribute name`))
+		})
+
+		It("is not changed by the caller mutating the slice it passed", func() {
+			values := []string{"_blank"}
+			having := b.ByRole("link").HavingAttribute("target", values...)
+			notHaving := b.ByRole("link").NotHavingAttribute("target", values...)
+			values[0] = "_self"
+			Expect(ids(having)).To(Equal([]string{"external"}))
+			Expect(ids(notHaving)).To(Equal([]string{"internal", "empty-target", "plain"}))
+			Expect(having.String()).To(Equal(`role=link attr(target="_blank")`))
+		})
 	})
 
 	Describe("Containing / NotContaining", func() {

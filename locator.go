@@ -3,6 +3,7 @@ package biloba
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -64,7 +65,7 @@ type locatorFilter struct {
 	mode     string   // containsText: "exact" | "contains"
 	selector any      // contains: the descendant selector
 	name     string   // hasAttribute: the attribute name
-	values   []string // hasAttribute: the optional exact value (more than one is rejected when encoded)
+	values   []string // hasAttribute: the optional exact value, copied from the caller (more than one is rejected when encoded)
 	negate   bool
 }
 
@@ -268,17 +269,17 @@ HavingAttribute(name) narrows the [Locator] to elements that have the attribute 
 	b.Click(b.ByRole("link").HavingAttribute("target", "_blank"))
 	Expect(b.ByRole("button").HavingAttribute("disabled")).To(b.HaveCount(2))
 
-Passing more than one value fails the test when the locator is used.
+An empty name, or more than one value, fails the test when the locator is used.  HavingAttribute(name, "") is valid: it matches only an attribute whose value is empty.
 
 Read https://onsi.github.io/biloba/#selecting-dom-elements to learn more about selectors.
 */
 func (l Locator) HavingAttribute(name string, value ...string) Locator {
-	return l.addFilter(locatorFilter{kind: "hasAttribute", name: name, values: value})
+	return l.addFilter(locatorFilter{kind: "hasAttribute", name: name, values: slices.Clone(value)})
 }
 
 // NotHavingAttribute(name) narrows the [Locator] to elements that lack the attribute name.  NotHavingAttribute(name, value) keeps the elements whose attribute is absent or differs from value - the negation of [Locator.HavingAttribute](name, value).
 func (l Locator) NotHavingAttribute(name string, value ...string) Locator {
-	return l.addFilter(locatorFilter{kind: "hasAttribute", name: name, values: value, negate: true})
+	return l.addFilter(locatorFilter{kind: "hasAttribute", name: name, values: slices.Clone(value), negate: true})
 }
 
 /*
@@ -446,6 +447,9 @@ func (l Locator) payload() (map[string]any, error) {
 			case "containsText":
 				fm["value"], fm["mode"] = f.value, f.mode
 			case "hasAttribute":
+				if f.name == "" {
+					return nil, fmt.Errorf("%s requires an attribute name", f.method())
+				}
 				if len(f.values) > 1 {
 					return nil, fmt.Errorf("%s takes at most one value, got %d: %q", f.method(), len(f.values), f.values)
 				}

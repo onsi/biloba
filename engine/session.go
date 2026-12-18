@@ -897,6 +897,9 @@ func (s *Session) runHandlerWithAwait(ctx context.Context, name string, selector
 	if err := s.ensureBiloba(ctx); err != nil {
 		return HandlerResponse{}, err
 	}
+	if err := selector.Err(); err != nil {
+		return HandlerResponse{}, &Error{Code: CodeInvalidArgument, Operation: name, Message: err.Error()}
+	}
 	encodedSelector := selector.Encoded()
 	if name == "outline" {
 		encodedSelector = ""

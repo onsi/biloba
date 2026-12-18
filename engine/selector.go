@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -36,6 +37,7 @@ type selectorFilter struct {
 	value    string
 	name     string
 	valueSet bool
+	err      string // an attribute filter built with an empty name or more than one value
 	mode     MatchMode
 	selector *Selector
 	negate   bool
@@ -106,8 +108,10 @@ func (s Selector) NotContaining(selector Selector) Selector {
 	return s.addFilter(selectorFilter{kind: "contains", selector: selectorPointer(selector), negate: true})
 }
 
-// HavingAttribute keeps elements that have the attribute name (any value).  Given a value, it
-// keeps elements whose attribute equals it exactly.  The value is optional, as in the Go client.
+// HavingAttribute keeps elements that have the attribute name (any value, an empty one included).
+// Given a value, it keeps elements whose attribute equals it exactly; an explicit "" matches only
+// an empty attribute.  An empty name or more than one value makes the selector invalid: [Selector.Err]
+// reports it and the session refuses to run it.
 func (s Selector) HavingAttribute(name string, value ...string) Selector {
 	return s.addFilter(attributeFilter(name, value, false))
 }
@@ -120,6 +124,15 @@ func (s Selector) NotHavingAttribute(name string, value ...string) Selector {
 
 func attributeFilter(name string, value []string, negate bool) selectorFilter {
 	filter := selectorFilter{kind: "hasAttribute", name: name, negate: negate}
+	method := "HavingAttribute"
+	if negate {
+		method = "NotHavingAttribute"
+	}
+	if name == "" {
+		filter.err = method + " requires an attribute name"
+	} else if len(value) > 1 {
+		filter.err = fmt.Sprintf("%s takes at most one value, got %d: %q", method, len(value), value)
+	}
 	if len(value) > 0 {
 		filter.value, filter.valueSet = value[0], true
 	}
@@ -291,6 +304,31 @@ func attributeMethod(negate bool) string {
 		return "notHavingAttribute"
 	}
 	return "havingAttribute"
+}
+
+// Err reports the first problem in how the selector was built: an attribute filter given an
+// empty name or more than one value, in the selector or any selector nested in it.  The Go
+// client reports the same conditions, with the same messages, when it encodes a locator.
+func (s Selector) Err() error {
+	for _, filter := range s.filters {
+		if filter.err != "" {
+			return errors.New(filter.err)
+		}
+		if filter.selector != nil {
+			if err := filter.selector.Err(); err != nil {
+				return err
+			}
+		}
+	}
+	for _, operand := range s.operands {
+		if err := operand.Err(); err != nil {
+			return err
+		}
+	}
+	if s.within != nil {
+		return s.within.Err()
+	}
+	return nil
 }
 
 func (s Selector) addFilter(filter selectorFilter) Selector {

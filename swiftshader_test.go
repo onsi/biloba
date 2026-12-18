@@ -281,6 +281,10 @@ var _ = Describe("the notice naming the Chrome", func() {
 			Ω(reporter.alwaysShownValues).Should(HaveLen(1))
 			value := reporter.alwaysShownValues[0]
 			Ω(json.Marshal(value)).Should(MatchJSON(expectedJSON))
+			Ω(reporter.alwaysShown).Should(HaveLen(1))
+			var expected chromeRunCounts
+			Ω(json.Unmarshal([]byte(expectedJSON), &expected)).Should(Succeed())
+			Ω(readChromeReportEntry(reporter.alwaysShown[0], value)).Should(Equal(expected))
 			stringer, ok := value.(fmt.Stringer)
 			Ω(ok).Should(BeTrue(), "Ginkgo shows String() in the console")
 			Ω(stringer.String()).Should(Equal(expectedText))

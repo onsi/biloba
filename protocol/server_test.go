@@ -610,7 +610,7 @@ var _ = Describe("driver protocol", func() {
 			SessionID: opened.SessionID,
 			Locator:   &protocol.WireLocator{Kind: "CSS", Value: "a", Filters: []protocol.WireLocatorFilter{{Kind: "HAS_ATTRIBUTE"}}},
 		}, nil)
-		Expect(err).To(MatchError(ContainSubstring("requires name")))
+		Expect(err).To(MatchError(ContainSubstring("HavingAttribute requires an attribute name")))
 	})
 
 	It("carries XPath locators as typed selectors", func() {

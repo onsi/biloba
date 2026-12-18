@@ -292,7 +292,7 @@ session.getByRole("link").filter({hasAttribute: {name: "target", value: "_blank"
 session.getByRole("link").filter({notHasAttribute: {name: "target", value: "_blank"}}) // attribute absent, or a different value
 ```
 
-`notHasAttribute: "name"` keeps elements that lack the attribute.  CSS `[attr=value]` does the same for a CSS locator; `hasAttribute` is for narrowing a role, text, or label locator.
+`notHasAttribute: "name"` keeps elements that lack the attribute.  An empty name is rejected, and `{name, value: ""}` matches only an empty attribute.  CSS `[attr=value]` does the same for a CSS locator; `hasAttribute` is for narrowing a role, text, or label locator.
 
 The XPath DSL is a runner-independent string builder.  Build an expression, then bind it to a session:
 
@@ -325,13 +325,16 @@ await session.locator("a.home").expectAttribute("href", "/");
 await session.getByRole("heading", {name: "Dashboard"}).expectVisible();
 ```
 
-A `<select>` is set with `selectOption`, by the option's `value` or, with `optionLabel`, by its visible label. `expectValue` and `value()` read the chosen option's `value`; `expectSelectedLabel` and `selectedLabel()` read its label. A single select gives a string (`""` when nothing is selected) and a `<select multiple>` an array of strings in document order. Pointing the label reads at anything but a `<select>` is an error naming the element. `currentSelectedLabels()` snapshots every match without polling.
+A `<select>` is set with `selectOption`, by the option's `value` or, with `optionLabel`, by its visible label.  `selectOption` takes one choice, so a `<select multiple>` is set with `setValue` and an array of values and labels.  `expectValue` and `value()` read the chosen option's `value`; `expectSelectedLabel` and `selectedLabel()` read its label.  A single select gives a string (`""` when nothing is selected) and a `<select multiple>` an array of strings in document order. Pointing the label reads at anything but a `<select>` is an error naming the element. `currentSelectedLabels()` snapshots every match without polling.
 
 ```ts
 await session.locator("#model").selectOption(optionLabel("Sonnet"));
 await session.locator("#model").expectSelectedLabel("Sonnet");
 await session.locator("#model").expectValue("claude-sonnet-4-6");
 const labels = await session.locator("#away-team").selectedLabel();   // ["Riker", "Geordi"]
+
+await session.locator("#away-team").setValue(["data", optionLabel("Captain Picard")]);   // a <select multiple>: values and labels, mixed
+await session.locator("#away-team").expectSelectedLabel(["Captain Picard", "Data"]);
 ```
 
 Two assertions live on the session rather than a locator, because they're about the page as a whole:

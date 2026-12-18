@@ -99,11 +99,13 @@ await session.locator("a.home").expectAttribute("href", "/"); // {exact?: boolea
 await session.getByRole("heading", {name: "Dashboard"}).expectVisible();
 ```
 
-A `<select>`: `selectOption("value")` or `selectOption(optionLabel("Sonnet"))` sets it; `expectValue(...)`/`value()` read the chosen option's `value`, and `expectSelectedLabel(...)`/`selectedLabel()` its visible label (a string, or `string[]` in document order for `<select multiple>`; `currentSelectedLabels()` snapshots every match). The label reads fail on anything that is not a `<select>`.
+A `<select>`: `selectOption("value")` or `selectOption(optionLabel("Sonnet"))` sets it (one choice; a `<select multiple>` takes `setValue(["data", optionLabel("Captain Picard")])`); `expectValue(...)`/`value()` read the chosen option's `value`, and `expectSelectedLabel(...)`/`selectedLabel()` its visible label (a string, or `string[]` in document order for `<select multiple>`; `currentSelectedLabels()` snapshots every match). The label reads fail on anything that is not a `<select>`.
 
 ```ts
 await session.locator("#model").selectOption(optionLabel("Sonnet"));
 await session.locator("#model").expectSelectedLabel("Sonnet");
+await session.locator("#team").setValue(["data", optionLabel("Captain Picard")]);   // multiple
+await session.locator("#team").expectSelectedLabel(["Captain Picard", "Data"]);
 ```
 
 Page-level, so they live on the session:

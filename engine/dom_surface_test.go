@@ -222,6 +222,17 @@ var _ = Describe("typed DOM engine surface", func() {
 		Expect(err).To(MatchError(ContainSubstring("unsupported text mode")))
 		Expect(session.Select(ctx, engine.CSS("#selection"), engine.Selection{Start: 5, End: 2, Range: true})).To(MatchError(ContainSubstring("selection end")))
 	})
+
+	It("refuses to run a selector with an invalid attribute filter", func(ctx SpecContext) {
+		session := openDOMSurfaceSession(ctx)
+		_, err := session.Count(ctx, engine.CSS("button").HavingAttribute(""))
+		Expect(err).To(MatchError(ContainSubstring("HavingAttribute requires an attribute name")))
+		_, err = session.Count(ctx, engine.CSS("button").HavingAttribute("id", "action", "other"))
+		Expect(err).To(MatchError(ContainSubstring("HavingAttribute takes at most one value, got 2")))
+		count, err := session.Count(ctx, engine.CSS("button").HavingAttribute("id", ""))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(count.Value).To(BeNumerically("==", 0), "an explicit empty value is valid and matches only an empty attribute")
+	})
 })
 
 func openDOMSurfaceSession(ctx context.Context) *engine.Session {

@@ -2584,7 +2584,11 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 			}
 		} else if filterKind == LocatorFilterHasAttribute {
 			if filter.Name == "" {
-				return Locator{}, NewError(CodeInvalidArgument, "has-attribute filter requires name")
+				method := "HavingAttribute"
+				if filter.Negate {
+					method = "NotHavingAttribute"
+				}
+				return Locator{}, NewError(CodeInvalidArgument, method+" requires an attribute name")
 			}
 		} else {
 			selector, selectorErr := locatorFromWireAt(filter.Selector, depth+1)

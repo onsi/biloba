@@ -14,8 +14,34 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/onsi/biloba"
 	. "github.com/onsi/ginkgo/v2"
+	"github.com/onsi/ginkgo/v2/types"
 	. "github.com/onsi/gomega"
 )
+
+// chromeRunCounts is what a tool reading Ginkgo's JSON report gets out of the entry SpinUpChrome adds.
+type chromeRunCounts struct {
+	Instances         int `json:"instances"`
+	ParallelProcesses int `json:"parallelProcesses"`
+}
+
+// readChromeReportEntry serializes a report entry the way Ginkgo's JSON report does and reads the
+// counts back as a tool would: find the entry whose name starts with "Biloba: using ", then decode
+// Value.AsJSON, a string inside Ginkgo's {AsJSON, Representation} envelope.
+func readChromeReportEntry(name string, value any) chromeRunCounts {
+	GinkgoHelper()
+	entry := types.ReportEntry{Name: name, Visibility: types.ReportEntryVisibilityAlways, Value: types.WrapEntryValue(value)}
+	serialized, err := json.Marshal(entry)
+	Ω(err).ShouldNot(HaveOccurred())
+	var decoded struct {
+		Name  string
+		Value struct{ AsJSON, Representation string }
+	}
+	Ω(json.Unmarshal(serialized, &decoded)).Should(Succeed())
+	Ω(decoded.Name).Should(HavePrefix("Biloba: using "))
+	var counts chromeRunCounts
+	Ω(json.Unmarshal([]byte(decoded.Value.AsJSON), &counts)).Should(Succeed())
+	return counts
+}
 
 // multiChromeT stands in for a Ginkgo process of a larger run: it reports its own process number and
 // parallel total, and keeps the cleanups SpinUpChrome registers so a spec can run them on demand.
@@ -259,7 +285,8 @@ var _ = Describe("ChromeInstances", func() {
 
 		It("puts the count in the report entry's value, for a reader of the report", func() {
 			Ω(spinUpT.alwaysShownValues).Should(HaveLen(1))
-			Ω(json.Marshal(spinUpT.alwaysShownValues[0])).Should(MatchJSON(`{"instances": 3, "parallelProcesses": 3}`))
+			Ω(spinUpT.alwaysShown).Should(HaveLen(1))
+			Ω(readChromeReportEntry(spinUpT.alwaysShown[0], spinUpT.alwaysShownValues[0])).Should(Equal(chromeRunCounts{Instances: 3, ParallelProcesses: 3}))
 			Ω(fmt.Sprint(spinUpT.alwaysShownValues[0])).Should(Equal("3 Chrome instances for 3 parallel processes"))
 		})
 

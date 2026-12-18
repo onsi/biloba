@@ -747,6 +747,42 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       expect(await tab.locator("#non-existing").currentSelectedLabels()).toEqual([]);
     });
 
+    it("polls until the select appears, and a select that never does times out", async () => {
+      await tab.evaluate(`setTimeout(() => { document.querySelector("#team").id = "delayed-team"; }, 150)`);
+      expect(await tab.locator("#delayed-team").selectedLabel({timeoutMs: 5000})).toEqual(["Commander Riker", "Lt. Cmdr. La Forge"]);
+      await tab.evaluate(`document.querySelector("#delayed-team").id = "team"; setTimeout(() => { document.querySelector("#team").id = "delayed-again"; }, 150)`);
+      await tab.locator("#delayed-again").expectSelectedLabel(["Commander Riker", "Lt. Cmdr. La Forge"], {timeoutMs: 5000});
+
+      const error = await tab.locator("#non-existing").selectedLabel(fast).then(() => undefined, (rejected: unknown) => rejected);
+      expect(error).toMatchObject({code: "TIMEOUT"});
+      expect((error as BilobaError).trajectory.length).toBeGreaterThan(1);
+    });
+
+    it("tries a missing select once, and fails at once, when the read is immediate", async () => {
+      const started = Date.now();
+      const error = await tab.locator("#non-existing").selectedLabel({immediate: true, timeoutMs: 5000}).then(() => undefined, (rejected: unknown) => rejected);
+      expect(error).toMatchObject({code: "TIMEOUT"});
+      expect((error as BilobaError).trajectory).toHaveLength(1);
+      expect(Date.now() - started).toBeLessThan(2000);
+      await expect(tab.locator("#non-existing").expectSelectedLabel("Opus", {immediate: true})).rejects.toMatchObject({code: "TIMEOUT"});
+    });
+
+    it("does not pass a negated assertion against a select that is not there", async () => {
+      await expect(tab.locator("#non-existing").expectSelectedLabel(not(equalTo("Haiku")), fast)).rejects.toMatchObject({code: "TIMEOUT"});
+      await expect(tab.locator("#non-existing").expectSelectedLabel(not(equalTo("Haiku")), {immediate: true})).rejects.toMatchObject({code: "TIMEOUT"});
+      // the same assertion means something once the element exists
+      await tab.locator("#model").expectSelectedLabel(not(equalTo("Haiku")));
+    });
+
+    it("fails a snapshot over a mix of selects and other elements, naming the element", async () => {
+      const error = await tab.locator("#model, #text-input").currentSelectedLabels().then(() => undefined, (rejected: unknown) => rejected);
+      expect(error).toMatchObject({code: "TIMEOUT"});
+      expect((error as BilobaError).trajectory).toHaveLength(1);
+      expect((error as BilobaError).trajectory[0]?.retryReason).toContain('a value label is only defined for <select> elements, but this is an <input type="text">');
+      // the selects alone are fine
+      expect(await tab.locator("#model, #team").currentSelectedLabels()).toEqual(["Sonnet 4.6", ["Commander Riker", "Lt. Cmdr. La Forge"]]);
+    });
+
     it("fails, naming the element, when the target is not a select", async () => {
       // the page's complaint is the retry reason of each attempt, not part of the timeout's message
       const retryReason = async (attempt: Promise<unknown>) => {
@@ -1051,6 +1087,17 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     expect(await ids(links.filter({notHasAttribute: {name: "target", value: "_blank"}}))).toEqual(["internal", "empty-target", "plain"]);
     expect(await ids(links.filter({hasAttribute: {name: "target", value: "_top"}}))).toEqual([]);
     await links.filter({hasAttribute: {name: "rel", value: "noopener"}}).expectText("External");
+  });
+
+  it("rejects an attribute filter with no name, instead of matching everything", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/locator-attributes.html`);
+    const links = session.getByRole("link");
+    for (const filter of [{hasAttribute: ""}, {hasAttribute: {name: "", value: "x"}}, {notHasAttribute: ""}] as const) {
+      await expect(links.filter(filter).currentProperty("id")).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("requires an attribute name")});
+    }
+    // an explicit empty value is a value, and presence is not
+    expect(await links.filter({hasAttribute: {name: "target", value: ""}}).currentProperty<string>("id")).toEqual(["empty-target"]);
   });
 
   it("intercepts a request that keyboard input starts straight after the first registration", async () => {
