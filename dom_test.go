@@ -474,6 +474,27 @@ var _ = Describe("DOM manipulators and matchers", func() {
 					Ω(b.GetValueLabel("#model")).Should(Equal("Opus"))
 				})
 
+				It("reads an option's label attribute, and its text only when it has none", func() {
+					Ω(b.GetValueLabel("#labelled")).Should(Equal("Sonnet 4.6"))
+					Ω(b.GetValue("#labelled")).Should(Equal("smart"))
+					b.SetValue("#labelled", "plain")
+					Ω(b.GetValueLabel("#labelled")).Should(Equal("Plain text"))
+					Ω(b.GetValueLabel("#labelled-team")).Should(Equal([]string{"Alpha", "Gamma"}))
+				})
+
+				It("selects by the label attribute, and no longer by the text it replaces", func() {
+					b.SetValue("#labelled", b.ValueLabel("Haiku 4.5"))
+					Ω(b.GetValue("#labelled")).Should(Equal("fast"))
+					b.SetValue("#labelled", b.ValueLabel("Plain text"))
+					Ω(b.GetValue("#labelled")).Should(Equal("plain"))
+
+					b.Immediate().SetValue("#labelled", b.ValueLabel("Internal fast text"))
+					ExpectFailures(ContainSubstring(`Select input does not have option with label "Internal fast text": #labelled`))
+
+					b.SetValue("#labelled-team", []any{b.ValueLabel("Alpha"), b.ValueLabel("Beta")})
+					Ω(b.GetValue("#labelled-team")).Should(Equal([]any{"a", "b"}))
+				})
+
 				It("returns the labels of the selected options, in document order, for a multiple select", func() {
 					Ω(b.GetValueLabel("#team")).Should(Equal([]string{"Commander Riker", "Lt. Cmdr. La Forge"}))
 					b.SetValue("#team", []any{"data", b.ValueLabel("Captain Picard")})
@@ -963,6 +984,129 @@ var _ = Describe("DOM manipulators and matchers", func() {
 				Ω(match).Should(BeFalse())
 				Ω(err).Should(MatchError("Radio inputs only accept string values: input[name='appliances'][value='stove']"))
 			})
+		})
+	})
+
+	Describe("radio groups", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/radio_groups.html")
+			Eventually("#form-a").Should(b.Exist())
+		})
+
+		It("reads each form's group on its own, and the group outside any form on its own", func() {
+			Ω(b.GetValue("#a-red")).Should(BeNil())
+			Ω(b.GetValue("#b-red")).Should(Equal("blue"))
+			Ω(b.GetValue("#loose-red")).Should(BeNil())
+			Ω("#b-red").Should(b.HaveValue("blue"))
+			Ω("#a-red").Should(b.HaveValue(BeNil()))
+		})
+
+		It("sets the radio in the group of the radio it is given, not the first of that name in the document", func() {
+			b.SetValue("#b-red", "red")
+			Ω(b.GetValue("#b-blue")).Should(Equal("red"))
+			Ω("#b-red").Should(b.BeChecked())
+			Ω("#b-blue").ShouldNot(b.BeChecked())
+			Ω("#a-red").ShouldNot(b.BeChecked()) // the first radio named "shade" in the document
+			Ω(b.GetValue("#a-red")).Should(BeNil())
+			Ω(b.GetValue("#loose-red")).Should(BeNil())
+
+			b.SetValue("#loose-blue", "red")
+			Ω("#loose-red").Should(b.BeChecked())
+			Ω("#a-red").ShouldNot(b.BeChecked())
+		})
+
+		It("counts a radio that the form attribute hands to a form as part of that form's group", func() {
+			b.SetValue("#a-blue", "green")
+			Ω("#owned-green").Should(b.BeChecked())
+			Ω(b.GetValue("#a-red")).Should(Equal("green"))
+			Ω(b.GetValue("#owned-green")).Should(Equal("green"))
+			Ω(b.GetValue("#loose-red")).Should(BeNil())
+		})
+
+		It("reads and sets values with double quotes and backslashes in them", func() {
+			b.SetValue("#quote-slash", `say "hi"`)
+			Ω("#quote-double").Should(b.BeChecked())
+			Ω(b.GetValue("#quote-slash")).Should(Equal(`say "hi"`))
+
+			b.SetValue("#quote-double", `back\slash`)
+			Ω("#quote-slash").Should(b.BeChecked())
+			Ω(b.GetValue("#quote-double")).Should(Equal(`back\slash`))
+		})
+
+		It("gives a radio with no value attribute the value \"on\"", func() {
+			b.SetValue("#agree-no", "on")
+			Ω("#agree-on").Should(b.BeChecked())
+			Ω(b.GetValue("#agree-no")).Should(Equal("on"))
+			b.SetValue("#agree-on", "no")
+			Ω(b.GetValue("#agree-on")).Should(Equal("no"))
+		})
+
+		It("treats an unnamed radio as a group of its own", func() {
+			Ω(b.GetValue("#solo-1")).Should(Equal("on"))
+			Ω(b.GetValue("#solo-2")).Should(BeNil())
+			b.SetValue("#solo-2", "on")
+			Ω("#solo-1").Should(b.BeChecked())
+			Ω("#solo-2").Should(b.BeChecked())
+		})
+
+		It("looks for the group in the shadow root or the frame the radio lives in", func() {
+			Ω(b.GetValue("#widget >>> input")).Should(Equal("blue"))
+			b.SetValue("#widget >>> input", "red")
+			Ω(b.GetValue("#widget >>> input")).Should(Equal("red"))
+
+			Eventually("#frame >>> #f-red").Should(b.Exist())
+			Ω(b.GetValue("#frame >>> input")).Should(Equal("blue"))
+			b.SetValue("#frame >>> input", "red")
+			Ω(b.GetValue("#frame >>> input")).Should(Equal("red"))
+
+			Ω(b.GetValue("#a-red")).Should(BeNil()) // the page's own groups never saw any of it
+			Ω(b.GetValue("#b-red")).Should(Equal("blue"))
+			Ω(b.GetValue("#loose-red")).Should(BeNil())
+		})
+	})
+
+	Describe("a control its fieldset disables", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/disabled_fieldset.html")
+			Eventually("#locked").Should(b.Exist())
+		})
+
+		It("is not enabled, though the control has no disabled attribute of its own", func() {
+			Ω("#locked-btn").Should(b.HaveProperty("disabled", false))
+			Ω("#locked-btn").ShouldNot(b.BeEnabled())
+			Ω("#locked-text").ShouldNot(b.BeEnabled())
+			Ω("#locked-a").ShouldNot(b.BeEnabled())
+			Ω("#open-btn").Should(b.BeEnabled())
+			Ω("#legend-btn").Should(b.BeEnabled()) // the first legend's controls stay enabled
+		})
+
+		It("is refused by Click, and an enabled neighbour is not", func() {
+			b.WithTimeout(time.Millisecond * 60).Click("#locked-btn")
+			ExpectFailures(SatisfyAll(ContainSubstring("Timed out after"), ContainSubstring("DOM element is not enabled: #locked-btn")))
+			Ω("#result").Should(b.HaveInnerText("none"))
+
+			b.Realistic().WithTimeout(time.Millisecond * 60).Click("#locked-btn")
+			ExpectFailures(ContainSubstring("Timed out after"))
+			Ω("#result").Should(b.HaveInnerText("none"))
+			Ω(b.Run("window.trustedClicks.length")).Should(BeNumerically("==", 0))
+
+			b.Click("#open-btn")
+			Ω("#result").Should(b.HaveInnerText("open-btn"))
+			b.Click("#legend-btn")
+			Ω("#result").Should(b.HaveInnerText("legend-btn"))
+		})
+
+		It("is refused by SetValue", func() {
+			b.Immediate().SetValue("#locked-text", "after")
+			ExpectFailures(ContainSubstring("DOM element is not enabled: #locked-text"))
+			Ω(b.GetValue("#locked-text")).Should(Equal("before"))
+
+			b.Immediate().SetValue("#locked-a", "b")
+			ExpectFailures(ContainSubstring("DOM element is not enabled: #locked-a"))
+			Ω(b.GetValue("#locked-a")).Should(BeNil())
+
+			b.SetValue("#open-text", "after")
+			Ω(b.GetValue("#open-text")).Should(Equal("after"))
 		})
 	})
 

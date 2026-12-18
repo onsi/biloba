@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Radio groups</title>
+</head>
+<body>
+    <!-- three groups named "shade": one per form, and one outside any form -->
+    <form id="form-a">
+        <label><input id="a-red" type="radio" name="shade" value="red"> Red</label>
+        <label><input id="a-blue" type="radio" name="shade" value="blue"> Blue</label>
+    </form>
+    <form id="form-b">
+        <label><input id="b-red" type="radio" name="shade" value="red"> Red</label>
+        <label><input id="b-blue" type="radio" name="shade" value="blue" checked> Blue</label>
+    </form>
+    <div id="loose">
+        <label><input id="loose-red" type="radio" name="shade" value="red"> Red</label>
+        <label><input id="loose-blue" type="radio" name="shade" value="blue"> Blue</label>
+    </div>
+
+    <!-- a radio outside the form that owns it through the form attribute belongs to that form's group -->
+    <input id="owned-green" type="radio" name="shade" value="green" form="form-a">
+
+    <!-- values a CSS attribute selector would trip over -->
+    <div id="quotes">
+        <input id="quote-double" type="radio" name="quote" value='say "hi"'>
+        <input id="quote-slash" type="radio" name="quote" value="back\slash">
+    </div>
+
+    <!-- a radio with no value attribute has the value "on" -->
+    <div id="agree">
+        <input id="agree-on" type="radio" name="agree">
+        <input id="agree-no" type="radio" name="agree" value="no">
+    </div>
+
+    <!-- unnamed radios are not grouped with each other -->
+    <div id="unnamed">
+        <input id="solo-1" type="radio" checked>
+        <input id="solo-2" type="radio">
+    </div>
+
+    <!-- the same name inside an open shadow root and inside a same-origin iframe: separate trees -->
+    <radio-widget id="widget"></radio-widget>
+    <iframe id="frame" srcdoc="<input id='f-red' type='radio' name='shade' value='red'><input id='f-blue' type='radio' name='shade' value='blue' checked>"></iframe>
+
+    <script>
+        class RadioWidget extends HTMLElement {
+            constructor() {
+                super()
+                this.attachShadow({ mode: "open" }).innerHTML = `
+                    <input id="sh-red" type="radio" name="shade" value="red"> Red
+                    <input id="sh-blue" type="radio" name="shade" value="blue" checked> Blue`
+            }
+        }
+        customElements.define("radio-widget", RadioWidget)
+
+        // every click Chrome itself sent (isTrusted), by the id of the element it landed on
+        window.trustedClicks = []
+        document.addEventListener("click", (e) => { if (e.isTrusted) window.trustedClicks.push(e.composedPath()[0].id) }, true)
+    </script>
+</body>
+</html>

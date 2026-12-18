@@ -254,33 +254,42 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 	})
 
 	Describe("realistic SetValue on radios", func() {
-		It("selects a radio with a real click on the option holding the value", func() {
+		// the ids of the elements Chrome itself clicked, in order (fixtures record isTrusted clicks)
+		trustedClicks := func() string { return b.Run("window.trustedClicks.join(',')").(string) }
+
+		It("selects a radio with one real click on the option holding the value", func() {
 			Expect(b.GetValue("#size-radios input")).To(BeNil())
 			b.Realistic().SetValue("#size-radios input", "large") // the selector targets any radio in the group
 			Expect("#size-radios input[value=large]").To(b.BeChecked())
 			Expect("#size-changed").To(b.HaveInnerText("large"))
+			Expect(trustedClicks()).To(Equal("size-large"))
 
 			b.Realistic().SetValue("#size-radios input", "small")
 			Expect(b.GetValue("#size-radios input")).To(Equal("small"))
 			Expect("#size-changed").To(b.HaveInnerText("small"))
+			Expect(trustedClicks()).To(Equal("size-large,size-small"))
 		})
 
-		It("leaves a radio untouched when it is already selected", func() {
+		It("sends no click at all when the radio is already selected", func() {
 			b.Realistic().SetValue("#size-radios input", "large")
 			b.Run(`document.getElementById('size-changed').textContent = 'reset'`)
-			b.Realistic().SetValue("#size-radios input", "large") // no click => no change event
+			b.Realistic().SetValue("#size-radios input", "large")
+			b.Realistic().SetValue("#size-radios input[value=small]", "large") // from another radio of the group
 			Expect("#size-changed").To(b.HaveInnerText("reset"))
+			Expect(trustedClicks()).To(Equal("size-large")) // only the first call clicked
 		})
 
 		It("fails like the fast path for a value the group does not offer", func() {
 			b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#size-radios input", "medium")
 			ExpectFailures(ContainSubstring(`Radio input does not have option with value "medium"`))
+			Expect(trustedClicks()).To(BeEmpty())
 		})
 
 		It("sets a custom-styled radio whose native input is transparent and laid over its label", func() {
 			b.Realistic().SetValue("#styled-radios input", "blue")
 			Expect("#styled-radios input[value=blue]").To(b.BeChecked())
 			Expect(b.GetValue("#styled-radios input")).To(Equal("blue"))
+			Expect(trustedClicks()).To(Equal("color-blue"))
 		})
 
 		It("refuses to click a radio an overlay covers - unlike plain SetValue", func() {
@@ -294,6 +303,105 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 				ContainSubstring("to be value-settable (realistically)"),
 			))
 			Expect(b.GetValue("#covered-radios input")).To(Equal("snug"))
+			Expect(trustedClicks()).To(BeEmpty()) // refused, so nothing was clicked
+		})
+
+		Describe("groups the browser keeps apart", func() {
+			BeforeEach(func() {
+				b.Navigate(fixtureServer + "/radio_groups.html")
+				Eventually("#form-a").Should(b.Exist())
+			})
+
+			It("clicks the radio in the form it was asked about when two forms have a same-named group", func() {
+				b.Realistic().SetValue("#b-red", "red")
+				Expect(trustedClicks()).To(Equal("b-red"))
+				Expect("#b-red").To(b.BeChecked())
+				Expect("#b-blue").NotTo(b.BeChecked())
+				Expect(b.GetValue("#a-red")).To(BeNil())     // the other form is untouched
+				Expect(b.GetValue("#loose-red")).To(BeNil()) // and so is the group outside any form
+
+				b.Realistic().SetValue("#a-blue", "red")
+				Expect(trustedClicks()).To(Equal("b-red,a-red"))
+				Expect(b.GetValue("#b-red")).To(Equal("red"))
+				Expect(b.GetValue("#a-blue")).To(Equal("red"))
+			})
+
+			It("leaves the other form alone when its own group already holds the value", func() {
+				b.Realistic().SetValue("#a-red", "red")
+				b.Realistic().SetValue("#b-red", "blue") // form B already has blue, though form A's blue is not selected
+				Expect(trustedClicks()).To(Equal("a-red"))
+			})
+
+			It("sets a group that is outside any form", func() {
+				b.Realistic().SetValue("#loose-red", "blue")
+				Expect(trustedClicks()).To(Equal("loose-blue"))
+				Expect(b.GetValue("#loose-red")).To(Equal("blue"))
+				Expect(b.GetValue("#b-red")).To(Equal("blue")) // form B was blue all along, and still is
+				Expect(b.GetValue("#a-red")).To(BeNil())
+			})
+
+			It("includes a radio the form attribute hands to the form", func() {
+				b.Realistic().SetValue("#a-red", "green")
+				Expect(trustedClicks()).To(Equal("owned-green"))
+				Expect(b.GetValue("#a-blue")).To(Equal("green"))
+			})
+
+			It("sets a value that contains a double quote or a backslash", func() {
+				b.Realistic().SetValue("#quote-slash", `say "hi"`)
+				Expect(trustedClicks()).To(Equal("quote-double"))
+				Expect(b.GetValue("#quote-slash")).To(Equal(`say "hi"`))
+
+				b.Realistic().SetValue("#quote-double", `back\slash`)
+				Expect(trustedClicks()).To(Equal("quote-double,quote-slash"))
+				Expect(b.GetValue("#quote-double")).To(Equal(`back\slash`))
+			})
+
+			It("sets a radio with no value attribute by the value \"on\"", func() {
+				b.Realistic().SetValue("#agree-no", "on")
+				Expect(trustedClicks()).To(Equal("agree-on"))
+				Expect(b.GetValue("#agree-no")).To(Equal("on"))
+				b.Realistic().SetValue("#agree-no", "on")
+				Expect(trustedClicks()).To(Equal("agree-on"))
+			})
+
+			It("treats an unnamed radio as a group of its own", func() {
+				b.Realistic().SetValue("#solo-1", "on") // already checked
+				Expect(trustedClicks()).To(BeEmpty())
+				b.Realistic().SetValue("#solo-2", "on")
+				Expect(trustedClicks()).To(Equal("solo-2"))
+				Expect("#solo-1").To(b.BeChecked()) // not unchecked: it never shared a group with #solo-2
+				Expect("#solo-2").To(b.BeChecked())
+			})
+
+			It("looks in the shadow root and the frame the radio lives in", func() {
+				b.Realistic().SetValue("#widget >>> input", "red")
+				Expect(trustedClicks()).To(Equal("sh-red"))
+				Expect(b.GetValue("#widget >>> input")).To(Equal("red"))
+				Expect(b.GetValue("#a-red")).To(BeNil())
+
+				Eventually("#frame >>> #f-red").Should(b.Exist())
+				b.Realistic().SetValue("#frame >>> input", "red")
+				Expect(b.GetValue("#frame >>> input")).To(Equal("red"))
+				Expect(b.GetValue("#a-red")).To(BeNil())
+				Expect(b.GetValue("#b-red")).To(Equal("blue"))
+			})
+		})
+
+		Describe("a radio its fieldset disables", func() {
+			BeforeEach(func() {
+				b.Navigate(fixtureServer + "/disabled_fieldset.html")
+				Eventually("#locked").Should(b.Exist())
+			})
+
+			It("is refused, and nothing is clicked", func() {
+				b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#locked-a", "b")
+				ExpectFailures(SatisfyAll(
+					ContainSubstring("Timed out after"),
+					ContainSubstring("DOM element is not enabled: #locked-a"),
+				))
+				Expect(trustedClicks()).To(BeEmpty())
+				Expect(b.GetValue("#locked-a")).To(BeNil())
+			})
 		})
 	})
 

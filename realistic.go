@@ -65,19 +65,18 @@ func pointFromResult(result any) (clickPoint, bool) {
 // box to stop moving, and returns its centroid plus whether a real mouse event there would land on
 // it.  A missing or hidden element surfaces as an error (so matcher callers keep polling).
 func (b *Biloba) scrollToStablePoint(selector any) (clickPoint, error) {
-	return b.scrollToStableHandlerPoint("scrollToStablePoint", selector)
-}
-
-// scrollToStableHandlerPoint is scrollToStablePoint for any handler that returns the same point:
-// scrollToStableRadioPoint measures a radio the selector's group names rather than the selector itself.
-func (b *Biloba) scrollToStableHandlerPoint(handler string, selector any, args ...any) (clickPoint, error) {
-	r := b.runBilobaHandlerAsync(handler, selector, args...)
+	r := b.runBilobaHandlerAsync("scrollToStablePoint", selector)
 	if r.Error() != nil {
 		return clickPoint{}, r.Error()
 	}
-	pt, ok := pointFromResult(r.Result)
+	return b.clickPointFrom("scrollToStablePoint", r.Result)
+}
+
+// clickPointFrom decodes the point a scroll handler returned and moves it into the tab's viewport.
+func (b *Biloba) clickPointFrom(handler string, result any) (clickPoint, error) {
+	pt, ok := pointFromResult(result)
 	if !ok {
-		return clickPoint{}, fmt.Errorf("unexpected %s result: %v", handler, r.Result)
+		return clickPoint{}, fmt.Errorf("unexpected %s result: %v", handler, result)
 	}
 	return b.tabClickPoint(pt)
 }
@@ -384,14 +383,14 @@ func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
 		}
 		return true, nil
 	case "radio":
-		checked := b.runBilobaHandler("radioState", selector, value)
-		if checked.Error() != nil {
-			return false, checked.Error()
+		r := b.runBilobaHandlerAsync("scrollToStableRadioPoint", selector, value)
+		if r.Error() != nil {
+			return false, r.Error()
 		}
-		if checked.ResultBool() {
+		if m, ok := r.Result.(map[string]any); ok && m["checked"] == true {
 			return true, nil // already selected - nothing to click
 		}
-		pt, err := b.scrollToStableHandlerPoint("scrollToStableRadioPoint", selector, value)
+		pt, err := b.clickPointFrom("scrollToStableRadioPoint", r.Result)
 		if err != nil || !pt.enabled || !pt.inViewport || !pt.hittable {
 			return false, err // not actionable yet (or a hard error): matcher callers poll
 		}

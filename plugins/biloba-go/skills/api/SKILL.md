@@ -113,7 +113,7 @@ Eventually(".figure-frame").Should(b.HaveAttribute("data-block-id", Not(BeEmpty(
 - `b.HasElement(selector)` → bool (first; snapshot) · `b.Exist()`.
 - `b.Count(selector)` → int (snapshot) · `b.HaveCount(int|matcher)`.
 - `b.HaveDistinctCount(attribute, int|matcher)` — count of **distinct** values `attribute` takes across matches (dedupes double-painted nodes by a stable `data-*` key).
-- `b.BeVisible()` — non-zero `offsetWidth`/`offsetHeight`. · `b.BeEnabled()` — `!el.disabled`. · `b.BeClickable()` — visible + enabled + topmost at its center (deterministic occlusion guard; `Click` does **not** run it). · `b.EachBeVisible()` / `b.EachBeEnabled()`.
+- `b.BeVisible()` — non-zero `offsetWidth`/`offsetHeight`. · `b.BeEnabled()` — not disabled itself and not inside a `<fieldset disabled>` (`!el.disabled && !el.matches(":disabled")`; every action that needs an enabled element refuses it too). · `b.BeClickable()` — visible + enabled + topmost at its center (deterministic occlusion guard; `Click` does **not** run it). · `b.EachBeVisible()` / `b.EachBeEnabled()`.
 - **Every `Each*` matcher means "≥1 match AND all satisfy"** — it fails on zero matches instead of passing vacuously. Assert nothing matches with `HaveCount(0)` / `ShouldNot(b.Exist())`.
 
 ## Contents, classes, attributes, state
@@ -143,11 +143,11 @@ Eventually(".figure-frame").Should(b.HaveAttribute("data-block-id", Not(BeEmpty(
 
 ## Form values  (rationalizes text/checkbox/radio/multi-select)
 
-- `b.GetValue(selector[, &ptr])` → any (polls on presence only — `""`/unselected radio is a valid value; bool for checkbox, checked radio's `value`, `[]string` for multi-select) · `b.CurrentValueForEach(selector[, &ptr])` → []any.
-- `b.SetValue(selector, value)` (dual) — requires visible+enabled; focuses, sets, fires `input`+`change`. Does **not** type real keys (use `b.Type`). For a `<select>` the value matches the **option `value`**, not its visible label.
-- `b.ValueLabel(label)` — wrap a `SetValue` arg to target a `<select>` option by **visible label**: `b.SetValue(sel, b.ValueLabel("Sonnet"))`. Multi-select: pass a slice (labels and raw values may mix). `<select>` only.
+- `b.GetValue(selector[, &ptr])` → any (polls on presence only — `""` is a valid value; bool for checkbox, the checked radio's `value` or `nil` when none is checked, `[]string` for multi-select). A radio's group is the browser's: same `name`, same form owner, same document/shadow root/`>>>` frame; no `value` attribute reads `"on"`. · `b.CurrentValueForEach(selector[, &ptr])` → []any.
+- `b.SetValue(selector, value)` (dual) — requires visible+enabled; focuses, sets, fires `input`+`change`. Does **not** type real keys (use `b.Type`). For a `<select>` the value matches the **option `value`**, not its label.
+- `b.ValueLabel(label)` — wrap a `SetValue` arg to target a `<select>` option by **label** (its `label` attribute, else its text): `b.SetValue(sel, b.ValueLabel("Sonnet"))`. Multi-select: pass a slice (labels and raw values may mix). `<select>` only.
 - `b.HaveValue(value|matcher)`.
-- `b.GetValueLabel(selector[, &ptr])` → any (polls on presence only — `string` for a single `<select>`, `""` when none selected; `[]string` in document order for `<select multiple>`) · `b.CurrentValueLabelForEach(selector[, &ptr])` → []any · `b.HaveValueLabel(label|matcher)` (capturable; a multi-select hands the sub-matcher a `[]string`). The label is what `ValueLabel` matches; a non-`<select>` target is an error naming the element.
+- `b.GetValueLabel(selector[, &ptr])` → any (polls on presence only — `string` for a single `<select>`, `""` when none selected; `[]string` in document order for `<select multiple>`) · `b.CurrentValueLabelForEach(selector[, &ptr])` → []any · `b.HaveValueLabel(label|matcher)` (capturable; a multi-select hands the sub-matcher a `[]string`). The label is what `ValueLabel` matches (the option's `label` attribute, else its normalized text); a non-`<select>` target is an error naming the element.
 
 ## Geometry  (pollable layout reads — use instead of hand-rolled `b.Run` geometry)
 

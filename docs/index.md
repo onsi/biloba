@@ -319,7 +319,7 @@ This object provides simple Javascript simulations for a bunch of common actions
 - Validate that it is not disabled
 - Click on it via Javascripts `element.Click()`
 
-All of these steps happen synchronously, and atomically, in the browser.  And the implementation of each step is simple and pragmatic.  The visibility check simply asserts the element has a non-zero `offsetWidth` and `offsetHeight` - there's no scrolling or confirming that it isn't hidden behind some other element.  The interactibility check simply asserts that the element doesn't have the `disabled` attribute set.
+All of these steps happen synchronously, and atomically, in the browser.  And the implementation of each step is simple and pragmatic.  The visibility check simply asserts the element has a non-zero `offsetWidth` and `offsetHeight` - there's no scrolling or confirming that it isn't hidden behind some other element.  The interactibility check simply asserts that the element isn't disabled, either by its own `disabled` attribute or by a `<fieldset disabled>` around it.
 
 The result is a fast _simulation_ of a click event that - because of its simplicity (this is not a real user click) and atomicity (nothing asynchronous is going to happen in between each substep because Javascript is single-threaded) - is far less likely to be slow or flakey.
 
@@ -1412,8 +1412,10 @@ This performs the following javascript as one atomic unit:
 Biloba's disabled check is simply:
 
 ```js
-!el.disabled
+!el.disabled && !el.matches(":disabled")
 ```
+
+The `:disabled` half is what catches a control that has no `disabled` attribute of its own but sits inside a `<fieldset disabled>` (the fieldset's first `<legend>` is exempt, as in the browser).  Every action that requires an enabled element - `Click`, `SetValue`, and the rest, in fast and realistic mode - refuses such a control.
 
 As with `BeVisible()` you don't need to assert existence before asserting `BeEnabled()` - existence is implicitly validated by `BeEnabled()`
 
@@ -2137,7 +2139,7 @@ In general, most input types take and return strings (e.g. `text`, `numeric`, `c
 Because the value of a `<select>` is the `value` attribute of the selected `<option>` - and **not** its visible label - `b.SetValue("#model", "claude-sonnet-4-6")` matches on the option value.  When it's more natural to pick by the label the user sees, wrap the argument in `b.ValueLabel`:
 
 ```go
-b.SetValue("#model", b.ValueLabel("Sonnet")) // selects the <option> whose visible text is "Sonnet"
+b.SetValue("#model", b.ValueLabel("Sonnet")) // selects the <option> labelled "Sonnet"
 ```
 
 `ValueLabel` works for single- and multi-select elements (for a `<select multiple>` pass a slice whose entries are `ValueLabel`s; you may mix labels and raw values).
@@ -2154,7 +2156,7 @@ var labels []string
 b.GetValueLabel("#away-team", &labels)                                 // a <select multiple>: the labels in document order
 ```
 
-The label is the option's text exactly as `ValueLabel` matches it (with the whitespace collapsed the way the browser does).  A single `<select>` yields a `string` (`""` when nothing is selected) and a `<select multiple>` a `[]string` (empty when nothing is selected), so `b.HaveValueLabel(ConsistOf("Riker", "Geordi"))` works as you would expect.  `b.HaveValueLabel` supports `.Capture(&label)` like `b.HaveValue`, and `b.CurrentValueLabelForEach(selector)` snapshots the label(s) of every matching `<select>`.  The element must be a `<select>`: pointing these at an `<input>` or a `<div>` is an error that names what Biloba found (a polling call keeps retrying until the timeout, `b.Immediate()` fails at once).  Asserting on the `option:checked` element's text still works if you prefer it.
+The label is what the browser shows for the option, exactly as `ValueLabel` matches it: the `<option>`'s `label` attribute when it has one (`<option label="Sonnet">claude-sonnet-4-6</option>`), otherwise its text with the whitespace collapsed.  A single `<select>` yields a `string` (`""` when nothing is selected) and a `<select multiple>` a `[]string` (empty when nothing is selected), so `b.HaveValueLabel(ConsistOf("Riker", "Geordi"))` works as you would expect.  `b.HaveValueLabel` supports `.Capture(&label)` like `b.HaveValue`, and `b.CurrentValueLabelForEach(selector)` snapshots the label(s) of every matching `<select>`.  The element must be a `<select>`: pointing these at an `<input>` or a `<div>` is an error that names what Biloba found (a polling call keeps retrying until the timeout, `b.Immediate()` fails at once).  Asserting on the `option:checked` element's text still works if you prefer it.
 
 But `checkboxes`, `radio` buttons, and `<select multiple>` elements all behavior differently.  Biloba rationalizes all these differences for you through `GetValue`/`SetValue`/`HaveValue`
 
@@ -2185,9 +2187,11 @@ If you want to set/get the Checkboxes' `intermediate` property - or if you prefe
 
 Radio buttons are a bit trickier.  Recall that the browser groups radio buttons by their `name` attribute and that the value of the radio button is associated with its `value` attribute and whether or not the radio button is selected is determined by its `checked` property.
 
+Biloba finds a radio's group the way the browser does: the radio buttons with the same `name` and the same form owner, in the same document, shadow root, or `>>>` frame.  Two forms can each hold a group called `size` and Biloba keeps them apart, as it does a group outside any form, and a radio with no `name` is a group of one.  A radio with no `value` attribute has the value `"on"`, and values may contain quotes and backslashes.
+
 When `selector` refers to a radio button (any radio button in a given radio button group) then:
 
-- `b.GetValue(selector)` returns the `value` attribute of the `checked` radio button in the named group associated with `selector`
+- `b.GetValue(selector)` returns the `value` attribute of the `checked` radio button in the named group associated with `selector`, or `nil` when none is checked
 - `b.SetValue(selector, "value")` and `Expect(select).To(b.SetValue("value"))` will check the radio button in the associated named group that has value "value".
 - `b.HaveValue()` will receive the `value` attribute of the `checked` radio button.
 

@@ -33,6 +33,18 @@
     <select class="pick"><option value="1" selected>One</option><option value="2">Two</option></select>
     <select class="pick" multiple><option value="3" selected>Three</option><option value="4" selected>Four</option></select>
 
+    <!-- an option's label attribute is what the browser shows; its own text is only the fallback -->
+    <select id="labelled">
+        <option value="fast" label="Haiku 4.5">Internal fast text</option>
+        <option value="smart" label="Sonnet 4.6" selected>Internal smart text</option>
+        <option value="plain">Plain text</option>
+    </select>
+    <select id="labelled-team" multiple>
+        <option value="a" label="Alpha" selected>first</option>
+        <option value="b">Beta</option>
+        <option value="c" label="Gamma" selected>third</option>
+    </select>
+
     <input id="text-input" type="text" value="hello">
     <div id="not-a-select">hi</div>
 </body>

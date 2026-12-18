@@ -39,22 +39,22 @@
   <input id="check-input" type="checkbox" />
   <span id="check-changed">no</span>
   <div id="size-radios">
-    <label><input type="radio" name="size" value="small"> Small</label>
-    <label><input type="radio" name="size" value="large"> Large</label>
+    <label><input id="size-small" type="radio" name="size" value="small"> Small</label>
+    <label><input id="size-large" type="radio" name="size" value="large"> Large</label>
   </div>
   <span id="size-changed">no</span>
   <!-- a custom-styled radio: the native input is transparent and laid over its styled label -->
   <div id="styled-radios">
     <span class="styled-radio" style="position: relative; display: inline-block; padding: 4px 12px; background: #def">
-      Red <input type="radio" name="color" value="red" style="opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0">
+      Red <input id="color-red" type="radio" name="color" value="red" style="opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0">
     </span>
     <span class="styled-radio" style="position: relative; display: inline-block; padding: 4px 12px; background: #def">
-      Blue <input type="radio" name="color" value="blue" style="opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0">
+      Blue <input id="color-blue" type="radio" name="color" value="blue" style="opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0">
     </span>
   </div>
   <div id="covered-radios" style="position: relative; display: inline-block">
-    <label><input type="radio" name="fit" value="snug" checked> Snug</label>
-    <label><input type="radio" name="fit" value="loose"> Loose</label>
+    <label><input id="fit-snug" type="radio" name="fit" value="snug" checked> Snug</label>
+    <label><input id="fit-loose" type="radio" name="fit" value="loose"> Loose</label>
     <div id="radio-cover" style="position: absolute; inset: 0; background: rgba(0,0,0,0.2)"></div>
   </div>
 
@@ -118,6 +118,10 @@
   <span id="bottom-wheel-result">no</span>
 
   <script>
+    // every click Chrome itself sent (isTrusted), by the id of the element it landed on: a real click leaves one,
+    // a synthetic one (element.click(), dispatchEvent) and a property write leave none
+    window.trustedClicks = [];
+    document.addEventListener('click', (e) => { if (e.isTrusted) window.trustedClicks.push(e.composedPath()[0].id); }, true);
     const set = (id, v) => (document.getElementById(id).textContent = v);
     document.getElementById('plain-btn').addEventListener('click', () => set('plain-result', 'clicked'));
     let gatedHovered = false;

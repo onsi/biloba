@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Disabled fieldset</title>
+</head>
+<body>
+    <!-- nothing inside is disabled itself: the fieldset disables it all, except the first legend's controls -->
+    <fieldset id="locked" disabled>
+        <legend><button id="legend-btn">Legend button</button></legend>
+        <button id="locked-btn">Locked button</button>
+        <input id="locked-text" type="text" value="before">
+        <div id="locked-radios">
+            <input id="locked-a" type="radio" name="locked" value="a">
+            <input id="locked-b" type="radio" name="locked" value="b">
+        </div>
+    </fieldset>
+
+    <fieldset id="open">
+        <button id="open-btn">Open button</button>
+        <input id="open-text" type="text" value="before">
+    </fieldset>
+
+    <span id="result">none</span>
+    <script>
+        for (const id of ["legend-btn", "locked-btn", "open-btn"]) {
+            document.getElementById(id).addEventListener("click", () => { document.getElementById("result").textContent = id })
+        }
+        window.trustedClicks = []
+        document.addEventListener("click", (e) => { if (e.isTrusted) window.trustedClicks.push(e.composedPath()[0].id) }, true)
+    </script>
+</body>
+</html>

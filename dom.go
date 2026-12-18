@@ -243,7 +243,7 @@ func (b *Biloba) BeVisible() types.GomegaMatcher {
 }
 
 /*
-BeEnabled() is a Gomega matcher that passes if the first element returned by selector is not disabled.
+BeEnabled() is a Gomega matcher that passes if the first element returned by selector is not disabled, either by its own disabled attribute or by an enclosing <fieldset disabled>.
 
 Use it like this:
 
@@ -1048,7 +1048,7 @@ Biloba rationalizes the behavior of all input, select, and textarea elements so 
 	tab.GetValue("select") // will be the value of the selected option of the select element
 	tab.GetValue("select.multi-select") // will be a []string of values for all the selected options of the multiple select element
 
-GetValue polls by default: it waits until an element matching selector is present, then returns its value.  An empty string (or an unselected radio group's "") is a valid value - GetValue does not wait for the value to become non-empty.  Configure the wait with WithTimeout/WithPolling/WithContext, or opt into act-once/fail-fast with Immediate().
+GetValue polls by default: it waits until an element matching selector is present, then returns its value.  An empty string is a valid value - GetValue does not wait for the value to become non-empty - and so is nil, which is what a radio group with nothing checked reads as.  Configure the wait with WithTimeout/WithPolling/WithContext, or opt into act-once/fail-fast with Immediate().
 
 Pass an optional trailing pointer to have the value decoded into a Go type for you (same rules as [ValueMatcher.Capture]), so you don't have to type-assert.  The value is still returned as before:
 
@@ -1145,7 +1145,7 @@ func (b *Biloba) HaveValue(expected any) *ValueMatcher {
 }
 
 /*
-GetValueLabel returns the visible label of the selected option of the first <select> matched by selector - the label [Biloba.ValueLabel] matches on when setting - where [Biloba.GetValue] returns the option's value attribute:
+GetValueLabel returns the label (the label attribute, otherwise the text) of the selected option of the first <select> matched by selector - the label [Biloba.ValueLabel] matches on when setting - where [Biloba.GetValue] returns the option's value attribute:
 
 	tab.GetValueLabel("#model") // "Sonnet" - a string for a single select
 	tab.GetValueLabel("#away-team") // []string{"Riker", "Geordi"} for a <select multiple>, in document order
@@ -1306,9 +1306,9 @@ func (b *Biloba) SetValue(args ...any) types.GomegaMatcher {
 }
 
 /*
-ValueLabel wraps a string so that SetValue targets a <select> option by its visible label (its displayed text) instead of its underlying value:
+ValueLabel wraps a string so that SetValue targets a <select> option by its label (the label attribute when it has one, otherwise its text, as the browser displays it) instead of its underlying value:
 
-	tab.SetValue("#model", tab.ValueLabel("Sonnet"))            // selects the <option> whose text is "Sonnet"
+	tab.SetValue("#model", tab.ValueLabel("Sonnet"))            // selects the <option> labelled "Sonnet"
 	Eventually("#model").Should(tab.SetValue(tab.ValueLabel("Sonnet")))
 
 By default SetValue matches a <select> option by its value attribute; wrap the argument in ValueLabel to match by label instead.  For a multi-select, pass a slice whose entries are ValueLabels (you may mix labels and raw values).  ValueLabel is only meaningful for <select> elements.

@@ -673,14 +673,14 @@ func (s *Session) RealisticSetValue(ctx context.Context, selector Selector, valu
 			_, err := s.runHandler(opCtx, "blur", selector)
 			return err
 		case "radio":
-			checked, err := s.runHandler(opCtx, "radioState", selector, value)
+			response, err := s.runHandlerAsync(opCtx, "scrollToStableRadioPoint", selector, value)
 			if err != nil {
 				return err
 			}
-			if checked.Result == true {
-				return nil
+			if m, ok := response.Result.(map[string]any); ok && m["checked"] == true {
+				return nil // already selected - nothing to click
 			}
-			point, err := s.actionablePointFor(opCtx, "scrollToStableRadioPoint", selector, value)
+			point, err := s.actionablePointIn(opCtx, response)
 			if err != nil {
 				return err
 			}
@@ -942,16 +942,16 @@ func (s *Session) realisticClick(ctx context.Context, selector Selector) error {
 type actionPoint struct{ x, y float64 }
 
 func (s *Session) actionablePoint(ctx context.Context, selector Selector) (actionPoint, error) {
-	return s.actionablePointFor(ctx, "scrollToStablePoint", selector)
-}
-
-// actionablePointFor is actionablePoint for any handler returning the same point; a radio's real
-// click measures the radio its group names rather than the selector.
-func (s *Session) actionablePointFor(ctx context.Context, handler string, selector Selector, args ...any) (actionPoint, error) {
-	response, err := s.runHandlerAsync(ctx, handler, selector, args...)
+	response, err := s.runHandlerAsync(ctx, "scrollToStablePoint", selector)
 	if err != nil {
 		return actionPoint{}, err
 	}
+	return s.actionablePointIn(ctx, response)
+}
+
+// actionablePointIn checks the point a scroll handler returned is one a real click can use and moves
+// it into the tab's viewport.
+func (s *Session) actionablePointIn(ctx context.Context, response HandlerResponse) (actionPoint, error) {
 	point, ok := response.Result.(map[string]any)
 	if !ok {
 		return actionPoint{}, &Error{Code: CodeActionFailed, Operation: "resolve pointer target", Message: fmt.Sprintf("unexpected scroll point: %v", response.Result)}

@@ -41,6 +41,8 @@ const goFixtures = new Set([
   "/webgl.html",
   "/locator-attributes.html",
   "/select_labels.html",
+  "/radio_groups.html",
+  "/disabled_fieldset.html",
   "/realistic.html",
 ]);
 
@@ -601,19 +603,59 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     afterAll(async () => { await tab.close(); });
     beforeEach(async () => { await tab.navigate(`${baseUrl}/realistic.html`); });
 
-    it("selects the option holding the value with a real click, and leaves a selected one alone", async () => {
+    // the ids of the elements Chrome itself clicked, in order (the fixtures record isTrusted clicks)
+    const trustedClicks = async () => await tab.evaluate<string[]>("window.trustedClicks");
+
+    it("selects the option holding the value with one real click, and sends none when it is already selected", async () => {
       const sizes = tab.locator("#size-radios input");
       await sizes.realistic().setValue("large");
       await tab.locator("#size-radios input[value=large]").expectChecked();
       await tab.locator("#size-changed").expectText("large");
+      expect(await trustedClicks()).toEqual(["size-large"]);
 
       await sizes.realistic().setValue("small");
       expect(await sizes.value()).toBe("small");
       await tab.locator("#size-changed").expectText("small");
+      expect(await trustedClicks()).toEqual(["size-large", "size-small"]);
 
       await tab.evaluate("document.getElementById('size-changed').textContent = 'reset'");
       await sizes.realistic().setValue("small");
+      await tab.locator("#size-radios input[value=large]").realistic().setValue("small");
       await tab.locator("#size-changed").expectText("reset");
+      expect(await trustedClicks()).toEqual(["size-large", "size-small"]);
+    });
+
+    it("clicks the radio in the form it was asked about when two forms have a same-named group", async () => {
+      await tab.navigate(`${baseUrl}/radio_groups.html`);
+      await tab.locator("#b-red").realistic().setValue("red");
+      expect(await trustedClicks()).toEqual(["b-red"]);
+      await tab.locator("#b-red").expectChecked();
+      expect(await tab.locator("#a-red").value()).toBeNull();
+      expect(await tab.locator("#loose-red").value()).toBeNull();
+
+      await tab.locator("#b-red").realistic().setValue("red"); // already selected: no second click
+      await tab.locator("#a-blue").realistic().setValue("red");
+      expect(await trustedClicks()).toEqual(["b-red", "a-red"]);
+      expect(await tab.locator("#b-blue").value()).toBe("red");
+    });
+
+    it("sets a group outside any form, a value with a quote in it, and a radio with no value attribute", async () => {
+      await tab.navigate(`${baseUrl}/radio_groups.html`);
+      await tab.locator("#loose-red").realistic().setValue("blue");
+      await tab.locator("#quote-slash").realistic().setValue('say "hi"');
+      await tab.locator("#agree-no").realistic().setValue("on");
+      expect(await trustedClicks()).toEqual(["loose-blue", "quote-double", "agree-on"]);
+      expect(await tab.locator("#loose-red").value()).toBe("blue");
+      expect(await tab.locator("#quote-slash").value()).toBe('say "hi"');
+      expect(await tab.locator("#agree-no").value()).toBe("on");
+      expect(await tab.locator("#b-red").value()).toBe("blue"); // form B's own selection was not touched
+    });
+
+    it("refuses a radio its fieldset disables, and clicks nothing", async () => {
+      await tab.navigate(`${baseUrl}/disabled_fieldset.html`);
+      const failure = await tab.locator("#locked-a").realistic().setValue("b", {timeoutMs: 60, intervalMs: 5}).catch((error: unknown) => error);
+      expectTimedOutAction(failure, {locator: `locator("#locked-a")`, operation: "setValue"});
+      expect(await trustedClicks()).toEqual([]);
     });
 
     it("sets a custom-styled radio whose native input is transparent and laid over its label", async () => {
@@ -685,6 +727,14 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await tab.locator("#team").expectSelectedLabel(["Commander Riker", "Lt. Cmdr. La Forge"]);
       await tab.locator("#team").setValue(["data", optionLabel("Captain Picard")]);
       expect(await tab.locator("#team").selectedLabel()).toEqual(["Captain Picard", "Data"]);
+    });
+
+    it("reads and selects by an option's label attribute, not by the text it replaces", async () => {
+      expect(await tab.locator("#labelled").selectedLabel()).toBe("Sonnet 4.6");
+      expect(await tab.locator("#labelled-team").selectedLabel()).toEqual(["Alpha", "Gamma"]);
+      await tab.locator("#labelled").selectOption(optionLabel("Haiku 4.5"));
+      expect(await tab.locator("#labelled").value()).toBe("fast");
+      await expect(tab.locator("#labelled").selectOption(optionLabel("Internal smart text"), {mode: "immediate"})).rejects.toMatchObject({daemonDetail: expect.stringContaining(`does not have option with label "Internal smart text"`)});
     });
 
     it("answers an empty label for a select with nothing selected", async () => {

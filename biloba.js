@@ -321,7 +321,11 @@ if (!window["_biloba"]) {
     // it to dedupe transient double-painted nodes keyed by a stable data-* attribute.
     b.distinctCountByAttr = each((ns, attr) => rRes(new Set(ns.map(n => n.getAttribute(attr))).size))
     b.isVisible = one(n => r(n.offsetWidth > 0 || n.offsetHeight > 0 || n.offsetParent != null, "DOM element is not visible"))
-    b.isEnabled = one(n => r(!n.disabled, "DOM element is not enabled"))
+    // enabledNode is what "enabled" means for every action: the control is not disabled itself and not
+    // disabled by an ancestor (<fieldset disabled>), which only :disabled knows.  Elements :disabled does
+    // not apply to fall back to a plain `disabled` property.
+    let enabledNode = (n) => !n.disabled && !(n.matches && n.matches(":disabled"))
+    b.isEnabled = one(n => r(enabledNode(n), "DOM element is not enabled"))
     // eachIsVisible/eachIsEnabled fail (not vacuously pass) when no elements match: a "every element
     // satisfies" assertion against an empty set is a silent false-positive.  result carries ns.length
     // so the Go matcher can tell "no elements matched" apart from "some element failed the check".
@@ -590,7 +594,7 @@ if (!window["_biloba"]) {
             }
         } catch (e) { translatable = false } // cross-origin frame: cannot translate
         let inViewport = translatable && cx >= 0 && cy >= 0 && cx <= window.innerWidth && cy <= window.innerHeight
-        return { x: cx, y: cy, inViewport: inViewport, hittable: hittable, enabled: !n.disabled }
+        return { x: cx, y: cy, inViewport: inViewport, hittable: hittable, enabled: enabledNode(n) }
     }
     // docBox reports an element's rectangle in CSS pixels relative to the TOP-LEVEL document (so x/y
     // already include page scroll).  Like measurePoint it walks the frameElement chain so an element
@@ -895,7 +899,7 @@ if (!window["_biloba"]) {
                 view = view.parent
             }
         } catch (e) { translatable = false } // cross-origin frame: cannot translate
-        return { left: left, top: top, translatable: translatable, enabled: !n.disabled, innerWidth: window.innerWidth, innerHeight: window.innerHeight }
+        return { left: left, top: top, translatable: translatable, enabled: enabledNode(n), innerWidth: window.innerWidth, innerHeight: window.innerHeight }
     }
     // scrollToStableCorner backs ClickAt in realistic mode: it brings the element into view the way
     // scrollToStablePoint does, waits for its box to stop moving (same stability wait as scrollToStablePoint), then
@@ -941,11 +945,16 @@ if (!window["_biloba"]) {
         ns.forEach(n => b.click(n))
         return r()
     })
+    // radioGroup lists the radios in n's group the way the browser defines one: the radios of n's own tree
+    // (its document, shadow root or frame document) with n's name and n's form owner, both null counting
+    // as the same.  An unnamed radio is a group of one.  Names and values are compared as properties,
+    // never put into a selector, so quotes and backslashes in them are just characters.
+    let radioGroup = (n) => n.name === "" ? [n] : [...n.getRootNode().querySelectorAll("input[type=radio]")].filter(o => o.name === n.name && o.form === n.form)
     let getValueImpl = (n) => {
         if (n.type == "checkbox") {
             return rRes(n.checked)
         } else if (n.type == "radio") {
-            let selected = [...document.querySelectorAll(`input[type="radio"][name="${n.name}"]`)].find(o => o.checked)
+            let selected = radioGroup(n).find(o => o.checked)
             if (!!selected) return rRes(selected.value)
             return rRes(null)
         } else if (n.type == "select-multiple") {
@@ -958,8 +967,9 @@ if (!window["_biloba"]) {
     // getValueForEach backs CurrentValueForEach: a pure snapshot of each match's rationalized value.
     b.getValueForEach = each((ns) => rRes(ns.map(n => getValueImpl(n).result)))
     // optionLabel is what ValueLabel matches on (setValue) and what getValueLabel reads back: the option's
-    // visible text, whitespace-normalized by the browser (option.text).
-    let optionLabel = (o) => o.text
+    // label, which is the label attribute when the option has one and its whitespace-normalized text
+    // otherwise (option.label) - what the browser shows in the dropdown.
+    let optionLabel = (o) => o.label
     let getValueLabelImpl = (n) => {
         if (n.type == "select-multiple") return rRes([...n.selectedOptions].map(optionLabel))
         if (n.type == "select-one") return rRes(n.selectedOptions.length ? optionLabel(n.selectedOptions[0]) : "")
@@ -980,22 +990,41 @@ if (!window["_biloba"]) {
     // error setValue reports for a value that is not a string, not in the group, hidden or disabled.
     let radioFor = (n, v) => {
         if (typeof v != "string") return rErr("Radio inputs only accept string values")
-        let o = document.querySelector(`input[type="radio"][name="${n.name}"][value="${v}"]`)
+        let o = radioGroup(n).find(o => o.value === v)
         if (!o) return rErr(`Radio input does not have option with value "${v}"`)
         if (!b.isVisible(o).success) return rErr(`The "${v}" option is not visible`)
         if (!b.isEnabled(o).success) return rErr(`The "${v}" option is not enabled`)
         return rRes(o)
     }
-    // radioState backs realistic SetValue on a radio group: whether the radio holding value v is already
-    // checked, with setValue's errors for a value the group does not offer.
-    b.radioState = one(b.isVisible, b.isEnabled, (n, v) => { let t = radioFor(n, v); return t.error ? t : rRes(t.result.checked) })
-    // scrollToStableRadioPoint is scrollToStablePoint for the radio holding value v in s's group, so the
-    // real click lands on that radio (and is refused when something covers it) rather than on s.
+    // scrollToStableRadioPoint backs realistic SetValue on a radio group and is the one place that decides
+    // what the real click does.  It resolves the radio holding value v in s's group (with setValue's errors
+    // for a value the group does not offer), scrolls it into view like scrollToStablePoint, and once its box
+    // has stopped moving resolves the group again and rechecks, so the answer describes the page as it is
+    // when the click is sent: {checked: true} when the radio is already selected (nothing to click), an
+    // error the caller retries when the target went away or was replaced, or measurePoint of the radio
+    // (so the click lands on it, and is refused when something covers it) with checked: false.  Async.
     b.scrollToStableRadioPoint = (s, v) => {
-        let n = sel(s)
-        if (!n) return Promise.resolve(notFound(s))
-        let t = radioFor(n, v)
-        return t.error ? Promise.resolve(rErr(t.error + ann(s))) : b.scrollToStablePoint(t.result)
+        let resolve = () => {
+            let n = sel(s)
+            if (!n) return notFound(s)
+            for (let check of [b.isVisible, b.isEnabled]) {
+                let c = check(n)
+                if (!c.success) return rErr(c.guard + ann(s))
+            }
+            let t = radioFor(n, v)
+            return t.error ? rErr(t.error + ann(s)) : t
+        }
+        let t = resolve()
+        if (t.error) return Promise.resolve(t)
+        if (t.result.checked) return Promise.resolve(rRes({ checked: true }))
+        bringIntoView(t.result)
+        return whenStable([t.result]).then(() => {
+            let u = resolve()
+            if (u.error) return u
+            if (u.result.checked) return rRes({ checked: true })
+            if (u.result !== t.result) return rErr("the radio was replaced while scrolling it into view" + ann(s))
+            return rRes({ ...measurePoint(u.result), checked: false })
+        })
     }
     b.setValue = one(b.isVisible, b.isEnabled, (n, v) => {
         // a ValueLabel argument arrives as {__biloba_value_label: "..."}; labelOf unwraps it (or returns null)
