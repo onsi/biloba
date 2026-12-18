@@ -989,6 +989,8 @@ Biloba gives you **three** pathways for telling it which element you mean, and t
 
 All three flow through every Biloba action and matcher (and through [realistic mode](#realistic-interactions)).  A `string` is interpreted as CSS; a `Locator` or an `XPath` is interpreted as itself.
 
+A selector that can never match fails the test at once instead of waiting out the timeout: a malformed CSS selector or XPath, an empty string, an attribute filter with no name, or a [pseudo-element](#computed-style-on-pseudo-elements) handed to anything but a computed-style read.  Biloba checks every selector a call was given before it looks for any of them - the drag target, the scroll container, the other side of a comparison, each slot of `GetBoundingBoxes`, a screenshot mask, a frame query's `WithDOMElement`, and the selectors nested inside a locator - so the check does not depend on whether the first selector matched.  The failure is Gomega's `StopTrying`, so it fails an `Eventually` and a `ShouldNot` alike.
+
 #### Which one should I use?
 
 - **CSS - the default.**  For an app you own, prefer CSS targeting a **stable, intentional hook**: an `#id` or a `[data-testid]` you put on the element *on purpose* as a test contract.  Avoid coupling tests to *styling* classes (`.btn-primary`, `.col-md-6`) - those exist for visual reasons, get renamed in redesigns, and reintroduce exactly the brittleness you're trying to avoid.  CSS is the fastest pathway, it's just a raw string (no builder to learn), it supports modern selectors like [`:has()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), and it pierces shadow/iframe boundaries via the `>>>` combinator.
@@ -1747,7 +1749,7 @@ Eventually("#card").Should(b.HaveSameComputedStyleAs(card.PseudoElement("::befor
 
 `.PseudoElement` applies to whichever element the rest of the locator resolves (after `.Nth` and the filters), calling it again replaces the name, and the locator prints as `css=#card::before` in failure messages.  The name goes straight to `getComputedStyle`, so it is whatever Chrome resolves there; it has to start with `::` and anything else fails the test as soon as the locator is used.
 
-Only `GetComputedStyle`, `GetComputedStyleNumeric`, `HaveComputedStyle` (with `MatchColor` too), `HaveComputedStyleNumeric`, and either side of `HaveSameComputedStyleAs` accept a pseudo-element locator.  A pseudo-element is not a node, so every other method - `Click`, `GetBoundingBox`, `HaveInnerText`, `Exist`, a `Within` scope, an `And` operand - refuses one, and says so at once (naming the pseudo-element) rather than waiting out the timeout.
+Only `GetComputedStyle`, `GetComputedStyleNumeric`, `HaveComputedStyle` (with `MatchColor` too), `HaveComputedStyleNumeric`, and either side of `HaveSameComputedStyleAs` accept a pseudo-element locator.  A pseudo-element is not a node, so every other method - `Click`, `GetBoundingBox`, `HaveInnerText`, `Exist`, a `Within` scope, an `And` operand - refuses one, and says so at once (naming the pseudo-element) rather than waiting out the timeout.  That holds wherever the pseudo-element appears - the other side of a geometry matcher, a drag target, an upload input, a frame query - even when the selector it is paired with matches nothing.
 
 What Chrome answers is Chrome's call.  Biloba's specs pin this much, and it can differ from one Chrome release to the next:
 

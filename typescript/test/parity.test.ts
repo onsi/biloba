@@ -1362,6 +1362,39 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     }
   });
 
+  it("refuses a selector that can never work at once, whether or not the selectors before it match", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/pseudo_elements.html`);
+    const upload = join(artifactDir, "pseudo-upload.txt");
+    await writeFile(upload, "pseudo");
+    const pseudo = session.locator("#card").pseudoElement("::before");
+    const started = Date.now();
+    for (const refused of [
+      () => session.boundingBoxes(["#nope", pseudo], {timeoutMs: 10_000}),
+      () => session.locator("#nope").expectAbove(pseudo, {timeoutMs: 10_000}),
+      () => session.locator("#nope").dragTo(pseudo, {timeoutMs: 10_000}),
+      () => session.locator("#nope").realistic().dragTo(pseudo, {timeoutMs: 10_000}),
+      () => session.locator("#nope").scrollIntoView({within: pseudo, timeoutMs: 10_000}),
+      () => session.locator("p").within("#nope").filter({has: pseudo}).textContent({timeoutMs: 10_000}),
+      () => pseudo.setUploadFiles([upload], {timeoutMs: 10_000}),
+      () => session.locator("#name").within(session.locator("body").pseudoElement("::before")).setUploadFiles([upload], {timeoutMs: 10_000}),
+      () => pseudo.captureScreenshot(),
+      () => session.captureScreenshot({mask: [pseudo]}),
+      () => pseudo.expectScreenshot("visual/pseudo-subject", {timeoutMs: 10_000}),
+      () => session.expectScreenshot("visual/pseudo-mask", {mask: [pseudo], timeoutMs: 10_000}),
+      () => session.waitForFrame({has: pseudo}, {timeoutMs: 10_000}),
+    ]) {
+      await expect(refused()).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("::before is a pseudo-element, which only the computed-style methods can read")});
+    }
+    for (const refused of [
+      () => session.boundingBoxes(["#nope", "#card["], {timeoutMs: 10_000}),
+      () => session.locator("#nope").expectAbove(session.locator("#card[").filter({visible: true}), {timeoutMs: 10_000}),
+    ]) {
+      await expect(refused()).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("is not a valid selector")});
+    }
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
   it("pierces >>> before it applies a refinement, through a shadow root and a same-origin iframe", async () => {
     await session.prepare();
     await session.navigate(`${baseUrl}/shadow.html`);

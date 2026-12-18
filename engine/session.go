@@ -594,11 +594,11 @@ func (s *Session) SetUpload(ctx context.Context, selector Selector, paths []stri
 		if len(paths) == 0 {
 			return &Error{Code: CodeInvalidArgument, Operation: "set upload", Message: "at least one path is required"}
 		}
-		if err := s.ensureBiloba(opCtx); err != nil {
+		// The node reaches DOM.setFileInputFiles as a remote object rather than a handler response, so a
+		// selector that can never work (a pseudo-element, a malformed selector) is refused first by the
+		// validation every handler runs; the refusal is CodeInvalidSelector, which ends a poll.
+		if _, err := s.runHandler(opCtx, "validate", selector); err != nil {
 			return err
-		}
-		if err := selector.Err(); err != nil {
-			return invalidArgument("set upload", err.Error())
 		}
 		arguments, err := EncodeArgs(selector.Encoded())
 		if err != nil {
@@ -631,6 +631,11 @@ func (s *Session) RealisticClick(ctx context.Context, selector Selector) error {
 // draggable elements.
 func (s *Session) DragTo(ctx context.Context, source, target Selector) error {
 	return s.serial(ctx, "drag to", func(opCtx context.Context) error {
+		// The target is resolved only once the source has been, so check it first: a target that can
+		// never work fails at once whether or not the source is there yet.
+		if _, err := s.runHandler(opCtx, "validate", target); err != nil {
+			return err
+		}
 		sourcePoint, err := s.actionablePoint(opCtx, source)
 		if err != nil {
 			return err

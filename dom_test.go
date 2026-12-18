@@ -1,9 +1,11 @@
 package biloba_test
 
 import (
+	"fmt"
 	"strconv"
 	"time"
 
+	"github.com/onsi/biloba"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -42,6 +44,58 @@ var _ = Describe("DOM manipulators and matchers", func() {
 			b.WithTimeout(time.Millisecond * 60).Click("")
 			ExpectFailures(ContainSubstring("invalid selector: an empty string selects nothing"))
 		})
+	})
+
+	Describe("a selector that can never work", func() {
+		// Each bad selector is refused at once wherever it appears - the selector a method runs against, a
+		// secondary one, or one nested in a locator - whether or not the selectors resolved before it match.
+		// Most uses below pair it with a subject that matches nothing, which is the case that used to report
+		// the missing subject and retry until the deadline.
+		bad := []struct {
+			name     string
+			selector func() any
+			message  string
+		}{
+			{"a malformed pseudo-element name", func() any { return b.ByCSS("#hello").PseudoElement("before") }, `PseudoElement requires a name starting with "::", got "before"`},
+			{"an empty attribute name", func() any { return b.ByCSS("#hello").HavingAttribute("") }, "HavingAttribute requires an attribute name"},
+			{"an empty CSS string", func() any { return "" }, "an empty string selects nothing"},
+			{"a malformed CSS selector", func() any { return "#hello[" }, "is not a valid selector"},
+			{"a malformed XPath", func() any { return b.XPath("//[blarg]") }, "is not a valid XPath expression"},
+			{"a pseudo-element", func() any { return b.ByCSS("#hello").PseudoElement("::before") }, "::before is a pseudo-element"},
+			{"a pseudo-element behind a Within scope that matches nothing", func() any {
+				return b.ByCSS("p").Within("#nope").Containing(b.ByCSS("#hello").PseudoElement("::after"))
+			}, "::after is a pseudo-element"},
+		}
+		uses := []struct {
+			name string
+			use  func(slow *biloba.Biloba, selector any)
+		}{
+			{"Click", func(slow *biloba.Biloba, s any) { slow.Click(s) }},
+			{"a realistic Click", func(slow *biloba.Biloba, s any) { slow.Realistic().Click(s) }},
+			{"BeAbove's target", func(_ *biloba.Biloba, s any) { NewWithT(gt).Eventually("#nope", 10*time.Second).Should(b.BeAbove(s)) }},
+			{"BeAbove's target, negated", func(_ *biloba.Biloba, s any) {
+				NewWithT(gt).Eventually("#nope", 10*time.Second).ShouldNot(b.BeAbove(s))
+			}},
+			{"BePrecededBy's target", func(_ *biloba.Biloba, s any) {
+				NewWithT(gt).Eventually("#nope", 10*time.Second).Should(b.BePrecededBy(s))
+			}},
+			{"a drag target", func(slow *biloba.Biloba, s any) { slow.DragTo("#nope", s) }},
+			{"a realistic drag target", func(slow *biloba.Biloba, s any) { slow.Realistic().DragTo("#nope", s) }},
+			{"a scroll container", func(slow *biloba.Biloba, s any) { slow.ScrollIntoView("#nope", b.WithinScroller(s)) }},
+			{"an offset container", func(slow *biloba.Biloba, s any) { slow.GetOffsetTopWithin("#nope", s) }},
+			{"a later GetBoundingBoxes slot", func(slow *biloba.Biloba, s any) { slow.GetBoundingBoxes("#nope", s) }},
+			{"an upload", func(slow *biloba.Biloba, s any) { slow.SetUpload(s, "./fixtures/upload-sample.txt") }},
+		}
+		for _, bad := range bad {
+			for _, use := range uses {
+				It(fmt.Sprintf("refuses %s as %s without waiting", bad.name, use.name), func() {
+					start := time.Now()
+					use.use(b.WithTimeout(10*time.Second), bad.selector())
+					ExpectFailures(SatisfyAll(ContainSubstring("Told to stop trying"), ContainSubstring(bad.message)))
+					Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
+				})
+			}
+		}
 	})
 
 	Describe("counting elements", func() {

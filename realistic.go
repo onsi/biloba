@@ -268,7 +268,7 @@ func dragEndpointStatus(pt clickPoint, clipper string) string {
 // Eventually polling - a list still settling gets there - while putting the diagnosis in the timeout
 // message instead of leaving the spec to fail on the state a stray click produced.
 func (b *Biloba) scrollToStableDragPoints(source, target any) (clickPoint, clickPoint, error) {
-	encodedTarget, err := encodeSelector(target)
+	encodedTarget, err := encodeSelectorArg(target)
 	if err != nil {
 		return clickPoint{}, clickPoint{}, err
 	}

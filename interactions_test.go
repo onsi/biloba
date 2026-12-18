@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/onsi/biloba"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -135,6 +136,23 @@ var _ = Describe("First-class interactions", func() {
 				ContainSubstring("be uploadable to"),
 			))
 		})
+
+		DescribeTable("refuses a pseudo-element at once, rather than handing biloba.js's refusal to Chrome as the input",
+			func(selector func() biloba.Locator, pseudo string) {
+				start := time.Now()
+				b.WithTimeout(10*time.Second).SetUpload(selector(), "./fixtures/upload-sample.txt")
+				ExpectFailures(SatisfyAll(
+					ContainSubstring("Told to stop trying"),
+					ContainSubstring(pseudo+" is a pseudo-element, which only the computed-style methods can read"),
+				))
+				NewWithT(gt).Eventually(selector(), 10*time.Second).Should(b.SetUpload("./fixtures/upload-sample.txt"))
+				ExpectFailures(ContainSubstring(pseudo + " is a pseudo-element"))
+				Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
+				Ω(b.GetProperty("#file", "files.length")).Should(Equal(0.0))
+			},
+			Entry("on the input", func() biloba.Locator { return b.ByCSS("#file").PseudoElement("::before") }, "::before"),
+			Entry("nested in a Within scope", func() biloba.Locator { return b.ByCSS("#file").Within(b.ByCSS("body").PseudoElement("::after")) }, "::after"),
+		)
 
 		It("fails fast under Immediate() if the element does not exist", func() {
 			b.Immediate().SetUpload("#non-existing", "/tmp/whatever.txt")

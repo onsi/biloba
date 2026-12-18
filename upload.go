@@ -82,9 +82,13 @@ func uploadPaths(args []any) ([]string, bool) {
 // (false, nil) when no element matches yet - so the matcher form polls and the immediate form can
 // report a missing element - and a non-nil error only for genuine failures.
 func (b *Biloba) performSetUpload(selector any, paths []string) (bool, error) {
-	b.ensureBiloba()
-
-	encoded, err := encodeSelector(selector)
+	// The node goes to DOM.setFileInputFiles as a remote object, not through a handler's response, so a
+	// selector that can never work (a pseudo-element, a malformed selector) is refused first, by the same
+	// validation every handler runs.  Its error is fatal, so a poll stops on it.
+	if r := b.runBilobaHandler("validate", selector); r.Error() != nil {
+		return false, r.Error()
+	}
+	encoded, err := encodeSelectorArg(selector)
 	if err != nil {
 		return false, err
 	}

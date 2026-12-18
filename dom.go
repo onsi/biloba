@@ -70,6 +70,25 @@ func encodeSelector(selector any) (string, error) {
 	}
 }
 
+// encodeSelectorArg encodes a selector a handler will resolve: the one it runs against, or a secondary
+// one (a drag target, a scroll container, the other side of a comparison, a box slot, a mask).  A selector
+// that fails to encode will fail on every attempt, so the error is gomega.StopTrying: a poll stops on it
+// and reports it instead of retrying until the deadline.  Every path that encodes a selector for a handler
+// goes through here, so none of them can turn a programmer error into a timeout.
+func encodeSelectorArg(selector any) (string, error) {
+	encoded, err := encodeSelector(selector)
+	if err != nil {
+		return "", gomega.StopTrying(err.Error())
+	}
+	return encoded, nil
+}
+
+// fatalResponse is the handler response for a selector that failed to encode: Error() hands it back as
+// gomega.StopTrying.
+func fatalResponse(err error) *bilobaJSResponse {
+	return &bilobaJSResponse{Err: err.Error(), Fatal: true}
+}
+
 func (b *Biloba) runBilobaHandler(name string, selector any, args ...any) *bilobaJSResponse {
 	// The handler goes to the engine rather than through RunErr, so the two guarantees RunErr
 	// provides every evaluation have to be restated here: throttle against Chrome's
@@ -79,12 +98,9 @@ func (b *Biloba) runBilobaHandler(name string, selector any, args ...any) *bilob
 	b.blockIfNecessaryToEnsureSuccessfulDownloads()
 	b.ensureBiloba()
 	result := &bilobaJSResponse{}
-	encoded, err := encodeSelector(selector)
+	encoded, err := encodeSelectorArg(selector)
 	if err != nil {
-		// a selector that cannot be encoded (a bad PseudoElement name, an attribute filter with no name)
-		// will not encode on the next attempt either
-		result.Err, result.Fatal = err.Error(), true
-		return result
+		return fatalResponse(err)
 	}
 	var engineResult engine.HandlerResponse
 	err = b.runEngine("evaluate JavaScript in the page", func(ctx context.Context) error {
@@ -121,10 +137,9 @@ func (b *Biloba) runBilobaHandler(name string, selector any, args ...any) *bilob
 func (b *Biloba) runBilobaHandlerAsync(name string, selector any, args ...any) *bilobaJSResponse {
 	b.ensureBiloba()
 	result := &bilobaJSResponse{}
-	encoded, err := encodeSelector(selector)
+	encoded, err := encodeSelectorArg(selector)
 	if err != nil {
-		result.Err = err.Error()
-		return result
+		return fatalResponse(err)
 	}
 	parameters := []any{encoded}
 	parameters = append(parameters, args...)
@@ -1852,7 +1867,7 @@ func (b *Biloba) performDrag(source, target any) (bool, error) {
 	if b.realistic {
 		return b.realisticDragTo(source, target)
 	}
-	encodedTarget, err := encodeSelector(target)
+	encodedTarget, err := encodeSelectorArg(target)
 	if err != nil {
 		return false, err
 	}
@@ -2067,7 +2082,7 @@ func (b *Biloba) ScrollIntoView(args ...any) types.GomegaMatcher {
 	matcher := gcustom.MakeMatcher(func(selector any) (bool, error) {
 		opts := map[string]any{}
 		if cfg.hasContainer {
-			enc, err := encodeSelector(cfg.container)
+			enc, err := encodeSelectorArg(cfg.container)
 			if err != nil {
 				return false, err
 			}

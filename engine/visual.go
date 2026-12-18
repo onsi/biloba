@@ -787,6 +787,10 @@ func handlerCallError(operation string, response HandlerResponse, err error) err
 	if err != nil {
 		return fmt.Errorf("%s: %w", operation, err)
 	}
+	if response.Err != "" && response.Fatal {
+		// biloba.js refused a selector that can never work: keep it fatal, as runHandler does
+		return &Error{Code: CodeInvalidSelector, Operation: operation, Message: response.Err}
+	}
 	if response.Err != "" {
 		return fmt.Errorf("%s: %s", operation, response.Err)
 	}

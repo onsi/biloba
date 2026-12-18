@@ -209,15 +209,72 @@ if (!window["_biloba"]) {
         return matched
     }
 
+    // refuse throws a refusal: a selector that can never work, whatever the page holds.  The guard around the
+    // exported handlers turns it into a fatal response, which Go turns into gomega.StopTrying and the engine
+    // into CodeInvalidSelector, so a programmer error stops the poll instead of burning the timeout.
+    let refuse = (message) => { throw { refused: message } }
     // A locator that names a pseudo-element (Locator.PseudoElement) is not an element: only the computed-style
-    // reads can see one, and they take the pseudo apart with splitPseudo before they resolve the host.  Every
-    // other resolution lands here, so refusing here refuses it for every handler - the click, the geometry, the
-    // text matchers, a Within scope or an And operand alike.  The refusal is thrown and turned into a fatal
-    // response by the guard around the exported handlers, because nothing about the page will ever change it.
+    // reads can see one, and they take the pseudo apart with splitPseudo before they resolve the host.  The
+    // validation pass below refuses it everywhere else before anything resolves; sel/selEach refuse it too, as
+    // a backstop for a resolution that did not come through an exported handler.
     let notPseudo = (q) => {
-        if (q.pseudo) throw { pseudoRefused: `${q.pseudo} is a pseudo-element, which only the computed-style methods can read; this method needs an element` }
+        if (q.pseudo) refuse(`${q.pseudo} is a pseudo-element, which only the computed-style methods can read; this method needs an element`)
         return q
     }
+    // ---- selector validation -----------------------------------------------------------------
+    // Every exported handler checks every selector it was handed before it resolves any of them: the one it
+    // runs against, the secondary ones (a drag target, a scroll container, the other side of a comparison, a
+    // box slot, a mask) and every selector nested in a locator (a Within scope, an And/Or operand, a
+    // Containing/NotWithin filter).  So whether a bad selector is refused never depends on whether an earlier
+    // one happened to match.  A malformed CSS selector or XPath, an empty one, an attribute filter with no
+    // name, and a pseudo-element anywhere but the top of a computed-style read are all refused.
+    let cssProbe = document.createDocumentFragment()
+    let checkCSS = (css) => {
+        if (!css.trim()) refuse("invalid selector: an empty string selects nothing; give a CSS selector or an XPath")
+        for (let seg of css.split(">>>")) {
+            if (!seg.trim()) refuse(`invalid selector: ${JSON.stringify(css)} has an empty ">>>" segment`)
+            try { cssProbe.querySelector(seg) } catch (e) { refuse(`invalid selector: ${e.name}: ${e.message}`) }
+        }
+    }
+    let checkXPath = (xpath) => {
+        try { document.createExpression(xpath) } catch (e) { refuse(`invalid selector: ${e.name}: ${e.message}`) }
+    }
+    let checkSel = (s, pseudoOK) => {
+        if (typeof s != "string") return // a node, handed from one handler to another inside biloba.js
+        let kind = s.charAt(0), body = s.slice(1)
+        if (kind == "s") return checkCSS(body)
+        if (kind == "x") return checkXPath(body)
+        if (kind != "a") refuse(`invalid selector: ${JSON.stringify(s)}`)
+        let q = JSON.parse(body)
+        if (!pseudoOK) notPseudo(q)
+        if (q.by == "css") checkCSS(q.value)
+        if (q.by == "xpath") checkXPath(q.value)
+        if (q.within) checkSel(q.within)
+        for (let op of q.operands || []) checkSel(op)
+        for (let f of q.filters || []) {
+            if (f.kind == "hasAttribute" && !f.name) refuse(`${f.negate ? "NotHavingAttribute" : "HavingAttribute"} requires an attribute name`)
+            if (f.selector) checkSel(f.selector)
+        }
+    }
+    // selectorArgs says which of a handler's arguments are selectors, by position: "sel" is a selector,
+    // "sels" a list of them, "opts" an options object whose container is one, and "style"/"styles" the same
+    // for the computed-style reads, the one place a top-level pseudo-element is allowed.  A handler not listed
+    // takes one selector, first.
+    let selectorArgs = {
+        fontsReady: [], freezeRendering: [], unfreezeRendering: [], hideCaret: [], showCaret: [], normalizeColor: [], outline: [],
+        maskBoxes: ["sels"],
+        dragTo: ["sel", "sel"], scrollToStableDragPoints: ["sel", "sel"], offsetWithinP: ["sel", "sel"], relativeBoxesP: ["sel", "sel"], documentOrderP: ["sel", "sel"],
+        scrollIntoViewP: ["sel", "opts"],
+        boundingBoxesP: ["sel", "sels"],
+        getComputedStyle: ["style"], getComputedStyleP: ["style"], getComputedStyleNumericP: ["style"],
+        computedStylesP: ["style", "styles"],
+    }
+    let checkArgs = (name, args) => (selectorArgs[name] || ["sel"]).forEach((kind, i) => {
+        let a = args[i]
+        if (kind == "sel" || kind == "style") checkSel(a, kind == "style")
+        else if (kind == "sels" || kind == "styles") (a || []).forEach(s => checkSel(s, kind == "styles"))
+        else if (kind == "opts" && a && a.container) checkSel(a.container)
+    })
     // splitPseudo returns [the encoded selector of the host element, the pseudo-element name or undefined].
     let splitPseudo = (s) => {
         if (typeof s != "string" || s.charAt(0) != "a") return [s, undefined]
@@ -964,6 +1021,9 @@ if (!window["_biloba"]) {
     })
     b.blur = one(n => r(n.blur()))
     b.node = (s) => sel(s)
+    // validate backs the clients' checks of a selector they are about to hand something other than a handler
+    // (the node an upload sets files on, a frame query's element): the validation pass is the whole of it.
+    b.validate = () => r()
     b.clickEach = each(ns => {
         ns.forEach(n => b.click(n))
         return r()
@@ -1418,19 +1478,21 @@ if (!window["_biloba"]) {
         return rRes(out)
     }
 
-    // guarded turns a pseudoRefused throw (see notPseudo) into the fatal error response Go and the engine
-    // stop polling on.  An async handler's refusal arrives as a rejection.
+    // guarded validates a handler's selectors (checkArgs) before it runs, and turns a refusal (see refuse)
+    // into the fatal error response Go and the engine stop polling on.  An async handler's refusal arrives as
+    // a rejection.
     let refusal = (e) => {
-        if (e && e.pseudoRefused) return { error: e.pseudoRefused, fatal: true }
+        if (e && e.refused) return { error: e.refused, fatal: true }
         throw e
     }
-    let guarded = (f) => (...args) => {
+    let guarded = (name, f) => (...args) => {
         try {
+            checkArgs(name, args)
             let v = f(...args)
             return v && typeof v.then == "function" ? v.catch(refusal) : v
         } catch (e) {
             return refusal(e)
         }
     }
-    window["_biloba"] = Object.fromEntries(Object.entries(b).map(([k, f]) => [k, typeof f == "function" ? guarded(f) : f]))
+    window["_biloba"] = Object.fromEntries(Object.entries(b).map(([k, f]) => [k, typeof f == "function" ? guarded(k, f) : f]))
 }

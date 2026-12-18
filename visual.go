@@ -810,7 +810,7 @@ func (b *Biloba) maskRects(masks []any, img []byte, originX, originY, cssWidth f
 	// masks can't come from different frames of a page that is still moving.
 	encoded := make([]string, len(masks))
 	for i, mask := range masks {
-		selector, err := encodeSelector(mask)
+		selector, err := encodeSelectorArg(mask)
 		if err != nil {
 			return nil, err
 		}

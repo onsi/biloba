@@ -85,7 +85,19 @@ func (s *Session) WaitForFrame(ctx context.Context, query FrameQuery, policy Pol
 		// destroy its OOPIF target, which closes this handle; discovery can reacquire its replacement.
 		return engineErr.Code != CodeFrameDetached && engineErr.Code != CodeSessionClosed
 	}
+	validated := query.HasElement == nil
 	_, err := Poll(ctx, policy, func(attemptCtx context.Context) (Observation, bool, error) {
+		if !validated {
+			// Checked in this session before any frame is found, so a selector that can never work (a
+			// pseudo-element, a malformed selector) fails at once even when there is no frame to ask.
+			if _, validateErr := s.handler(attemptCtx, "validate", *query.HasElement); validateErr != nil {
+				if IsFatal(validateErr) {
+					return Observation{}, false, validateErr
+				}
+			} else {
+				validated = true
+			}
+		}
 		listErr := s.visitFrameDescriptors(attemptCtx, true, func(descriptor frameDescriptor) (bool, error) {
 			urlMatches, matchErr := matchesExpectation(descriptor.frame.URL, query.URL)
 			if matchErr != nil {

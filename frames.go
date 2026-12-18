@@ -228,30 +228,40 @@ func (q *FrameQuery) WithDOMElement(selector any) *FrameQuery {
 	return &out
 }
 
-// matches is the predicate role: does this single frame satisfy every constraint?  A frame whose
-// document fails to answer does not match - it may be mid-load, and a poll will ask again.
+// matches is the predicate role: does this single frame satisfy every constraint?
 func (q *FrameQuery) matches(frame *Biloba) bool {
+	match, _ := q.match(frame)
+	return match
+}
+
+// match is matches with the one error that must not be swallowed: a WithDOMElement selector that can
+// never work (a pseudo-element, a malformed selector), which comes back as gomega.StopTrying.  Any other
+// failure to answer is no match - the frame may be mid-load, and a poll will ask again.
+func (q *FrameQuery) match(frame *Biloba) (bool, error) {
 	if q.urlMatcher != nil {
 		if match, _ := q.urlMatcher.Match(frame.frameURL()); !match {
-			return false
+			return false, nil
 		}
 	}
 	if q.titleMatcher != nil {
 		title, err := frame.title()
 		if err != nil {
-			return false
+			return false, nil
 		}
 		if match, _ := q.titleMatcher.Match(title); !match {
-			return false
+			return false, nil
 		}
 	}
 	if q.hasDOMElement {
 		r := frame.runBilobaHandler("exists", q.domSelector)
+		if r.Fatal {
+			return false, r.Error()
+		}
 		if r.Error() != nil || !r.Success {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // Match is the Gomega matcher role: does the tab or frame passed in have a matching frame below it?
@@ -259,6 +269,14 @@ func (q *FrameQuery) Match(actual any) (bool, error) {
 	parent, ok := actual.(*Biloba)
 	if !ok {
 		return false, fmt.Errorf("HaveFrame must be passed a Biloba tab or frame.  Got:\n%s", format.Object(actual, 1))
+	}
+	if q.hasDOMElement {
+		// Checked against the parent before any frame is found, so an unusable selector fails the
+		// assertion in either direction even when there are no frames to ask - otherwise ShouldNot would
+		// pass against it.
+		if r := parent.runBilobaHandler("validate", q.domSelector); r.Fatal {
+			return false, r.Error()
+		}
 	}
 	frames, err := parent.discoverFrames()
 	if err != nil {
@@ -268,7 +286,17 @@ func (q *FrameQuery) Match(actual any) (bool, error) {
 		return false, err
 	}
 	q.observed = frames
-	q.found = frames.Find(q)
+	q.found = nil
+	for _, frame := range frames {
+		match, err := q.match(frame)
+		if err != nil {
+			return false, err
+		}
+		if match {
+			q.found = frame
+			break
+		}
+	}
 	return q.found != nil, nil
 }
 

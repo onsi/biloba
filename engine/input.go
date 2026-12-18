@@ -145,6 +145,12 @@ func SetFileInputFilesContext(ctx context.Context, nodeScript string, paths []st
 		if node == nil || node.ObjectID == "" {
 			return nil
 		}
+		if node.Subtype != runtime.RemoteObjectSubtypeNode {
+			// biloba.js answered with something other than an element (its refusal of a selector, say):
+			// handing that object to DOM.setFileInputFiles would lose what it says.
+			_, _ = cdp.Call(runCtx, t, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: node.ObjectID})
+			return &Error{Code: CodeInvalidSelector, Operation: "set upload", Message: "the selector did not resolve to a DOM element"}
+		}
 		defer func() {
 			_, _ = cdp.Call(runCtx, t, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: node.ObjectID})
 		}()

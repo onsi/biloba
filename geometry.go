@@ -228,9 +228,9 @@ func (b *Biloba) runManyHandler(handler string, selectors []any, name func(i int
 	}
 	others := make([]string, len(unwrapped)-1)
 	for i, s := range unwrapped[1:] {
-		encoded, err := encodeSelector(s)
+		encoded, err := encodeSelectorArg(s)
 		if err != nil {
-			return &bilobaJSResponse{Err: err.Error(), Fatal: true}
+			return fatalResponse(err)
 		}
 		others[i] = encoded
 	}
@@ -429,7 +429,7 @@ func (b *Biloba) HaveScrollOffset(matcher types.GomegaMatcher) *ValueMatcher {
 // of selector's viewport offset relative to container's top-left corner.
 func (b *Biloba) offsetWithin(selector, container any, axis string) float64 {
 	b.gt.Helper()
-	encodedContainer, encErr := encodeSelector(container)
+	encodedContainer, encErr := encodeSelectorArg(container)
 	var result float64
 	matcher := gcustom.MakeMatcher(func(sel any) (bool, error) {
 		if encErr != nil {
@@ -482,7 +482,7 @@ func (b *Biloba) GetOffsetLeftWithin(selector, container any) float64 {
 
 // haveOffsetWithin is the shared substrate behind HaveOffsetTopWithin/HaveOffsetLeftWithin.
 func (b *Biloba) haveOffsetWithin(name, axis string, container any, expected ...any) *ValueMatcher {
-	encodedContainer, encErr := encodeSelector(container)
+	encodedContainer, encErr := encodeSelectorArg(container)
 	data := map[string]any{"Name": name, "Container": fmt.Sprintf("%v", container)}
 	if len(expected) == 0 {
 		// the existence-only form: pass once both selector and container have resolved and selector
@@ -612,7 +612,7 @@ func (d BoxDelta) String() string {
 // (no error) while either element is absent or not yet laid out, so a polling caller keeps waiting; a
 // genuine JS error surfaces as err.
 func (b *Biloba) relativeBoxes(selector, other any, do func(a, other Box)) (ok bool, err error) {
-	encodedOther, encErr := encodeSelector(other)
+	encodedOther, encErr := encodeSelectorArg(other)
 	if encErr != nil {
 		return false, encErr
 	}
@@ -901,7 +901,7 @@ func (b *Biloba) BeInViewport(options ...ViewportOption) types.GomegaMatcher {
 // documentOrder reads the compareDocumentPosition bitmask of otherSelector relative to selector.  ok is
 // false (no error) until both elements are present, so a polling caller keeps waiting.
 func (b *Biloba) documentOrder(selector, other any, do func(mask int)) (ok bool, err error) {
-	encodedOther, encErr := encodeSelector(other)
+	encodedOther, encErr := encodeSelectorArg(other)
 	if encErr != nil {
 		return false, encErr
 	}

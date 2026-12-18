@@ -87,6 +87,39 @@ var _ = Describe("Cross-origin iframes", func() {
 			Eventually("#result").Should(frame.HaveInnerText("Paid by ada@example.com"))
 		})
 
+		Describe("a WithDOMElement selector that can never work", func() {
+			refusal := SatisfyAll(
+				ContainSubstring("Told to stop trying"),
+				ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read"),
+			)
+			pseudo := func() biloba.Locator { return b.ByCSS("#email").PseudoElement("::before") }
+
+			It("fails the assertion at once in either direction, rather than letting the negation pass", func() {
+				start := time.Now()
+				NewWithT(gt).Eventually(b, 10*time.Second).Should(b.HaveFrame().WithDOMElement(pseudo()))
+				ExpectFailures(refusal)
+				NewWithT(gt).Eventually(b, 10*time.Second).ShouldNot(b.HaveFrame().WithDOMElement(pseudo()))
+				ExpectFailures(refusal)
+				NewWithT(gt).Eventually(b, 10*time.Second).ShouldNot(b.HaveFrame().WithDOMElement(b.ByCSS("[")))
+				ExpectFailures(SatisfyAll(ContainSubstring("Told to stop trying"), ContainSubstring("is not a valid selector")))
+				Ω(b.WithTimeout(10 * time.Second).Frame(b.FrameMatching().WithDOMElement(pseudo()))).Should(BeNil())
+				ExpectFailures(refusal)
+				Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
+			})
+
+			It("fails at once even when there are no frames to ask", func() {
+				b.Navigate(fixtureServer + "/frames.html")
+				Eventually("#parent-button").Should(b.Exist())
+				Ω(b.AllFrames()).Should(BeEmpty())
+				start := time.Now()
+				NewWithT(gt).Eventually(b, 10*time.Second).ShouldNot(b.HaveFrame().WithDOMElement(pseudo()))
+				ExpectFailures(refusal)
+				NewWithT(gt).Eventually(b, 10*time.Second).Should(b.HaveFrame().WithDOMElement(b.ByCSS("#email").HavingAttribute("")))
+				ExpectFailures(SatisfyAll(ContainSubstring("Told to stop trying"), ContainSubstring("HavingAttribute requires an attribute name")))
+				Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
+			})
+		})
+
 		It("finds frames nested inside a frame", func() {
 			checkout.Run(`const nested = document.createElement("iframe"); nested.src = ` + "`" + fixtureServer + "/iframe-content.html`" + `; document.body.append(nested)`)
 			nested := checkout.Frame(b.FrameMatching().WithURL(ContainSubstring("iframe-content")).WithDOMElement("#iframe-btn"))
