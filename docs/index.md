@@ -2905,6 +2905,8 @@ b.XPath("div").WithID("bottom").Ancestor()
 b.XPath("div").WithID("bottom").Ancestor("section")
 //find any <section> ancestor with class "outer" of the <div> with id "bottom"
 b.XPath("div").WithID("bottom").Ancestor("section").WithClass("outer")
+//the nearest <section> ancestor: matches come back in document order, outermost first, so ask for First()
+b.XPath("div").WithID("bottom").Ancestor("section").First()
 
 //moving left and right across the DOM hierarchy
 //find the next sibling of the <li> with class "red"

@@ -54,6 +54,7 @@ b.XPath("div").WithClass("comments").Child("p")     // direct <p> children
 b.XPath("div").WithID("top").Descendant("li")       // any-depth <li>
 b.XPath("div").WithClass("comments").Parent()
 b.XPath("div").WithID("bottom").Ancestor("section").WithClass("outer")
+b.XPath("div").WithID("bottom").Ancestor("section").First()   // matches come back in document order (outermost first); First() is the nearest
 b.XPath("li").WithClass("red").FollowingSibling("li").WithClass("blue")
 b.XPath("li").WithClass("red").PrecedingSibling()
 ```

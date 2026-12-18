@@ -310,7 +310,7 @@ const languageList = xpath("ul").withChildMatching(
 await session.xpath(languageList).expectVisible();
 ```
 
-The builder includes attributes, text, boolean predicates, tree axes, sibling axes, and XPath's one-based `first()`/`nth(position)`/`last()` positions. Locator-level `.nth(index)` remains zero-based after the expression is bound with `session.xpath(...)`. An expression that matches several elements yields them in document order, whatever order it names them in, so a union such as `//p[@id='b'] | //p[@id='a']` acts on `#a` first when `#a` comes first.
+The builder includes attributes, text, boolean predicates, tree axes, sibling axes, and XPath's one-based `first()`/`nth(position)`/`last()` positions. Locator-level `.nth(index)` remains zero-based after the expression is bound with `session.xpath(...)`. An expression that matches several elements yields them in document order, whatever order it names them in, so a union such as `//p[@id='b'] | //p[@id='a']` acts on `#a` first when `#a` comes first.  That holds for a reverse axis too: `ancestor()` lists outermost first, so ask for `.first()` when you want the nearest.
 
 ### Acting and asserting
 

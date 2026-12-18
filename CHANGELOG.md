@@ -27,7 +27,7 @@
 - Go and TypeScript: a realistic action through `>>>` into a same-origin iframe now refuses the click when the embedding page covers the iframe where the click would land. It used to check only the frame's own document, so a parent-page overlay received the real click while Biloba reported success.
 - Go and TypeScript: selecting a `<select>` option by label (`ValueLabel`/`optionLabel`) now selects the option the label names. It used to select the first option sharing that option's value, so duplicate values, including duplicate empty values, picked the wrong one.
 - Go and TypeScript: a realistic `SetValue` on a radio checks that the subject is still a radio after it stops moving, and retries rather than clicking if the page changed it into something else.
-- Go and TypeScript: an XPath that matches several elements now resolves them in document order, so the first match, `AllMatches`, and the `*ForEach` reads agree with the documentation for a union written in another order, such as `//p[@id='b'] | //p[@id='a']`.
+- Go and TypeScript: an XPath that matches several elements now resolves them in document order, so the first match, `AllMatches`, and the `*ForEach` reads agree with the documentation for a union written in another order, such as `//p[@id='b'] | //p[@id='a']`. A reverse axis (`Ancestor`, `PrecedingSibling`) now lists its matches in document order too, so a bare `b.XPath(...).Ancestor("div")` acts on the outermost div rather than the nearest; add `.First()` for the nearest.
 
 ## 0.26.0
 

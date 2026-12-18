@@ -149,9 +149,11 @@ var _ = DescribeTable("Xpath DSL",
 	Entry(nil, b.XPath("li").WithText("Engli\"sh").Parent(), "all-languages"),
 
 	// - ancestor
-	Entry(nil, b.XPath("li").WithID("critters").Ancestor(), "critters"),
-	Entry(nil, b.XPath("li").WithID("critters").AncestorNotSelf(), "all-microbiota"),
-	Entry(nil, b.XPath("li").WithID("critters").Ancestor("div"), "all-habitats"),
+	// a reverse axis lists its matches in document order (outermost first), so First() is what asks for the nearest
+	Entry(nil, b.XPath("li").WithID("critters").Ancestor().First(), "critters"),
+	Entry(nil, b.XPath("li").WithID("critters").AncestorNotSelf().First(), "all-microbiota"),
+	Entry(nil, b.XPath("li").WithID("critters").Ancestor("div").First(), "all-habitats"),
+	Entry(nil, b.XPath("li").WithID("critters").Ancestor("div"), "reference"),
 	Entry(nil, b.XPath("li").WithID("critters").Ancestor("div").Nth(2), "reference"),
 
 	// - siblings
@@ -159,7 +161,8 @@ var _ = DescribeTable("Xpath DSL",
 	Entry(nil, b.XPath().WithID("zoo").FollowingSibling("ul"), "all-microbiota"),
 	Entry(nil, b.XPath("li").WithID("english").FollowingSibling("li"), "spanish"),
 	Entry(nil, b.XPath("li").WithID("english").FollowingSibling("li").Last(), "arabic"),
-	Entry(nil, b.XPath("li").WithID("english").PrecedingSibling("li"), "french"),
+	Entry(nil, b.XPath("li").WithID("english").PrecedingSibling("li").First(), "french"),
+	Entry(nil, b.XPath("li").WithID("english").PrecedingSibling("li"), "swedish"),
 	Entry(nil, b.XPath("li").WithID("english").PrecedingSibling("li").Last(), "swedish"),
 
 	// - whith child matching
