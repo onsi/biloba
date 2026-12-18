@@ -1393,6 +1393,7 @@ class ClientLocator implements Locator {
     notHas?: Locator | string;
     hasAttribute?: AttributeFilter;
     notHasAttribute?: AttributeFilter;
+    visible?: boolean;
   }): Locator {
     let locator: ClientLocator = this;
     if (options.hasText !== undefined) {
@@ -1412,6 +1413,10 @@ class ClientLocator implements Locator {
     }
     if (options.notHasAttribute !== undefined) {
       locator = locator.#withFilter(attributeFilter(options.notHasAttribute, true));
+    }
+    if (options.visible !== undefined) {
+      if (typeof options.visible !== "boolean") throw new BilobaError({code: "INVALID_ARGUMENT", message: "filter({visible}) takes true or false"});
+      locator = locator.#withFilter({kind: "VISIBLE", ...(!options.visible && {negate: true})});
     }
     return locator;
   }

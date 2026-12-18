@@ -499,6 +499,7 @@ const (
 	LocatorFilterContains
 	LocatorFilterWithin
 	LocatorFilterHasAttribute
+	LocatorFilterVisible
 )
 
 type LocatorFilter struct {
@@ -2567,7 +2568,7 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 		}
 		result.Within = &within
 	}
-	filterKinds := map[string]LocatorFilterKind{"CONTAINS_TEXT": LocatorFilterContainsText, "CONTAINS": LocatorFilterContains, "WITHIN": LocatorFilterWithin, "HAS_ATTRIBUTE": LocatorFilterHasAttribute}
+	filterKinds := map[string]LocatorFilterKind{"CONTAINS_TEXT": LocatorFilterContainsText, "CONTAINS": LocatorFilterContains, "WITHIN": LocatorFilterWithin, "HAS_ATTRIBUTE": LocatorFilterHasAttribute, "VISIBLE": LocatorFilterVisible}
 	for _, filter := range locator.Filters {
 		filterKind, ok := filterKinds[filter.Kind]
 		if !ok {
@@ -2582,6 +2583,8 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 			if filter.Value == "" {
 				return Locator{}, NewError(CodeInvalidArgument, "contains-text filter requires value")
 			}
+		} else if filterKind == LocatorFilterVisible {
+			// nothing to validate: a visibility filter has no arguments
 		} else if filterKind == LocatorFilterHasAttribute {
 			if filter.Name == "" {
 				method := "HavingAttribute"

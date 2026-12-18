@@ -139,6 +139,14 @@ func attributeFilter(name string, value []string, negate bool) selectorFilter {
 	return filter
 }
 
+// Visible keeps elements that are visible by the test BeVisible applies.
+func (s Selector) Visible() Selector { return s.addFilter(selectorFilter{kind: "visible"}) }
+
+// NotVisible keeps elements that are not visible.
+func (s Selector) NotVisible() Selector {
+	return s.addFilter(selectorFilter{kind: "visible", negate: true})
+}
+
 func (s Selector) And(other Selector) Selector {
 	return Selector{kind: "and", operands: []Selector{s, other}}
 }
@@ -273,6 +281,10 @@ func (s Selector) Description() string {
 			description += fmt.Sprintf(".%s(%q, %q)", attributeMethod(filter.negate), filter.name, filter.value)
 		case filter.kind == "hasAttribute":
 			description += fmt.Sprintf(".%s(%q)", attributeMethod(filter.negate), filter.name)
+		case filter.kind == "visible" && filter.negate:
+			description += ".notVisible()"
+		case filter.kind == "visible":
+			description += ".visible()"
 		case filter.kind == "within" && filter.negate:
 			description += ".notWithin(" + filter.selector.Description() + ")"
 		}

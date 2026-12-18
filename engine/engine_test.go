@@ -96,6 +96,16 @@ var _ = Describe("runner-neutral engine primitives", func() {
 		Expect(exact.Err()).NotTo(HaveOccurred())
 	})
 
+	It("encodes visibility filters", func() {
+		shown := engine.CSS("button").Visible()
+		Expect(shown.Encoded()).To(ContainSubstring(`{"kind":"visible","negate":false}`))
+		Expect(shown.Description()).To(Equal(`locator("button").visible()`))
+		hidden := engine.CSS("button").NotVisible().First()
+		Expect(hidden.Encoded()).To(ContainSubstring(`{"kind":"visible","negate":true}`))
+		Expect(hidden.Description()).To(Equal(`locator("button").notVisible().first()`))
+		Expect(hidden.Err()).NotTo(HaveOccurred())
+	})
+
 	DescribeTable("reports an attribute filter the Go locator would reject",
 		func(selector engine.Selector, message string) {
 			Expect(selector.Err()).To(MatchError(message))

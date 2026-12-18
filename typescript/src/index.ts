@@ -648,6 +648,8 @@ export interface Locator {
     notHas?: Locator | string | undefined;
     hasAttribute?: AttributeFilter | undefined;
     notHasAttribute?: AttributeFilter | undefined;
+    /** true keeps the visible elements (the test expectVisible applies), false keeps the others. */
+    visible?: boolean | undefined;
   }): Locator;
   click(options?: ClickOptions): Promise<void>;
   dblclick(options?: PointerOptions): Promise<void>;

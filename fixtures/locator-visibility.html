@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Locator Visibility Fixture</title>
+</head>
+<body>
+  <!-- three "Save" buttons: one hidden by its own style, one shown, one inside a hidden section -->
+  <div class="card"><button class="save" id="mobile-save" style="display: none">Save</button></div>
+  <div class="card"><button class="save" id="desktop-save" onclick="this.dataset.clicked = 'yes'">Save</button></div>
+  <div id="hidden-section" hidden><button class="save" id="nested-save">Save</button></div>
+  <button id="other">Other</button>
+</body>
+</html>

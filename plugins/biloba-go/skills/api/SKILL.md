@@ -27,7 +27,7 @@ Selectors: CSS strings, `XPath` (`xpath`), or `Locator`s. `b.Immediate()` opts o
 - **XPath**: `b.XPath(...)` — pierces neither.
 - **Locators** (`*Contains` variant on every text-valued one): `b.ByRole(r)`, `b.ByText`, `b.ByLabel`, `b.ByPlaceholder`, `b.ByAltText`, `b.ByTitle`, `b.ByTestID(id)` (attr = `biloba.TestIDAttribute`, default `"data-testid"`), `b.ByCSS(sel)` — raw CSS into the algebra, the only *structural* constructor (`b.ByCSS(".story").Nth(1)` for "the 2nd", not `:nth-of-type`). They **pierce open shadow roots** automatically. Accessible name covers aria-labelledby/aria-label/`<label>`/alt/placeholder/value/text/figcaption/caption/title.
 - **Role refinements**: `.WithName(n)`/`.WithNameContains(n)`, `.Level(n)`, `.Checked()`/`.Disabled()`/`.Expanded()`/`.Pressed()`/`.Selected()`.
-- **Composition** (each accepts any CSS/XPath/Locator): `.ContainingText`/`.NotContainingText`, `.Containing`/`.NotContaining`, `.HavingAttribute(name, value?)`/`.NotHavingAttribute(name, value?)` (presence, or exact value), `.And`/`.Or`, `.Within`/`.NotWithin`, `.Nth(i)`/`.First()`/`.Last()`. E.g. `b.ByRole("listitem").Containing(b.ByText("Delete")).Within("#cart").First()`.
+- **Composition** (each accepts any CSS/XPath/Locator): `.ContainingText`/`.NotContainingText`, `.Containing`/`.NotContaining`, `.HavingAttribute(name, value?)`/`.NotHavingAttribute(name, value?)` (presence, or exact value), `.Visible`/`.NotVisible` (BeVisible's test), `.And`/`.Or`, `.Within`/`.NotWithin`, `.Nth(i)`/`.First()`/`.Last()`. E.g. `b.ByRole("listitem").Containing(b.ByText("Delete")).Within("#cart").First()`.
 - **Trap — an unresolved scope matches nothing, so a negative assertion is vacuous.** Anchor the scope first:
   ```go
   Eventually("#published-list").Should(b.Exist())

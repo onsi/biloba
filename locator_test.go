@@ -260,6 +260,60 @@ var _ = Describe("Role / text / label locators", func() {
 		})
 	})
 
+	Describe("Visible / NotVisible", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/locator-visibility.html")
+			Eventually("#desktop-save").Should(b.Exist())
+		})
+
+		ids := func(locator biloba.Locator) []string {
+			var out []string
+			b.CurrentPropertyForEach(locator, "id", &out)
+			return out
+		}
+
+		It("narrows a locator that matches hidden and shown elements to the shown one", func() {
+			Expect(ids(b.ByCSS(".save"))).To(Equal([]string{"mobile-save", "desktop-save", "nested-save"}))
+			Expect(ids(b.ByCSS(".save").Visible())).To(Equal([]string{"desktop-save"}))
+			Expect(ids(b.ByText("Save").Visible())).To(Equal([]string{"desktop-save"}))
+		})
+
+		It("narrows to the hidden elements with NotVisible, including those inside a hidden ancestor", func() {
+			Expect(ids(b.ByCSS(".save").NotVisible())).To(Equal([]string{"mobile-save", "nested-save"}))
+		})
+
+		It("agrees with BeVisible about what visible means", func() {
+			for _, id := range []string{"mobile-save", "desktop-save", "nested-save", "other"} {
+				visible, err := b.BeVisible().Match("#" + id)
+				Expect(err).NotTo(HaveOccurred())
+				expected := 0
+				if visible {
+					expected = 1
+				}
+				Expect(b.ByCSS("#" + id).Visible()).To(b.HaveCount(expected), id)
+				Expect(b.ByCSS("#" + id).NotVisible()).To(b.HaveCount(1-expected), id)
+			}
+		})
+
+		It("composes with Nth, First and Last, which choose among the elements that remain", func() {
+			Expect(ids(b.ByCSS(".save").Visible().First())).To(Equal([]string{"desktop-save"}))
+			Expect(ids(b.ByCSS(".save").First().Visible())).To(Equal([]string{"desktop-save"}))
+			Expect(ids(b.ByCSS(".save").NotVisible().Nth(1))).To(Equal([]string{"nested-save"}))
+			Expect(ids(b.ByCSS(".save").NotVisible().Last())).To(Equal([]string{"nested-save"}))
+			Expect(b.ByCSS(".save").Visible().Nth(1)).NotTo(b.Exist())
+		})
+
+		It("flows through actions, so the shown element is the one acted on", func() {
+			b.Click(b.ByCSS(".save").Visible())
+			Expect("#desktop-save").To(b.HaveAttribute("data-clicked", "yes"))
+		})
+
+		It("shows the filters in the locator's description", func() {
+			Expect(b.ByCSS(".save").Visible().String()).To(Equal("css=.save visible"))
+			Expect(b.ByCSS(".save").NotVisible().String()).To(Equal("css=.save !visible"))
+		})
+	})
+
 	Describe("Containing / NotContaining", func() {
 		It("filters a role to elements that have a matching descendant", func() {
 			Expect(b.ByRole("listitem").Containing(".del")).To(b.HaveCount(2))

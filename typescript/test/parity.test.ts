@@ -40,6 +40,7 @@ const goFixtures = new Set([
   "/key_events.html",
   "/webgl.html",
   "/locator-attributes.html",
+  "/locator-visibility.html",
   "/select_labels.html",
   "/radio_groups.html",
   "/disabled_fieldset.html",
@@ -1087,6 +1088,24 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     expect(await ids(links.filter({notHasAttribute: {name: "target", value: "_blank"}}))).toEqual(["internal", "empty-target", "plain"]);
     expect(await ids(links.filter({hasAttribute: {name: "target", value: "_top"}}))).toEqual([]);
     await links.filter({hasAttribute: {name: "rel", value: "noopener"}}).expectText("External");
+  });
+
+  it("narrows a locator to its visible or hidden elements, and composes with first and nth", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/locator-visibility.html`);
+
+    const ids = async (locator: ReturnType<Session["locator"]>) => await locator.currentProperty<string>("id");
+    const saves = session.locator(".save");
+    expect(await ids(saves)).toEqual(["mobile-save", "desktop-save", "nested-save"]);
+    expect(await ids(saves.filter({visible: true}))).toEqual(["desktop-save"]);
+    expect(await ids(saves.filter({visible: false}))).toEqual(["mobile-save", "nested-save"]);
+    expect(await ids(session.getByText("Save").filter({visible: true}))).toEqual(["desktop-save"]);
+    expect(await ids(saves.filter({visible: false}).nth(1))).toEqual(["nested-save"]);
+    expect(await ids(saves.filter({visible: true}).first())).toEqual(["desktop-save"]);
+    expect(await saves.filter({visible: true}).nth(1).exists()).toBe(false);
+    await saves.filter({visible: true}).click();
+    await session.locator("#desktop-save").expectAttribute("data-clicked", "yes");
+    expect(() => saves.filter({visible: "yes" as unknown as boolean})).toThrow(/takes true or false/);
   });
 
   it("rejects an attribute filter with no name, instead of matching everything", async () => {

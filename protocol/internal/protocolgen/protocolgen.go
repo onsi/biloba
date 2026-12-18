@@ -174,7 +174,7 @@ func tsType(owner reflect.Type, field reflect.StructField) string {
 	if owner == reflect.TypeFor[protocol.WireLocatorFilter]() {
 		switch field.Name {
 		case "Kind":
-			return `"CONTAINS_TEXT" | "CONTAINS" | "WITHIN" | "HAS_ATTRIBUTE"`
+			return `"CONTAINS_TEXT" | "CONTAINS" | "WITHIN" | "HAS_ATTRIBUTE" | "VISIBLE"`
 		case "Match":
 			return `"EXACT" | "CONTAINS"`
 		}

@@ -548,6 +548,19 @@ var _ = Describe("bilobad", func() {
 		Expect(selector.Description()).To(Equal(`getByRole("link").havingAttribute("target", "_blank").notHavingAttribute("rel")`))
 	})
 
+	It("adapts visibility filters to the engine encoding", func() {
+		selector, err := selectorFromProtocol(protocol.Locator{
+			Kind: protocol.LocatorCSS, Value: "button",
+			Filters: []protocol.LocatorFilter{
+				{Kind: protocol.LocatorFilterVisible},
+				{Kind: protocol.LocatorFilterVisible, Negate: true},
+			},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(selector.Encoded()).To(And(ContainSubstring(`{"kind":"visible","negate":false}`), ContainSubstring(`{"kind":"visible","negate":true}`)))
+		Expect(selector.Description()).To(Equal(`locator("button").visible().notVisible()`))
+	})
+
 	It("adapts XPath locators to the engine encoding", func() {
 		selector, err := selectorFromProtocol(protocol.Locator{
 			Kind: protocol.LocatorXPath, Value: `//button[text()="Save"]`,

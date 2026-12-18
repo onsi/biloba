@@ -144,6 +144,7 @@ Locators **compose**, and every filter accepts **any** selector (CSS/XPath/Locat
 b.ByRole("listitem").ContainingText("Product 2")        // .ContainingText / .NotContainingText
 b.ByRole("listitem").Containing(b.ByText("Delete"))     // .Containing / .NotContaining (a descendant)
 b.ByRole("link").HavingAttribute("target", "_blank")    // .HavingAttribute / .NotHavingAttribute (name alone = present)
+b.ByText("Save").Visible()                              // .Visible / .NotVisible (BeVisible's test): the shown one among copies
 b.ByRole("button").And(".primary")                      // .And / .Or — intersection / union
 b.ByRole("button").WithName("Delete").Within("#dialog") // .Within / .NotWithin
 b.ByText("Item").Nth(2)                                 // .Nth(i) / .First() / .Last()

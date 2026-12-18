@@ -21,7 +21,7 @@ Locator is a semantic selector that matches elements the way a user (or the acce
 
 Locators are resilient to DOM churn the way structural selectors are not, and they nudge you toward testing what the user perceives.  Build them with the By* constructors ([Biloba.ByRole], [Biloba.ByText], [Biloba.ByLabel], [Biloba.ByPlaceholder], [Biloba.ByAltText], [Biloba.ByTitle], [Biloba.ByTestID]).
 
-Locators compose.  Filter and combine them with [Locator.WithName], [Locator.ContainingText], [Locator.Containing], [Locator.HavingAttribute], [Locator.Within] (scoping), [Locator.And]/[Locator.Or] (set combination - which accept any CSS/XPath/Locator selector), [Locator.Nth]/[Locator.First]/[Locator.Last] (ordinal), [Locator.Level] (heading level), and the ARIA-state filters ([Locator.Checked], [Locator.Disabled], [Locator.Expanded], [Locator.Pressed], [Locator.Selected]).
+Locators compose.  Filter and combine them with [Locator.WithName], [Locator.ContainingText], [Locator.Containing], [Locator.HavingAttribute], [Locator.Visible], [Locator.Within] (scoping), [Locator.And]/[Locator.Or] (set combination - which accept any CSS/XPath/Locator selector), [Locator.Nth]/[Locator.First]/[Locator.Last] (ordinal), [Locator.Level] (heading level), and the ARIA-state filters ([Locator.Checked], [Locator.Disabled], [Locator.Expanded], [Locator.Pressed], [Locator.Selected]).
 
 Coverage is pragmatic, not the full ARIA spec: explicit role="" plus the common implicit roles, and accessible names from aria-labelledby/aria-label/<label>/alt/placeholder/value/text/figcaption/caption/title.  Locators pierce open shadow roots (closed roots and cross-origin frames are skipped).  For the long tail of structural queries, drop to [Biloba.XPath] or CSS :has().
 
@@ -57,10 +57,10 @@ type Locator struct {
 }
 
 // locatorFilter is a post-match predicate: a visible-text test ("containsText"), a
-// has-a-descendant-matching-selector test ("contains"), or an attribute test ("hasAttribute").
-// negate flips the sense.
+// has-a-descendant-matching-selector test ("contains"), an attribute test ("hasAttribute"), or a
+// visibility test ("visible").  negate flips the sense.
 type locatorFilter struct {
-	kind     string   // "containsText" | "contains" | "within" | "hasAttribute"
+	kind     string   // "containsText" | "contains" | "within" | "hasAttribute" | "visible"
 	value    string   // containsText
 	mode     string   // containsText: "exact" | "contains"
 	selector any      // contains: the descendant selector
@@ -261,6 +261,24 @@ func (l Locator) Containing(selector any) Locator {
 // NotContaining(selector) narrows the [Locator] to elements that do NOT have a descendant matching selector.
 func (l Locator) NotContaining(selector any) Locator {
 	return l.addFilter(locatorFilter{kind: "contains", selector: selector, negate: true})
+}
+
+/*
+Visible() narrows the [Locator] to elements that are visible, by the same test [Biloba.BeVisible] applies - so you can pick the shown one among several matches:
+
+	b.Click(b.ByRole("button").WithName("Save").Visible())
+
+NotVisible() keeps the elements that are not visible.  Both compose with [Locator.Nth]/[Locator.First]/[Locator.Last], which choose among the elements that remain.
+
+Read https://onsi.github.io/biloba/#selecting-dom-elements to learn more about selectors.
+*/
+func (l Locator) Visible() Locator {
+	return l.addFilter(locatorFilter{kind: "visible"})
+}
+
+// NotVisible() narrows the [Locator] to elements that are not visible - the complement of [Locator.Visible].
+func (l Locator) NotVisible() Locator {
+	return l.addFilter(locatorFilter{kind: "visible", negate: true})
 }
 
 /*
@@ -525,6 +543,8 @@ func (l Locator) String() string {
 			base += fmt.Sprintf(" %scontainsText%q", not, f.value)
 		} else if f.kind == "hasAttribute" {
 			base += fmt.Sprintf(" %sattr(%s)", not, f.attrString())
+		} else if f.kind == "visible" {
+			base += " " + not + "visible"
 		} else if f.kind == "within" {
 			base += fmt.Sprintf(" %swithin(%s)", not, describeSelector(f.selector))
 		} else {

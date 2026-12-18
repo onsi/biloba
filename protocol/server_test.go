@@ -613,6 +613,29 @@ var _ = Describe("driver protocol", func() {
 		Expect(err).To(MatchError(ContainSubstring("HavingAttribute requires an attribute name")))
 	})
 
+	It("carries visibility filters, negated or not", func() {
+		recorder := &recordingSession{}
+		client, cleanup := startTestServer(&fakeBackend{custom: recorder})
+		DeferCleanup(cleanup)
+		var opened protocol.OpenSessionResponse
+		Expect(client.call("openSession", struct{}{}, &opened)).To(Succeed())
+
+		Expect(client.call("click", protocol.LocatorRequest{
+			SessionID: opened.SessionID,
+			Locator: &protocol.WireLocator{
+				Kind: "CSS", Value: "button",
+				Filters: []protocol.WireLocatorFilter{{Kind: "VISIBLE"}, {Kind: "VISIBLE", Negate: true}},
+			},
+		}, nil)).To(Succeed())
+
+		filters := recorder.lastOperation().Locator.Filters
+		Expect(filters).To(HaveLen(2))
+		Expect(filters[0].Kind).To(Equal(protocol.LocatorFilterVisible))
+		Expect(filters[0].Negate).To(BeFalse())
+		Expect(filters[1].Kind).To(Equal(protocol.LocatorFilterVisible))
+		Expect(filters[1].Negate).To(BeTrue())
+	})
+
 	It("carries XPath locators as typed selectors", func() {
 		recorder := &recordingSession{}
 		client, cleanup := startTestServer(&fakeBackend{custom: recorder})
