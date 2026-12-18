@@ -228,6 +228,75 @@ var _ = Describe("runner-neutral engine primitives", func() {
 		Expect(broken.AttemptCount).To(Equal(1))
 	})
 
+	Describe("a consistently whose last attempt the deadline cut", Label("no-browser"), func() {
+		// consistently runs one steady attempt, then hands the second attempt's context to cut and
+		// returns what it says, the way an attempt reaching Chrome reports its context ending.
+		consistently := func(cut func(ctx context.Context) error) (engine.PollResult, error) {
+			attempts := 0
+			return engine.Poll(context.Background(), engine.PollPolicy{
+				Mode:     engine.PollConsistently,
+				Timeout:  30 * time.Millisecond,
+				Interval: time.Millisecond,
+			}, func(ctx context.Context) (engine.Observation, bool, error) {
+				attempts++
+				if attempts == 1 {
+					return engine.Observation{Value: "steady"}, true, nil
+				}
+				return engine.Observation{}, false, cut(ctx)
+			})
+		}
+		atDeadline := func(err func(ctx context.Context) error) func(ctx context.Context) error {
+			return func(ctx context.Context) error { <-ctx.Done(); return err(ctx) }
+		}
+
+		DescribeTable("forgives what an attempt cut by the poll's deadline reports",
+			func(cut func(ctx context.Context) error) {
+				result, err := consistently(cut)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result.Final.Value).To(Equal("steady"))
+				Expect(result.AttemptCount).To(Equal(1))
+			},
+			Entry("chromedp's bare context error", atDeadline(func(ctx context.Context) error { return ctx.Err() })),
+			Entry("a wrapped cancellation (a command's own context, cancelled when the request's ended)",
+				atDeadline(func(context.Context) error { return fmt.Errorf("browser operation: %w", context.Canceled) })),
+			Entry("Session.serial's CodeDeadline", atDeadline(func(ctx context.Context) error {
+				return &engine.Error{Code: engine.CodeDeadline, Operation: "isVisible", Message: ctx.Err().Error(), Cause: ctx.Err()}
+			})),
+			Entry("a CodeCanceled built without its cause", atDeadline(func(context.Context) error {
+				return &engine.Error{Code: engine.CodeCanceled, Operation: "isVisible", Message: "context canceled"}
+			})),
+			Entry("a command whose own timer, at the same deadline, fired before the poll's", func(ctx context.Context) error {
+				deadline, _ := ctx.Deadline()
+				command, cancel := context.WithDeadline(context.Background(), deadline)
+				defer cancel()
+				<-command.Done()
+				return &engine.Error{Code: engine.CodeDeadline, Operation: "isVisible", Message: command.Err().Error(), Cause: command.Err()}
+			}),
+		)
+
+		It("still fails on anything else the last attempt reports", func() {
+			_, err := consistently(atDeadline(func(context.Context) error {
+				return &engine.Error{Code: engine.CodeNotFound, Operation: "isVisible", Message: "could not find DOM element matching selector: #gone"}
+			}))
+			Expect(err).To(MatchError(ContainSubstring("could not find DOM element")))
+		})
+
+		It("still fails when an attempt runs out of its own time before the poll's deadline", func() {
+			attempts := 0
+			_, err := engine.Poll(context.Background(), engine.PollPolicy{
+				Mode: engine.PollConsistently, Timeout: time.Second, Interval: time.Millisecond, AttemptTimeout: 10 * time.Millisecond,
+			}, func(ctx context.Context) (engine.Observation, bool, error) {
+				attempts++
+				if attempts == 1 {
+					return engine.Observation{Value: "steady"}, true, nil
+				}
+				<-ctx.Done()
+				return engine.Observation{}, false, ctx.Err()
+			})
+			Expect(err).To(MatchError(ContainSubstring("deadline exceeded")))
+		})
+	})
+
 	It("matches the typed expectation algebra used by runner adapters", func() {
 		matches := func(actual any, expectation engine.Expectation) bool {
 			matched, err := engine.MatchExpectation(actual, expectation)

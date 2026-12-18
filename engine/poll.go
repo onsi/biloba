@@ -143,10 +143,18 @@ func Poll(ctx context.Context, policy PollPolicy, assertion Assertion) (PollResu
 	}
 	pollCtx := ctx
 	cancel := func() {}
+	var deadline time.Time
 	if policy.Timeout > 0 {
-		pollCtx, cancel = context.WithTimeout(ctx, policy.Timeout)
+		deadline = started.Add(policy.Timeout)
+		pollCtx, cancel = context.WithDeadline(ctx, deadline)
 	}
 	defer cancel()
+	// pastDeadline is whether the poll's own deadline has come, by the clock rather than by
+	// pollCtx.Err(): every context an attempt hands Chrome carries the same deadline on its own timer,
+	// so an attempt can come back cut by it before pollCtx's timer has fired.
+	pastDeadline := func() bool {
+		return ctx.Err() == nil && !deadline.IsZero() && (errors.Is(pollCtx.Err(), context.DeadlineExceeded) || !time.Now().Before(deadline))
+	}
 
 	result := PollResult{StartedAt: started}
 	for {
@@ -158,9 +166,8 @@ func Poll(ctx context.Context, policy PollPolicy, assertion Assertion) (PollResu
 		}
 		observation, matched, attemptErr := assertion(attemptCtx)
 		cancelAttempt()
-		if policy.Mode == PollConsistently && result.AttemptCount > 0 && attemptErr != nil && ctx.Err() == nil &&
-			errors.Is(pollCtx.Err(), context.DeadlineExceeded) &&
-			(errors.Is(attemptErr, context.DeadlineExceeded) || errors.Is(attemptErr, context.Canceled)) {
+		if policy.Mode == PollConsistently && result.AttemptCount > 0 && attemptErr != nil && pastDeadline() && cutShort(attemptErr) {
+			// The condition held on every attempt that ran to completion; the last one only ran out of time.
 			result.Duration = time.Since(started)
 			return result, nil
 		}
@@ -211,7 +218,7 @@ func Poll(ctx context.Context, policy PollPolicy, assertion Assertion) (PollResu
 			if !timer.Stop() {
 				<-timer.C
 			}
-			if policy.Mode == PollConsistently && ctx.Err() == nil && errors.Is(pollCtx.Err(), context.DeadlineExceeded) {
+			if policy.Mode == PollConsistently && pastDeadline() {
 				return result, nil
 			}
 			code := CodeCanceled
@@ -234,6 +241,20 @@ func Poll(ctx context.Context, policy PollPolicy, assertion Assertion) (PollResu
 		case <-timer.C:
 		}
 	}
+}
+
+// cutShort reports whether an attempt failed because its context ended rather than because of
+// anything it found.  An attempt reaches Chrome through Session.serial, which reports an ended request
+// context through contextError: CodeDeadline or CodeCanceled, with the context's error as the cause.
+// chromedp itself returns the bare context error, and the context executorContext derives for each
+// command is cancelled (not expired) when the request's context is done first, hence Canceled too.
+// The codes are checked as well as the chain so an Error built without its cause still counts.
+func cutShort(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	var engineErr *Error
+	return errors.As(err, &engineErr) && (engineErr.Code == CodeDeadline || engineErr.Code == CodeCanceled)
 }
 
 // fatalPollError preserves the underlying failure's own code and message so the caller sees why the
