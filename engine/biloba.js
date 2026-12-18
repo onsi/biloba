@@ -145,14 +145,10 @@ if (!window["_biloba"]) {
     let locate = (q) => {
         // 1. candidate pool, piercing open shadow roots. `within` scopes to descendants of the
         // scope element(s); an unresolved scope matches nothing.
-        let pool
-        if (q.within) {
-            let scopes = selEach(q.within)
-            if (!scopes.length) return []
-            pool = collectElements(document).filter(el => scopes.some(s => s !== el && s.contains(el)))
-        } else {
-            pool = collectElements(document)
-        }
+        let scopes = q.within ? selEach(q.within) : null
+        if (scopes && !scopes.length) return []
+        let inScope = (el) => !scopes || scopes.some(s => s !== el && s.contains(el))
+        let pool = collectElements(document).filter(inScope)
         // 2. base match set. and/or intersect/union operand sets (preserving pool's document order);
         // the leaf kinds filter the pool by their predicate.
         let matched
@@ -163,7 +159,9 @@ if (!window["_biloba"]) {
             let sets = q.operands.map(op => new Set(selEach(op)))
             matched = pool.filter(el => sets.some(s => s.has(el)))
         } else if (q.by === "css") {
-            matched = pool.filter(el => el.matches(q.value))
+            // a ">>>" selector crosses into a shadow root or a same-origin iframe, which Element.matches cannot
+            // express: resolve it the way a plain selector would, then narrow what it found like any other leaf
+            matched = q.value.includes(">>>") ? selEach("s" + q.value).filter(inScope) : pool.filter(el => el.matches(q.value))
         } else if (q.by === "xpath") {
             let xpathMatches = new Set(selEach("x" + q.value))
             matched = pool.filter(el => xpathMatches.has(el))
@@ -1157,7 +1155,7 @@ if (!window["_biloba"]) {
     // we fall back to camelCase indexing so legacy camelCase names ("backgroundColor") still resolve.
     // pseudo, when given, is the pseudo-element name ("::before") handed straight to getComputedStyle.
     let computedStyleValue = (n, p, pseudo) => {
-        let cs = window.getComputedStyle(n, pseudo)
+        let cs = (n.ownerDocument.defaultView || window).getComputedStyle(n, pseudo)
         let v = cs.getPropertyValue(p)
         return (v === "" && (p in cs)) ? cs[p] : v
     }

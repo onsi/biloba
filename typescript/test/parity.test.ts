@@ -54,6 +54,8 @@ const goFixtures = new Set([
   "/realistic_frame_overlay_child.html",
   "/realistic_radio_races.html",
   "/xpath_order.html",
+  "/shadow.html",
+  "/iframe-content.html",
 ]);
 
 // This is the only test that drives the real daemon against a real Chrome, so it fails loudly when
@@ -1357,6 +1359,20 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
 
     for (const name of ["before", ":before", ""]) {
       await expect(card.pseudoElement(name).computedStyle("color", {timeoutMs: 10_000})).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining(`PseudoElement requires a name starting with "::", got "${name}"`)});
+    }
+  });
+
+  it("pierces >>> before it applies a refinement, through a shadow root and a same-origin iframe", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/shadow.html`);
+    for (const host of ["my-widget", "#inner"]) {
+      const tags = session.locator(`${host} >>> .tag`);
+      await tags.expectCount(2);
+      await tags.filter({visible: true}).expectCount(1);
+      expect(await tags.filter({visible: true}).textContent()).toBe("P");
+      await tags.filter({hasAttribute: {name: "data-kind", value: "q"}}).expectCount(1);
+      expect(await tags.first().pseudoElement("::before").computedStyle("content")).toBe('"T"');
+      expect(await tags.filter({visible: true}).pseudoElement("::before").computedStyle("content")).toBe('"T"');
     }
   });
 

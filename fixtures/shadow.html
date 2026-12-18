@@ -20,6 +20,9 @@
                     <button class="shadow-btn">Shadow Button</button>
                     <span class="item">A</span>
                     <span class="item">B</span>
+                    <style>.tag::before { content: "T"; }</style>
+                    <span class="tag" data-kind="p">P</span>
+                    <span class="tag" data-kind="q" style="display: none">Q</span>
                 `
                 root.querySelector(".shadow-btn").addEventListener("click", (e) => {
                     e.target.textContent = "Clicked"

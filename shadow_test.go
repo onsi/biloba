@@ -47,6 +47,23 @@ var _ = Describe("Piercing shadow DOM and same-origin iframes with >>>", func() 
 		})
 	})
 
+	DescribeTable("refining a >>> locator, which pierces first and then narrows what it found",
+		func(host string) {
+			Eventually(host + " >>> .tag").Should(b.HaveCount(2))
+			tags := b.ByCSS(host + " >>> .tag")
+			Expect(tags).To(b.HaveCount(2))
+			Expect(tags.Visible()).To(b.HaveCount(1))
+			Expect(b.GetInnerText(tags.Visible())).To(Equal("P"))
+			Expect(tags.NotVisible()).To(b.HaveProperty("dataset.kind", "q"))
+			Expect(tags.HavingAttribute("data-kind", "q")).To(b.HaveCount(1))
+			Expect(tags.Last()).To(b.HaveProperty("dataset.kind", "q"))
+			Expect(b.GetComputedStyle(tags.First().PseudoElement("::before"), "content")).To(Equal(`"T"`))
+			Expect(b.GetComputedStyle(tags.Visible().PseudoElement("::before"), "content")).To(Equal(`"T"`))
+		},
+		Entry("an open shadow root", "my-widget"),
+		Entry("a same-origin iframe", "#inner"),
+	)
+
 	Describe("same-origin iframes", func() {
 		It("finds and acts on elements inside the iframe document", func() {
 			Eventually("#inner >>> #iframe-btn").Should(b.Exist())

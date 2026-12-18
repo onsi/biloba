@@ -1035,6 +1035,8 @@ b.HaveInnerText("app-shell >>> settings-panel >>> .title")
 
 Each `>>>` steps across exactly one boundary: the element to its left is the host (a shadow host or an iframe) and the selector to its right is resolved inside that host's shadow root or document.  `>>>` works with every selector-based method (actions, matchers, and the `*Each`/count forms).
 
+A [locator](#selecting-by-locator) built with `b.ByCSS` can use `>>>` too.  Biloba resolves the pierced selector first and then applies the refinements to what it found, so `b.ByCSS("#editor-frame >>> .tab").Visible().Last()` or `b.ByCSS("my-widget >>> .label").PseudoElement("::before")` work as they would on the page itself.
+
 This pierces **open shadow roots** and **same-origin iframes**.  It cannot reach into **closed** shadow roots or **cross-origin** iframes - the browser does not expose their contents to JavaScript, so a selector targeting them simply won't match.  For a cross-origin iframe, get a [frame handle](#working-with-cross-origin-iframes) with `b.Frame(...)` and use selectors on that.  `>>>` is a CSS-only feature; XPath selectors do not cross boundaries.  (Locators pierce open shadow roots automatically - see below.)
 
 #### Selecting by Locator
