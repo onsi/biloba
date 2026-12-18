@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -260,6 +262,47 @@ var _ = Describe("typed DOM engine surface", func() {
 			Expect(err).To(MatchError(ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read")), name)
 			Expect(engine.IsFatal(err)).To(BeTrue(), "%s: no amount of polling makes a pseudo-element an element", name)
 		}
+	})
+
+	It("refuses a selector that can never work in a tab query, a missing screenshot subject's mask, and a comparison, before waiting on anything", func(ctx SpecContext) {
+		fixtures := httptest.NewServer(http.FileServer(http.Dir("../fixtures")))
+		DeferCleanup(fixtures.Close)
+		session, err := browser.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		Expect(session.Navigate(ctx, fixtures.URL+"/pseudo_elements.html")).To(Succeed())
+
+		pseudo := engine.CSS("#card").PseudoElement("::before")
+		missing := engine.CSS("#missing")
+		slow := engine.PollPolicy{Timeout: 10 * time.Second, Interval: 5 * time.Millisecond}
+		root := GinkgoT().TempDir()
+		started := time.Now()
+		for name, run := range map[string]func() error{
+			"a tab query with no tab to ask": func() error {
+				_, err := session.WaitForTab(ctx, engine.TabQuery{SpawnedOnly: true, HasElement: &pseudo}, slow)
+				return err
+			},
+			"a page capture with a pseudo-element mask": func() error {
+				_, err := session.CapturePageScreenshot(ctx, engine.ScreenshotCaptureOptions{Masks: []engine.Selector{pseudo}})
+				return err
+			},
+			"a missing subject with a pseudo-element mask": func() error {
+				_, err := session.CaptureElementScreenshot(ctx, missing, engine.ScreenshotCaptureOptions{Masks: []engine.Selector{engine.CSS("#card"), pseudo}})
+				return err
+			},
+			"a missing subject in a comparison with a pseudo-element mask": func() error {
+				_, err := session.CompareScreenshot(ctx, "missing", engine.ElementScreenshotTarget(missing), engine.VisualOptions{
+					BaselineDir: filepath.Join(root, "baselines"), ArtifactDir: filepath.Join(root, "artifacts"),
+					Masks: []engine.Selector{pseudo},
+				})
+				return err
+			},
+		} {
+			err := run()
+			Expect(err).To(MatchError(ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read")), name)
+			Expect(engine.IsFatal(err)).To(BeTrue(), name)
+		}
+		Expect(time.Since(started)).To(BeNumerically("<", 5*time.Second))
 	})
 
 	It("refuses to run a selector with an invalid pseudo-element name", func(ctx SpecContext) {

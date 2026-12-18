@@ -123,6 +123,9 @@ Find returns the first frame matching the passed-in FrameQuery (see [Biloba.Fram
 Read https://onsi.github.io/biloba/#working-with-cross-origin-iframes to learn more about frames
 */
 func (f Frames) Find(query *FrameQuery) *Biloba {
+	if query.refused(f) {
+		return nil
+	}
 	for _, frame := range f {
 		if query.matches(frame) {
 			return frame
@@ -138,6 +141,9 @@ Read https://onsi.github.io/biloba/#working-with-cross-origin-iframes to learn m
 */
 func (f Frames) Filter(query *FrameQuery) Frames {
 	out := Frames{}
+	if query.refused(f) {
+		return out
+	}
 	for _, frame := range f {
 		if query.matches(frame) {
 			out = append(out, frame)
@@ -157,6 +163,7 @@ Refine it with WithURL, WithTitle, and WithDOMElement.  Every refinement applies
 Read https://onsi.github.io/biloba/#working-with-cross-origin-iframes to learn more about frames
 */
 type FrameQuery struct {
+	b             *Biloba
 	titleMatcher  types.GomegaMatcher
 	urlMatcher    types.GomegaMatcher
 	hasDOMElement bool
@@ -175,7 +182,7 @@ Read https://onsi.github.io/biloba/#working-with-cross-origin-iframes to learn m
 */
 func (b *Biloba) FrameMatching() *FrameQuery {
 	b.guardBareMatcher("FrameMatching")
-	return &FrameQuery{}
+	return &FrameQuery{b: b}
 }
 
 /*
@@ -189,7 +196,7 @@ Read https://onsi.github.io/biloba/#working-with-cross-origin-iframes to learn m
 */
 func (b *Biloba) HaveFrame() *FrameQuery {
 	b.guardBareMatcher("HaveFrame")
-	return &FrameQuery{}
+	return &FrameQuery{b: b}
 }
 
 /*
@@ -226,6 +233,24 @@ func (q *FrameQuery) WithDOMElement(selector any) *FrameQuery {
 	out.hasDOMElement = true
 	out.domSelector = selector
 	return &out
+}
+
+// refused is the snapshot methods' check of a WithDOMElement selector that can never work: Find and Filter
+// do not poll, so the refusal fails the spec rather than reading as a frame that does not match.  The
+// selector is validated before any frame is asked, so it fails even when there are no frames to ask.
+func (q *FrameQuery) refused(frames Frames) bool {
+	if !q.hasDOMElement {
+		return false
+	}
+	asker := q.b
+	if asker == nil && len(frames) > 0 {
+		asker = frames[0]
+	}
+	if asker == nil {
+		return false
+	}
+	asker.gt.Helper()
+	return asker.refuseSelector("FrameQuery.WithDOMElement", q.domSelector)
 }
 
 // matches is the predicate role: does this single frame satisfy every constraint?

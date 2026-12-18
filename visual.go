@@ -654,6 +654,9 @@ func (m *screenshotMatcher) artifactPath(scheme string, kind string) string {
 // ancestor cut part of the element out of its own capture.  It comes back rather than being printed
 // here because the caller polls, and a warning about the setup should be said once.
 func (b *Biloba) captureForComparison(selector any, cfg screenshotConfig, scheme string) (img []byte, clippedNote string, err error) {
+	if err := b.validateCaptureSelectors(selector, cfg.masks); err != nil {
+		return nil, "", err
+	}
 	// Web fonts first, before anything is captured.  The poll protects the COMPARISON - a capture taken
 	// mid-swap simply doesn't match and the next attempt tries again - but it cannot protect the WRITE,
 	// which passes on the first settled capture it gets.  And a settle cannot see a change that has not
@@ -738,6 +741,23 @@ func (b *Biloba) captureForComparison(selector any, cfg screenshotConfig, scheme
 	}
 	masked, err := maskPNG(img, rects)
 	return masked, clippedNote, err
+}
+
+// validateCaptureSelectors refuses a subject or mask that can never work before the subject is resolved
+// or anything is captured.  The masks are otherwise first read after the capture, so a subject that has
+// not appeared yet would hide an invalid mask behind a retry until the timeout.  The refusal comes back
+// as gomega.StopTrying, so a poll stops on it.
+func (b *Biloba) validateCaptureSelectors(subject any, masks []any) error {
+	selectors := masks
+	if subject != nil {
+		selectors = append([]any{subject}, masks...)
+	}
+	for _, selector := range selectors {
+		if r := b.runBilobaHandler("validate", selector); r.Fatal {
+			return r.Error()
+		}
+	}
+	return nil
 }
 
 // emulateColorScheme layers a prefers-color-scheme override over the tab's own emulated media (see

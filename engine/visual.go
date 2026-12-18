@@ -133,6 +133,9 @@ func (s *Session) captureScreenshot(ctx context.Context, selector *Selector, opt
 	if options.Clip != nil && selector != nil {
 		return shot, &Error{Code: CodeInvalidArgument, Operation: "capture screenshot", Message: "clip selects a region of the viewport, so it applies to page captures: an element capture is already clipped to its element"}
 	}
+	if err = validateCaptureSelectors(ctx, selector, options.Masks); err != nil {
+		return shot, err
+	}
 	if options.Frozen || options.comparison {
 		if response, callErr := RunHandlerAsyncContext(ctx, "fontsReady", ""); callErr != nil || response.Err != "" {
 			return shot, handlerCallError("wait for fonts", response, callErr)
@@ -781,6 +784,26 @@ func readScreenshotFile(path string) ([]byte, error) {
 	unlock := lockScreenshotPath(path)
 	defer unlock()
 	return os.ReadFile(path)
+}
+
+// validateCaptureSelectors refuses a subject or mask that can never work before the subject is resolved or
+// anything is captured.  The masks are otherwise first read after the capture, so a subject that has not
+// appeared yet would hide an invalid mask behind a retry until the timeout.
+func validateCaptureSelectors(ctx context.Context, subject *Selector, masks []Selector) error {
+	selectors := masks
+	if subject != nil {
+		selectors = append([]Selector{*subject}, masks...)
+	}
+	for _, selector := range selectors {
+		if err := selector.Err(); err != nil {
+			return invalidArgument("capture screenshot", err.Error())
+		}
+		response, callErr := RunHandlerContext(ctx, "validate", selector.Encoded())
+		if callErr == nil && response.Fatal {
+			return handlerCallError("validate screenshot selector", response, nil)
+		}
+	}
+	return nil
 }
 
 func handlerCallError(operation string, response HandlerResponse, err error) error {

@@ -362,6 +362,55 @@ var _ = Describe("Tabs", func() {
 		})
 	})
 
+	Describe("a WithDOMElement selector that can never work", func() {
+		refusal := SatisfyAll(
+			ContainSubstring("Told to stop trying"),
+			ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read"),
+		)
+		snapshotRefusal := SatisfyAll(
+			ContainSubstring("TabQuery.WithDOMElement was given a selector that can never work"),
+			ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read"),
+		)
+		pseudo := func() biloba.Locator { return b.ByCSS("#hello").PseudoElement("::before") }
+
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/dom.html")
+			Eventually("#hello").Should(b.Exist())
+		})
+
+		It("fails the assertion at once in either direction, with no spawned tabs to ask", func() {
+			Ω(b.AllSpawnedTabs()).Should(BeEmpty())
+			start := time.Now()
+			NewWithT(gt).Eventually(b, 10*time.Second).Should(b.HaveSpawnedTab().WithDOMElement(pseudo()))
+			ExpectFailures(refusal)
+			NewWithT(gt).Eventually(b, 10*time.Second).ShouldNot(b.HaveSpawnedTab().WithDOMElement(pseudo()))
+			ExpectFailures(refusal)
+			NewWithT(gt).Eventually(b, 10*time.Second).ShouldNot(b.HaveSpawnedTab().WithDOMElement(b.ByCSS("[")))
+			ExpectFailures(SatisfyAll(ContainSubstring("Told to stop trying"), ContainSubstring("is not a valid selector")))
+			Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
+		})
+
+		It("fails HaveTab at once in either direction, rather than failing inside the match", func() {
+			start := time.Now()
+			NewWithT(gt).Eventually(b, 10*time.Second).Should(b.HaveTab().WithDOMElement(pseudo()))
+			ExpectFailures(refusal)
+			NewWithT(gt).Eventually(b, 10*time.Second).ShouldNot(b.HaveTab().WithDOMElement(pseudo()))
+			ExpectFailures(refusal)
+			Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
+		})
+
+		It("fails the spec in the snapshot methods instead of matching nothing", func() {
+			Ω(b.AllSpawnedTabs().Find(b.TabMatching().WithDOMElement(pseudo()))).Should(BeNil())
+			ExpectFailures(snapshotRefusal)
+			Ω(b.AllSpawnedTabs().Filter(b.TabMatching().WithDOMElement(pseudo()))).Should(BeEmpty())
+			ExpectFailures(snapshotRefusal)
+			Ω(b.AllTabs().Find(b.TabMatching().WithDOMElement(pseudo()))).Should(BeNil())
+			ExpectFailures(snapshotRefusal)
+			Ω(b.AllTabs().Filter(b.TabMatching().WithDOMElement(b.ByCSS("[")))).Should(BeEmpty())
+			ExpectFailures(SatisfyAll(ContainSubstring("TabQuery.WithDOMElement was given a selector that can never work"), ContainSubstring("is not a valid selector")))
+		})
+	})
+
 	Describe("closing tabs", func() {
 		It("closes non-root tabs", func() {
 			b.Navigate(fixtureServer + "/nav-a.html")

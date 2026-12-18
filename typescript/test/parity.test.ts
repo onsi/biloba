@@ -1495,6 +1495,10 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       () => pseudo.expectScreenshot("visual/pseudo-subject", {timeoutMs: 10_000}),
       () => session.expectScreenshot("visual/pseudo-mask", {mask: [pseudo], timeoutMs: 10_000}),
       () => session.waitForFrame({has: pseudo}, {timeoutMs: 10_000}),
+      () => session.waitForTab({has: pseudo}, {timeoutMs: 10_000}),
+      () => session.findTab({has: pseudo}),
+      () => session.locator("#missing").captureScreenshot({mask: ["#card", pseudo]}),
+      () => session.locator("#missing").expectScreenshot("visual/missing-pseudo-mask", {mask: [pseudo], timeoutMs: 10_000}),
     ]) {
       await expect(refused()).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("::before is a pseudo-element, which only the computed-style methods can read")});
     }

@@ -23,6 +23,13 @@ Find returns the first Biloba tab matching the passed-in TabQuery (see [Biloba.T
 Read https://onsi.github.io/biloba/#managing-tabs to learn more about managing tabs
 */
 func (t Tabs) Find(query *TabQuery) *Biloba {
+	if query.refused() {
+		return nil
+	}
+	return t.find(query)
+}
+
+func (t Tabs) find(query *TabQuery) *Biloba {
 	for _, tab := range t {
 		if query.matches(tab) {
 			return tab
@@ -38,6 +45,9 @@ Read https://onsi.github.io/biloba/#managing-tabs to learn more about managing t
 */
 func (t Tabs) Filter(query *TabQuery) Tabs {
 	out := Tabs{}
+	if query.refused() {
+		return out
+	}
 	for _, tab := range t {
 		if query.matches(tab) {
 			out = append(out, tab)
@@ -140,6 +150,17 @@ func (q *TabQuery) WithDOMElement(selector any) *TabQuery {
 	return &out
 }
 
+// refused is the snapshot methods' check of a WithDOMElement selector that can never work: Find and Filter
+// do not poll, so the refusal fails the spec rather than reading as a tab that does not match.  The selector
+// is validated before any tab is asked, so it fails even when there are no tabs to ask.
+func (q *TabQuery) refused() bool {
+	if !q.hasDOMElement || q.b == nil {
+		return false
+	}
+	q.b.gt.Helper()
+	return q.b.refuseSelector("TabQuery.WithDOMElement", q.domSelector)
+}
+
 // matches is the predicate role: does this single tab satisfy every constraint?
 func (q *TabQuery) matches(tab *Biloba) bool {
 	if q.titleMatcher != nil {
@@ -165,12 +186,19 @@ func (q *TabQuery) Match(actual any) (bool, error) {
 	if _, ok := actual.(*Biloba); !ok {
 		return false, fmt.Errorf("HaveTab/HaveSpawnedTab must be passed a Biloba tab.  Got:\n%s", format.Object(actual, 1))
 	}
+	if q.hasDOMElement {
+		// Checked before any tab is found, so an unusable selector fails the assertion in either
+		// direction even when there are no tabs to ask - otherwise ShouldNot would pass against it.
+		if r := q.b.runBilobaHandler("validate", q.domSelector); r.Fatal {
+			return false, r.Error()
+		}
+	}
 	if q.scopeSpawned {
 		q.observed = q.b.AllSpawnedTabs()
 	} else {
 		q.observed = q.b.AllTabs()
 	}
-	return q.observed.Find(q) != nil, nil
+	return q.observed.find(q) != nil, nil
 }
 
 func (q *TabQuery) scopeNoun() string {

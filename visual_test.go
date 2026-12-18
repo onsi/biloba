@@ -702,6 +702,33 @@ var _ = Describe("Visual assertions", func() {
 		})
 	})
 
+	Describe("an invalid mask beside a subject that has not appeared", func() {
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/visual.html")
+			Eventually("#box").Should(b.Exist())
+		})
+
+		It("fails at once with the mask's refusal rather than retrying until the timeout", func() {
+			start := time.Now()
+			for _, mask := range []struct {
+				selector any
+				message  string
+			}{
+				{b.ByCSS("#dot").PseudoElement("::before"), "::before is a pseudo-element, which only the computed-style methods can read"},
+				{b.ByCSS("#dot["), "is not a valid selector"},
+			} {
+				NewWithT(gt).Eventually("#missing", 10*time.Second).Should(b.HaveScreenshot("missing", b.Mask("#dot", mask.selector)))
+				ExpectFailures(SatisfyAll(ContainSubstring("Told to stop trying"), ContainSubstring(mask.message)))
+			}
+			Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
+		})
+
+		It("refuses a pseudo-element subject, which resolves nowhere, the same way", func() {
+			NewWithT(gt).Eventually(b.ByCSS("#box").PseudoElement("::before"), 10*time.Second).Should(b.HaveScreenshot("missing"))
+			ExpectFailures(SatisfyAll(ContainSubstring("Told to stop trying"), ContainSubstring("::before is a pseudo-element")))
+		})
+	})
+
 	Describe("tolerance", func() {
 		BeforeEach(func() {
 			b.Navigate(fixtureServer + "/visual.html")

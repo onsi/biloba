@@ -204,7 +204,19 @@ func (b *Browser) sessionForTarget(ctx context.Context, targetID, openerID targe
 
 func (s *Session) WaitForTab(ctx context.Context, query TabQuery, policy PollPolicy) (*Session, error) {
 	var matched *Session
+	validated := query.HasElement == nil
 	_, err := Poll(ctx, policy, func(attemptCtx context.Context) (Observation, bool, error) {
+		if !validated {
+			// Checked in this session before any tab is found, so a selector that can never work (a
+			// pseudo-element, a malformed selector) fails at once even when there is no tab to ask.
+			if _, validateErr := s.handler(attemptCtx, "validate", *query.HasElement); validateErr != nil {
+				if IsFatal(validateErr) {
+					return Observation{}, false, validateErr
+				}
+			} else {
+				validated = true
+			}
+		}
 		tabs, listErr := s.Tabs(attemptCtx)
 		if listErr != nil {
 			return Observation{}, false, listErr

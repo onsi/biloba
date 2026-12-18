@@ -132,6 +132,20 @@ func (b *Biloba) runBilobaHandler(name string, selector any, args ...any) *bilob
 	return result
 }
 
+// refuseSelector fails the spec when selector can never work (a pseudo-element, a malformed or empty
+// selector), reporting whether it did.  It is for the snapshot methods that take a selector but do not
+// poll, so cannot hand the refusal to a poll as gomega.StopTrying.  Callers return when it refuses: under
+// a failure-capturing GinkgoT the spec keeps running.
+func (b *Biloba) refuseSelector(what string, selector any) bool {
+	b.gt.Helper()
+	r := b.runBilobaHandler("validate", selector)
+	if !r.Fatal {
+		return false
+	}
+	b.gt.Fatalf("%s was given a selector that can never work:\n%s", what, r.Err)
+	return true
+}
+
 // runBilobaHandlerAsync is runBilobaHandler for primitives that return a Promise (e.g. the
 // stability-aware scrollToStablePoint): it awaits the promise before decoding the response.
 func (b *Biloba) runBilobaHandlerAsync(name string, selector any, args ...any) *bilobaJSResponse {

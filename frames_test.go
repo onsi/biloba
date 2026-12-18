@@ -107,6 +107,26 @@ var _ = Describe("Cross-origin iframes", func() {
 				Ω(time.Since(start)).Should(BeNumerically("<", 3*time.Second))
 			})
 
+			It("fails the spec in Find and Filter instead of matching nothing", func() {
+				snapshotRefusal := SatisfyAll(
+					ContainSubstring("FrameQuery.WithDOMElement was given a selector that can never work"),
+					ContainSubstring("::before is a pseudo-element, which only the computed-style methods can read"),
+				)
+				Ω(b.AllFrames().Find(b.FrameMatching().WithDOMElement(pseudo()))).Should(BeNil())
+				ExpectFailures(snapshotRefusal)
+				Ω(b.AllFrames().Filter(b.FrameMatching().WithDOMElement(pseudo()))).Should(BeEmpty())
+				ExpectFailures(snapshotRefusal)
+				Ω(b.AllFrames().Filter(b.FrameMatching().WithDOMElement(b.ByCSS("[")))).Should(BeEmpty())
+				ExpectFailures(SatisfyAll(ContainSubstring("FrameQuery.WithDOMElement was given a selector that can never work"), ContainSubstring("is not a valid selector")))
+
+				By("even when there are no frames to ask")
+				b.Navigate(fixtureServer + "/frames.html")
+				Eventually("#parent-button").Should(b.Exist())
+				Ω(b.AllFrames()).Should(BeEmpty())
+				Ω(b.AllFrames().Find(b.FrameMatching().WithDOMElement(pseudo()))).Should(BeNil())
+				ExpectFailures(snapshotRefusal)
+			})
+
 			It("fails at once even when there are no frames to ask", func() {
 				b.Navigate(fixtureServer + "/frames.html")
 				Eventually("#parent-button").Should(b.Exist())
