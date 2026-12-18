@@ -304,7 +304,7 @@ var _ = Describe("Geometry getters and matchers", func() {
 		})
 
 		It("keeps polling past a missing selector, then times out naming it", func() {
-			b.WithTimeout(200 * time.Millisecond).GetBoundingBoxes("#col-1", "#nope")
+			b.WithTimeout(200*time.Millisecond).GetBoundingBoxes("#col-1", "#nope")
 			ExpectFailures(And(ContainSubstring("Timed out after"), ContainSubstring("#nope (selector 2 of 2)")))
 		})
 

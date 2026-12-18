@@ -280,7 +280,7 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 
 		It("fails like the fast path for a value the group does not offer", func() {
-			b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#size-radios input", "medium")
+			b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#size-radios input", "medium")
 			ExpectFailures(ContainSubstring(`Radio input does not have option with value "medium"`))
 			Expect(trustedClicks()).To(BeEmpty())
 		})
@@ -297,7 +297,7 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			Expect(b.GetValue("#covered-radios input")).To(Equal("loose"))
 
 			b.SetValue("#covered-radios input", "snug")
-			b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#covered-radios input", "loose")
+			b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#covered-radios input", "loose")
 			ExpectFailures(SatisfyAll(
 				ContainSubstring("Timed out after"),
 				ContainSubstring("to be value-settable (realistically)"),
@@ -394,7 +394,7 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			})
 
 			It("is refused, and nothing is clicked", func() {
-				b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#locked-a", "b")
+				b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#locked-a", "b")
 				ExpectFailures(SatisfyAll(
 					ContainSubstring("Timed out after"),
 					ContainSubstring("DOM element is not enabled: #locked-a"),
@@ -426,7 +426,7 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 
 		It("refuses to click a radio when the page covers the frame, and clicks it once the cover is gone", func() {
-			b.Realistic().WithTimeout(time.Millisecond * 60).SetValue("#frame >>> input", "two")
+			b.Realistic().WithTimeout(time.Millisecond*60).SetValue("#frame >>> input", "two")
 			ExpectFailures(SatisfyAll(
 				ContainSubstring("Timed out after"),
 				ContainSubstring("to be value-settable (realistically)"),
@@ -469,7 +469,7 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 
 		It("sends no click when the subject stopped being a radio during the stability wait", func() {
 			onScroll(`document.getElementById('race-p').type = 'checkbox'`)
-			b.Realistic().WithTimeout(time.Millisecond * 200).SetValue("#race-p", "q")
+			b.Realistic().WithTimeout(time.Millisecond*200).SetValue("#race-p", "q")
 			ExpectFailures(ContainSubstring("Timed out after"))
 			Expect(trustedClicks()).To(BeEmpty())
 			Expect("#race-q").NotTo(b.BeChecked())
