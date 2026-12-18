@@ -277,6 +277,12 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			ExpectFailures(ContainSubstring(`Radio input does not have option with value "medium"`))
 		})
 
+		It("sets a custom-styled radio whose native input is transparent and laid over its label", func() {
+			b.Realistic().SetValue("#styled-radios input", "blue")
+			Expect("#styled-radios input[value=blue]").To(b.BeChecked())
+			Expect(b.GetValue("#styled-radios input")).To(Equal("blue"))
+		})
+
 		It("refuses to click a radio an overlay covers - unlike plain SetValue", func() {
 			b.SetValue("#covered-radios input", "loose") // sets the property directly, straight through the overlay
 			Expect(b.GetValue("#covered-radios input")).To(Equal("loose"))

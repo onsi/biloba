@@ -616,6 +616,12 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await tab.locator("#size-changed").expectText("reset");
     });
 
+    it("sets a custom-styled radio whose native input is transparent and laid over its label", async () => {
+      await tab.locator("#styled-radios input").realistic().setValue("blue");
+      await tab.locator("#styled-radios input[value=blue]").expectChecked();
+      expect(await tab.locator("#styled-radios input").value()).toBe("blue");
+    });
+
     it("refuses to click a radio an overlay covers, unlike plain setValue", async () => {
       const fits = tab.locator("#covered-radios input");
       await fits.setValue("loose");

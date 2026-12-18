@@ -43,6 +43,15 @@
     <label><input type="radio" name="size" value="large"> Large</label>
   </div>
   <span id="size-changed">no</span>
+  <!-- a custom-styled radio: the native input is transparent and laid over its styled label -->
+  <div id="styled-radios">
+    <span class="styled-radio" style="position: relative; display: inline-block; padding: 4px 12px; background: #def">
+      Red <input type="radio" name="color" value="red" style="opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0">
+    </span>
+    <span class="styled-radio" style="position: relative; display: inline-block; padding: 4px 12px; background: #def">
+      Blue <input type="radio" name="color" value="blue" style="opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0">
+    </span>
+  </div>
   <div id="covered-radios" style="position: relative; display: inline-block">
     <label><input type="radio" name="fit" value="snug" checked> Snug</label>
     <label><input type="radio" name="fit" value="loose"> Loose</label>
