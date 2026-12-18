@@ -864,23 +864,33 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         await tab.locator("#mv-1").expectVisible();
       });
 
+      // Probes until at least sixty reads were checked and the page was seen to have changed between them.
+      // A fixed number of reads can finish between two ticks of a page whose timers a loaded machine is
+      // slow to run, which says nothing about atomicity, so the movement is waited for.  A read that shows
+      // the invariant broken fails at once; one that sees nothing move fails after fifteen seconds.
+      const probeUntilMoved = async (probe: () => Promise<string>) => {
+        const seen = new Set<string>();
+        const deadline = Date.now() + 15_000;
+        for (let probes = 0; (probes < 60 || seen.size < 2) && Date.now() < deadline; probes++) seen.add(await probe());
+        expect(seen.size, "the page was moving while it was read").toBeGreaterThan(1);
+      };
+
       it("reads every box from one layout instant", async () => {
-        const gaps = (boxes: readonly {left: number; right: number}[]) => [boxes[1]!.left - boxes[0]!.right, boxes[2]!.left - boxes[1]!.right];
-        const seen = new Set<number>();
-        for (let probe = 0; probe < 60; probe++) {
-          const [first, second] = gaps(await tab.boundingBoxes(["#mv-1", "#mv-2", "#mv-3"]));
-          expect(Math.abs(first! - second!)).toBeLessThan(0.5);
-          seen.add(Math.round(first!));
-        }
-        expect(seen.size, "the page was moving the boxes while they were read").toBeGreaterThan(1);
-        await tab.expectBoundingBoxes(["#mv-1", allMatches(".mv")], anything(), {mode: "consistently", timeoutMs: 300, intervalMs: 1});
+        await probeUntilMoved(async () => {
+          const [one, two, three] = await tab.boundingBoxes(["#mv-1", "#mv-2", "#mv-3"]);
+          const first = two!.left - one!.right;
+          expect(Math.abs(first - (three!.left - two!.right))).toBeLessThan(0.5);
+          return String(Math.round(first));
+        });
+        await tab.expectBoundingBoxes(["#mv-1", allMatches(".mv")], anything(), {immediate: true});
       });
 
       it("compares the style of two elements from one instant", async () => {
-        const sizes = new Set<string>();
-        for (let probe = 0; probe < 20; probe++) sizes.add(await tab.locator("#twin-a").computedStyle("font-size"));
-        expect(sizes.size, "the page was changing the font size while it was read").toBeGreaterThan(1);
-        await tab.locator("#twin-a").expectSameComputedStyleAs("#twin-b", "font-size", {mode: "consistently", timeoutMs: 300, intervalMs: 1});
+        // an immediate comparison is one attempt that must already agree, so each probe is a full check
+        await probeUntilMoved(async () => {
+          await tab.locator("#twin-a").expectSameComputedStyleAs("#twin-b", "font-size", {immediate: true});
+          return await tab.locator("#twin-a").computedStyle("font-size");
+        });
       });
     });
   });

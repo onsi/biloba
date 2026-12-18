@@ -344,14 +344,14 @@ var _ = Describe("Geometry getters and matchers", func() {
 
 		It("reads every box from one layout instant, however fast the page moves them", func() {
 			first := b.GetBoundingBoxes("#mv-1", "#mv-2", "#mv-3")
-			Eventually(func() float64 { return b.GetBoundingBoxes("#mv-1", "#mv-2", "#mv-3")[2].Left }).ShouldNot(BeNumerically("~", first[2].Left, 0.5))
+			Eventually(func() float64 { return b.GetBoundingBoxes("#mv-1", "#mv-2", "#mv-3")[2].Left }, "5s").ShouldNot(BeNumerically("~", first[2].Left, 0.5))
 			Consistently([]any{"#mv-1", "#mv-2", b.ByCSS("#mv-3")}, 300*time.Millisecond, time.Millisecond).Should(b.HaveBoundingBoxes(Satisfy(equalGaps)))
 			Consistently([]any{"#mv-1", b.AllMatches(".mv")}, 300*time.Millisecond, time.Millisecond).Should(b.HaveBoundingBoxes(HaveLen(4)))
 		})
 
 		It("compares the style of two elements from one instant, however fast the page changes them", func() {
 			first := b.GetComputedStyle("#twin-a", "font-size")
-			Eventually(func() string { return b.GetComputedStyle("#twin-a", "font-size") }).ShouldNot(Equal(first))
+			Eventually(func() string { return b.GetComputedStyle("#twin-a", "font-size") }, "5s").ShouldNot(Equal(first))
 			Consistently("#twin-a", 300*time.Millisecond, time.Millisecond).Should(b.HaveSameComputedStyleAs("#twin-b", "font-size"))
 		})
 	})
