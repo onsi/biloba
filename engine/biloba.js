@@ -1322,6 +1322,11 @@ if (!window["_biloba"]) {
         }
         return cb(ns, slots, ...args)
     }
+    // computedStylesP backs HaveSameComputedStyleAs: props holds one list of property names per slot, so
+    // each side can read a different property.  Every value is read in one eval through computedStyleValue
+    // and trimmed (custom properties can come back with leading whitespace), as one array of values per
+    // element in selector order.
+    b.computedStylesP = many((ns, slots, props) => rRes(ns.map((n, i) => props[slots[i]].map(p => computedStyleValue(n, p).trim()))))
     // boundingBoxesP backs GetBoundingBoxes/HaveBoundingBoxes: every box, in order, once all the
     // elements are present and laid out.  A degenerate box stays a silent retry, reporting its slot and
     // (for an all-matches slot) which of that slot's matches it was.

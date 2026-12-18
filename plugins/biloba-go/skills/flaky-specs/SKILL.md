@@ -198,6 +198,7 @@ Eventually(".scroller").Should(b.HaveScrollOffset(HaveField("Top", BeNumerically
 Eventually("#tab").Should(b.BeAbove("#tile"))          // pairwise: both boxes read in one atomic frame
 Eventually("#note").Should(b.BeInViewport(b.Fully()))  // wholly on screen, not merely laid out
 hex := b.GetComputedStyle(".rail", "--stage")          // resolves custom properties
+Eventually("#a").Should(b.HaveSameComputedStyleAs("#b", "font-size"))  // both read in one probe, not two reads
 box := b.GetBoundingBox("#card")                       // Box{Top,Left,Width,Height,…,ClientWidth,ClientHeight}
 ```
 

@@ -717,11 +717,17 @@ var _ = Describe("driver protocol", func() {
 		operation = recorder.lastOperation().DOM
 		Expect([]any{operation.Kind, operation.Locator.Value, len(operation.Targets), operation.Targets[1].Value, operation.AllMatches}).To(Equal([]any{protocol.DOMBoundingBoxes, "#a", 2, "#c", []int{0, 2}}))
 
+		Expect(dom(protocol.WireDOMOperation{Kind: "SAME_COMPUTED_STYLE", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, Target: &protocol.WireLocator{Kind: "CSS", Value: "#b"}, Names: []protocol.WireNameSpec{{Name: "font-size"}, {Name: "--tone"}}, OtherNames: []string{"font-size", "--c"}})).To(Succeed())
+		operation = recorder.lastOperation().DOM
+		Expect([]any{operation.Kind, operation.Target.Value, len(operation.Names), operation.Names[1].Name, operation.OtherNames}).To(Equal([]any{protocol.DOMSameComputedStyle, "#b", 2, "--tone", []string{"font-size", "--c"}}))
+
 		for _, invalid := range []struct {
 			operation protocol.WireDOMOperation
 			message   string
 		}{
 			{protocol.WireDOMOperation{Kind: "POINTER_DOWN", PointerType: "mouse"}, "positive pointerId"},
+			{protocol.WireDOMOperation{Kind: "SAME_COMPUTED_STYLE", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, Target: &protocol.WireLocator{Kind: "CSS", Value: "#b"}}, "requires names"},
+			{protocol.WireDOMOperation{Kind: "SAME_COMPUTED_STYLE", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, Target: &protocol.WireLocator{Kind: "CSS", Value: "#b"}, Names: []protocol.WireNameSpec{{Name: "color"}}, OtherNames: []string{"--a", "--b"}}, "otherNames pairs one-to-one"},
 			{protocol.WireDOMOperation{Kind: "POINTER_DOWN", PointerID: 1, PointerType: "touch"}, `pointerType must be "mouse" or "pen"`},
 			{protocol.WireDOMOperation{Kind: "POINTER_MOVE", PointerID: 1, PointerType: "mouse"}, "POINTER_MOVE requires a point"},
 			{protocol.WireDOMOperation{Kind: "POINTER_MOVE_TO_ELEMENT", PointerID: 1, PointerType: "mouse"}, "locator"},

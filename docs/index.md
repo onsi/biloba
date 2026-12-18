@@ -1714,6 +1714,22 @@ Expect(".badge").To(b.HaveComputedStyle("background-color", b.MatchColor("#14b8a
 
 `NormalizeColor` is a one-shot snapshot (a pure transform that rejects the poll knobs); `GetComputedStyleNumeric` polls like the other getters.
 
+To assert that two elements share a style, use `b.HaveSameComputedStyleAs(otherSelector, properties...)` rather than comparing two `GetComputedStyle` reads, which can see the page at two different moments.  It reads every named property on both elements in one probe, trims surrounding whitespace (custom properties can come back with a leading space), and passes once every property agrees.  The failure lists each property that differs with both values, and a missing element on either side is an error naming which:
+
+```go
+Eventually("#title").Should(b.HaveSameComputedStyleAs("#subtitle", "font-family"))
+Eventually(".card .body").Should(b.HaveSameComputedStyleAs(".card .footer", "padding-left", "padding-right", "--accent"))
+```
+
+When the two sides keep the value under different names, pass `b.StylePair(here, there)` in place of a name: `here` is read on the subject and `there` on the other element.  Names and pairs mix freely, and a differing pair is reported under both names (`--sc / --c: "teal" vs "navy"`):
+
+```go
+Eventually("span.mark").Should(b.HaveSameComputedStyleAs(".card", b.StylePair("--sc", "--c")))
+Eventually("svg.ring").Should(b.HaveSameComputedStyleAs(".card", b.StylePair("stroke", "--c"), "opacity"))
+```
+
+It reads two values per property rather than one, so it has no `.Capture`; read a value with `GetComputedStyle` when you need it.
+
 ### Properties
 
 Biloba provides a bunch of methods for getting, setting, and asserting on properties:

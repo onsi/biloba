@@ -442,6 +442,7 @@ const (
 	DOMPointerUp
 	DOMValueLabels
 	DOMBoundingBoxes
+	DOMSameComputedStyle
 )
 
 type NameSpec struct {
@@ -456,6 +457,7 @@ type DOMOperation struct {
 	Target        Locator
 	Targets       []Locator
 	AllMatches    []int
+	OtherNames    []string
 	Container     Locator
 	TextMode      string
 	Names         []NameSpec
@@ -810,6 +812,7 @@ type WireDOMOperation struct {
 	Target        *WireLocator   `json:"target,omitempty"`
 	Targets       []WireLocator  `json:"targets,omitempty"`
 	AllMatches    []int          `json:"allMatches,omitempty"`
+	OtherNames    []string       `json:"otherNames,omitempty"`
 	Container     *WireLocator   `json:"container,omitempty"`
 	TextMode      string         `json:"textMode,omitempty"`
 	Names         []WireNameSpec `json:"names,omitempty"`
@@ -1805,8 +1808,9 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 		"IN_VIEWPORT": DOMInViewport, "DOCUMENT_ORDER": DOMDocumentOrder, "COMPUTED_STYLE": DOMComputedStyle,
 		"COMPUTED_STYLE_NUMBER": DOMComputedStyleNumber, "NORMALIZE_COLOR": DOMNormalizeColor,
 		"POINTER_MOVE": DOMPointerMove, "POINTER_MOVE_TO_ELEMENT": DOMPointerMoveToElement, "POINTER_DOWN": DOMPointerDown, "POINTER_UP": DOMPointerUp,
-		"VALUE_LABELS": DOMValueLabels,
-		"BOUNDING_BOXES": DOMBoundingBoxes,
+		"VALUE_LABELS":        DOMValueLabels,
+		"BOUNDING_BOXES":      DOMBoundingBoxes,
+		"SAME_COMPUTED_STYLE": DOMSameComputedStyle,
 	}
 	kind, ok := kinds[operation.Kind]
 	if !ok {
@@ -1847,7 +1851,7 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 		}
 		result.Locator = locator
 	}
-	needsTarget := kind == DOMDrag || kind == DOMOffsetWithin || kind == DOMRelativeBoxes || kind == DOMGeometryRelation || kind == DOMGapBetween || kind == DOMDocumentOrder
+	needsTarget := kind == DOMDrag || kind == DOMOffsetWithin || kind == DOMRelativeBoxes || kind == DOMGeometryRelation || kind == DOMGapBetween || kind == DOMDocumentOrder || kind == DOMSameComputedStyle
 	if needsTarget {
 		target, err := locatorFromWire(operation.Target)
 		if err != nil {
@@ -1883,7 +1887,18 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 			return DOMOperation{}, NewError(CodeInvalidArgument, "unsupported DOM text mode")
 		}
 	}
-	if (kind == DOMAttributes || kind == DOMProperties || kind == DOMAttributesForEach || kind == DOMPropertiesForEach) && len(result.Names) == 0 {
+	if len(operation.OtherNames) > 0 {
+		if kind != DOMSameComputedStyle || len(operation.OtherNames) != len(operation.Names) {
+			return DOMOperation{}, NewError(CodeInvalidArgument, "otherNames pairs one-to-one with names, and only for SAME_COMPUTED_STYLE")
+		}
+		for _, name := range operation.OtherNames {
+			if name == "" {
+				return DOMOperation{}, NewError(CodeInvalidArgument, "DOM operation names must not be empty")
+			}
+		}
+		result.OtherNames = append([]string(nil), operation.OtherNames...)
+	}
+	if (kind == DOMAttributes || kind == DOMProperties || kind == DOMAttributesForEach || kind == DOMPropertiesForEach || kind == DOMSameComputedStyle) && len(result.Names) == 0 {
 		return DOMOperation{}, NewError(CodeInvalidArgument, "DOM operation requires names")
 	}
 	if operation.Every && kind != DOMTexts && kind != DOMClassesForEach && kind != DOMPropertyForEach {

@@ -173,6 +173,12 @@ export function allMatches(locator: Locator | string): AllMatches {
   return new AllMatchesSlot(locator);
 }
 
+/** A property pair for expectSameComputedStyleAs(): `here` is read on the locator, `there` on the other element. */
+export interface StylePair {
+  readonly here: string;
+  readonly there: string;
+}
+
 export function relativeXPath(path?: string): XPathExpression {
   if (path === undefined) return new XPathBuilder("./*");
   return new XPathBuilder(startsAsXPath(path) ? path : `./${path}`);
@@ -734,6 +740,14 @@ export interface Locator {
   expectComputedStyle(name: string, expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
   expectComputedStyleNumber(name: string, expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
   expectComputedColor(name: string, expected: string, options?: WaitOptions): Promise<AssertionResult>;
+  /**
+   * Polls until this element and `other` agree on every listed computed style property, both read in one
+   * atomic snippet and trimmed of surrounding whitespace.  A name reads the same property on both; a
+   * StylePair `{here, there}` reads `here` on this element and `there` on `other`.  The failure's
+   * trajectory lists each property that differs with both values; a missing element on either side is
+   * retried and named.
+   */
+  expectSameComputedStyleAs(other: Locator | string, names: string | StylePair | readonly (string | StylePair)[], options?: WaitOptions): Promise<AssertionResult>;
   expectBoundingBox(expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
   expectScrollOffset(expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;
   expectOffsetWithin(container: Locator | string, expected: ExpectedValue, options?: WaitOptions): Promise<AssertionResult>;

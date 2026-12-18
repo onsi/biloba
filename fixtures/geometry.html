@@ -70,6 +70,12 @@
         #col-2 { left: 120px; }
         #col-3 { left: 240px; }
         #col-late { left: 360px; height: 0; }
+        /* computed-style twins for HaveSameComputedStyleAs: #style-a and #style-b agree, #style-c differs
+           in font-size (and the custom property is written with extra whitespace) */
+        .styled { position: absolute; top: 2000px; padding: 12px; }
+        #style-a { left: 0; font-size: 18px; --tone:   teal ; }
+        #style-b { left: 200px; font-size: 18px; --tone: teal; }
+        #style-c { left: 400px; font-size: 14px; --tone: navy; --accent:  teal; }
     </style>
 </head>
 
@@ -103,6 +109,9 @@
     <div id="col-2" class="col"></div>
     <div id="col-3" class="col" data-testid="col-3"></div>
     <div id="col-late" class="col"></div>
+    <div id="style-a" class="styled">a</div>
+    <div id="style-b" class="styled">b</div>
+    <div id="style-c" class="styled">c</div>
     <script>
         function layoutLate() { document.querySelector("#late").style.height = "40px" }
         function layoutColumns() { document.querySelector("#col-late").style.height = "50px" }

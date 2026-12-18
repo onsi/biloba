@@ -360,6 +360,15 @@ Wrap a slot in `allMatches(locator)` (exported by `biloba`) to expand it into th
 const [rail, ...tabs] = await session.boundingBoxes(["#rail", allMatches("#tabs button")]);
 ```
 
+To assert that two elements share a style, `expectSameComputedStyleAs()` reads the named properties on both in one snippet, trims surrounding whitespace, and polls until every property agrees.  On a timeout, `observed` holds each property's `{subject, other}` values and the trajectory's retry reason lists the ones that differ:
+
+```ts
+await session.locator("#title").expectSameComputedStyleAs("#subtitle", "font-family");
+await session.locator(".card .body").expectSameComputedStyleAs(".card .footer", ["padding-left", "padding-right"]);
+// a different property on each side: `here` on this element, `there` on the other
+await session.locator("span.mark").expectSameComputedStyleAs(".card", [{here: "--sc", there: "--c"}, "opacity"]);
+```
+
 Every one of these takes `{timeoutMs, intervalMs, signal, mode}`. The default mode is `"eventually"`; `"immediate"` makes one attempt, and `"consistently"` requires the condition to remain true for the timeout. On actions, `{immediate: true}` is shorthand for `{mode: "immediate"}`:
 
 ```ts

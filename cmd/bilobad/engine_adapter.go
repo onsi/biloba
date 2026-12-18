@@ -1648,6 +1648,15 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 			var boxes []engine.Box
 			boxes, operationErr = s.session.BoundingBoxes(ctx, append([]engine.Selector{selector}, targets...), operation.AllMatches)
 			observation.Value = boxes
+		case protocol.DOMSameComputedStyle:
+			pairs := make([]engine.StylePair, len(plainNames))
+			for index, name := range plainNames {
+				pairs[index] = engine.SameStyle(name)
+				if len(operation.OtherNames) == len(plainNames) {
+					pairs[index].There = operation.OtherNames[index]
+				}
+			}
+			observation, operationErr = s.session.SameComputedStyle(ctx, selector, target, pairs)
 		case protocol.DOMGeometryRelation:
 			relation, ok := relations[operation.Relation]
 			if !ok {

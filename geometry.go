@@ -2,6 +2,7 @@ package biloba
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/onsi/gomega"
 	"github.com/onsi/gomega/gcustom"
@@ -1158,4 +1159,130 @@ func (b *Biloba) HaveComputedStyleNumeric(property string, expected any) *ValueM
 		b.recordProbe(probeKey("HaveComputedStyleNumeric:"+property, selector), value)
 		return matcher.Match(value)
 	}).WithTemplate("HaveComputedStyleNumeric \"{{.Data.Property}}\" for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
+}
+
+/*
+StylePair is a property pair for [Biloba.HaveSameComputedStyleAs]: Here is read on the subject and There on
+the other element.  Build one with [Biloba.StylePair].
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+type StylePair struct {
+	Here  string
+	There string
+}
+
+func (p StylePair) String() string {
+	if p.Here == p.There {
+		return p.Here
+	}
+	return p.Here + " / " + p.There
+}
+
+/*
+StylePair(here, there) names a different computed property on each side of [Biloba.HaveSameComputedStyleAs]:
+here is read on the subject, there on the other element:
+
+	Eventually("span.mark").Should(b.HaveSameComputedStyleAs(".card", b.StylePair("--sc", "--c")))
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) StylePair(here, there string) StylePair {
+	return StylePair{Here: here, There: there}
+}
+
+/*
+HaveSameComputedStyleAs(otherSelector, properties...) is a Gomega matcher that passes once the subject and
+the other element agree on every listed computed CSS property.  Both elements' values are read in one
+atomic probe, so the comparison never spans two reads of a page that may change in between:
+
+	Eventually("#a").Should(b.HaveSameComputedStyleAs("#b", "font-size"))
+	Eventually(".card .title").Should(b.HaveSameComputedStyleAs(".card .subtitle", "font-family", "padding-left", "--accent"))
+
+Each entry is a property name (read on both elements) or a [Biloba.StylePair] (a different property on each
+side), and a list can mix them:
+
+	Eventually("svg.ring").Should(b.HaveSameComputedStyleAs(".card", b.StylePair("stroke", "--c"), "opacity"))
+
+Values are compared as strings after trimming surrounding whitespace (custom properties can come back
+with a leading space).  At least one property is required.  When the elements differ the failure lists
+each differing property (both names, for a pair) with both values.  A missing element on either side is
+an error naming which selector went missing (subject or other), so ShouldNot cannot pass against an
+element that is not there.
+
+Because it returns a matcher you poll, configure the Eventually/Expect that wraps it.
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) HaveSameComputedStyleAs(otherSelector any, properties ...any) types.GomegaMatcher {
+	b.gt.Helper()
+	b.guardBareMatcher("HaveSameComputedStyleAs")
+	pairs, problem := stylePairs(properties)
+	if problem != "" {
+		b.gt.Fatalf("%s", problem)
+	}
+	here, there, labels := make([]string, len(pairs)), make([]string, len(pairs)), make([]string, len(pairs))
+	for i, pair := range pairs {
+		here[i], there[i], labels[i] = pair.Here, pair.There, pair.String()
+	}
+	data := map[string]any{"Other": describeSelector(otherSelector), "Properties": strings.Join(labels, ", ")}
+	return b.probing("HaveSameComputedStyleAs", gcustom.MakeMatcher(func(selector any) (bool, error) {
+		if problem != "" {
+			return false, gomega.StopTrying(problem)
+		}
+		selectors := []any{selector, otherSelector}
+		for _, s := range selectors {
+			if a, ok := s.(AllMatchesSelector); ok {
+				return false, gomega.StopTrying(fmt.Sprintf("%s is only meaningful as a slot in GetBoundingBoxes/HaveBoundingBoxes", a))
+			}
+		}
+		r := b.runManyHandler("computedStylesP", selectors, func(i int) string {
+			if i == 0 {
+				return "selector: " + describeSelector(selector)
+			}
+			return "other selector: " + describeSelector(otherSelector)
+		}, [][]string{here, there})
+		if r.Error() != nil {
+			return false, r.Error()
+		}
+		values := toAnySlice(r.Result)
+		if len(values) != 2 {
+			return false, fmt.Errorf("unexpected computed styles: %v", r.Result)
+		}
+		subject, other := toStringSlice(values[0]), toStringSlice(values[1])
+		var differing, all []string
+		for i, label := range labels {
+			line := fmt.Sprintf("  %s: %q vs %q", label, subject[i], other[i])
+			all = append(all, line)
+			if subject[i] != other[i] {
+				differing = append(differing, line)
+			}
+		}
+		data["Differing"], data["All"] = strings.Join(differing, "\n"), strings.Join(all, "\n")
+		b.recordProbe(probeKey("HaveSameComputedStyleAs", selector), strings.TrimSpace(strings.Join(differing, "; ")))
+		return len(differing) == 0, nil
+	}).WithTemplate("Expected {{.Actual}} {{.To}} have the same computed {{.Data.Properties}} as {{.Data.Other}}\n{{if .Failure}}{{.Data.Differing}}{{else}}{{.Data.All}}{{end}}", data))
+}
+
+// stylePairs turns HaveSameComputedStyleAs's properties - names and StylePairs - into pairs, or explains
+// why it can't: there must be at least one, and each must be a non-empty name or a StylePair of them.
+func stylePairs(properties []any) ([]StylePair, string) {
+	if len(properties) == 0 {
+		return nil, "HaveSameComputedStyleAs needs at least one property to compare"
+	}
+	pairs := make([]StylePair, len(properties))
+	for i, property := range properties {
+		switch p := property.(type) {
+		case string:
+			pairs[i] = StylePair{Here: p, There: p}
+		case StylePair:
+			pairs[i] = p
+		default:
+			return nil, fmt.Sprintf("HaveSameComputedStyleAs takes property names and b.StylePair(...)s, got %T", property)
+		}
+		if pairs[i].Here == "" || pairs[i].There == "" {
+			return nil, "HaveSameComputedStyleAs property names must not be empty"
+		}
+	}
+	return pairs, ""
 }

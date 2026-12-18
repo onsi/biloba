@@ -320,6 +320,68 @@ var _ = Describe("Geometry getters and matchers", func() {
 		})
 	})
 
+	Describe("HaveSameComputedStyleAs", func() {
+		It("passes when the two elements agree on every property, trimming whitespace", func() {
+			Eventually("#style-a").Should(b.HaveSameComputedStyleAs("#style-b", "font-size"))
+			Eventually("#style-a").Should(b.HaveSameComputedStyleAs(b.ByCSS("#style-b"), "font-size", "padding-top", "--tone"))
+			Ω("#style-a").ShouldNot(b.HaveSameComputedStyleAs("#style-c", "font-size"))
+		})
+
+		It("passes only once every property agrees", func() {
+			Ω("#style-a").ShouldNot(b.HaveSameComputedStyleAs("#style-c", "padding-top", "font-size"))
+			b.Run(`setTimeout(() => document.querySelector("#style-c").style.fontSize = "18px", 100)`)
+			Eventually("#style-a").Should(b.HaveSameComputedStyleAs("#style-c", "padding-top", "font-size"))
+		})
+
+		It("fails listing each differing property with both values", func() {
+			NewWithT(gt).Expect("#style-a").To(b.HaveSameComputedStyleAs("#style-c", "padding-top", "font-size", "--tone"))
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Expected"),
+				ContainSubstring("#style-c"),
+				ContainSubstring(`font-size: "18px" vs "14px"`),
+				ContainSubstring(`--tone: "teal" vs "navy"`),
+				Not(ContainSubstring("padding-top:")),
+			))
+		})
+
+		It("compares a different property on each side with b.StylePair, mixed with plain names", func() {
+			Eventually("#style-a").Should(b.HaveSameComputedStyleAs("#style-c", b.StylePair("--tone", "--accent"), "padding-top"))
+			Ω("#style-a").ShouldNot(b.HaveSameComputedStyleAs("#style-c", b.StylePair("--tone", "--tone")))
+		})
+
+		It("names both properties of a differing pair, with both values", func() {
+			NewWithT(gt).Expect("#style-a").To(b.HaveSameComputedStyleAs("#style-c", "padding-top", b.StylePair("--tone", "font-size")))
+			ExpectFailures(SatisfyAll(
+				ContainSubstring(`--tone / font-size: "teal" vs "14px"`),
+				Not(ContainSubstring("padding-top:")),
+			))
+		})
+
+		It("refuses anything but names and StylePairs", func() {
+			b.HaveSameComputedStyleAs("#style-b", "font-size", 12)
+			ExpectFailures("HaveSameComputedStyleAs takes property names and b.StylePair(...)s, got int")
+		})
+
+		It("names the missing side", func() {
+			match, err := b.HaveSameComputedStyleAs("#nope", "font-size").Match("#style-a")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching other selector: #nope"))
+			match, err = b.HaveSameComputedStyleAs("#style-a", "font-size").Match("#nope")
+			Ω(match).Should(BeFalse())
+			Ω(err).Should(MatchError("could not find DOM element matching selector: #nope"))
+		})
+
+		It("requires at least one property", func() {
+			b.HaveSameComputedStyleAs("#style-b")
+			ExpectFailures("HaveSameComputedStyleAs needs at least one property to compare")
+		})
+
+		It("rejects poll configuration", func() {
+			b.WithTimeout(time.Second).HaveSameComputedStyleAs("#style-b", "font-size")
+			ExpectFailures(ContainSubstring("HaveSameComputedStyleAs(...) returns a matcher"))
+		})
+	})
+
 	Describe("BeInViewport", func() {
 		It("passes for an on-screen element", func() {
 			Eventually("#vp-on").Should(b.BeInViewport())

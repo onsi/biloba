@@ -1002,6 +1002,69 @@ func (s *Session) ComputedStyleNumber(ctx context.Context, selector Selector, pr
 	return response.observation(response.Result), err
 }
 
+// StylePair names the computed property SameComputedStyle reads on each side: Here on the subject, There
+// on the other element.  SameStyle(name) reads the same property on both.
+type StylePair struct{ Here, There string }
+
+// SameStyle is the StylePair that reads name on both elements.
+func SameStyle(name string) StylePair { return StylePair{Here: name, There: name} }
+
+// Label names the pair in observations and failures: the property, or "here / there" when they differ.
+func (p StylePair) Label() string {
+	if p.Here == p.There {
+		return p.Here
+	}
+	return p.Here + " / " + p.There
+}
+
+// SameComputedStyle reads every paired computed property of the subject and the other element in one
+// eval, trimmed of surrounding whitespace, and reports them per pair as {subject, other}.  When any pair
+// differs it fails with a condition-not-met error listing each one, so a poll keeps going.  A missing
+// element on either side is a not-found error naming which.
+func (s *Session) SameComputedStyle(ctx context.Context, selector, other Selector, pairs []StylePair) (Observation, error) {
+	if len(pairs) == 0 {
+		return Observation{}, invalidArgument("compare computed style", "at least one property is required")
+	}
+	here, there := make([]string, len(pairs)), make([]string, len(pairs))
+	for index, pair := range pairs {
+		if pair.Here == "" || pair.There == "" {
+			return Observation{}, invalidArgument("compare computed style", "property names must not be empty")
+		}
+		here[index], there[index] = pair.Here, pair.There
+	}
+	response, err := s.manyHandler(ctx, "computedStylesP", []Selector{selector, other}, func(index int) string {
+		if index == 0 {
+			return "selector: " + selector.Description()
+		}
+		return "other selector: " + other.Description()
+	}, [][]string{here, there})
+	if err != nil {
+		return Observation{}, err
+	}
+	values, ok := response.Result.([]any)
+	if !ok || len(values) != 2 {
+		return Observation{}, malformed("compare computed style", response.Result)
+	}
+	subject, subjectOK := values[0].([]any)
+	others, otherOK := values[1].([]any)
+	if !subjectOK || !otherOK || len(subject) != len(pairs) || len(others) != len(pairs) {
+		return Observation{}, malformed("compare computed style", response.Result)
+	}
+	observed := map[string]any{}
+	var differing []string
+	for index, pair := range pairs {
+		observed[pair.Label()] = map[string]any{"subject": subject[index], "other": others[index]}
+		if subject[index] != others[index] {
+			differing = append(differing, fmt.Sprintf("%s: %q vs %q", pair.Label(), subject[index], others[index]))
+		}
+	}
+	observation := Observation{Value: observed}
+	if len(differing) > 0 {
+		return observation, &Error{Code: CodeConditionNotMet, Operation: "compare computed style", Message: "computed style differs: " + strings.Join(differing, "; "), Observed: observed}
+	}
+	return observation, nil
+}
+
 func (s *Session) NormalizeColor(ctx context.Context, color string) (Observation, error) {
 	if color == "" {
 		return Observation{}, invalidArgument("normalize color", "color must not be empty")

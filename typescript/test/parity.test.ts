@@ -1536,6 +1536,19 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     await surface.expectComputedStyle("color", "rgb(10, 20, 30)");
     await surface.expectComputedStyleNumber("font-size", 16);
     await surface.expectComputedColor("color", "#0a141e");
+    await surface.expectSameComputedStyleAs("#surface-twin", "font-size");
+    await surface.expectSameComputedStyleAs(session.locator("#surface-odd"), ["color"]);
+    await surface.expectSameComputedStyleAs("#surface-twin", ["font-size", {here: "color", there: "--tint"}]);
+    await expect(surface.expectSameComputedStyleAs("#surface-twin", {here: "font-size", there: "--tint"}, {timeoutMs: 200})).rejects.toMatchObject({
+      trajectory: expect.arrayContaining([expect.objectContaining({retryReason: expect.stringContaining('font-size / --tint: "16px" vs "rgb(10, 20, 30)"')})]),
+    });
+    await expect(surface.expectSameComputedStyleAs("#surface-odd", ["color", "font-size"], {timeoutMs: 200})).rejects.toMatchObject({
+      code: "TIMEOUT",
+      trajectory: expect.arrayContaining([expect.objectContaining({retryReason: expect.stringContaining('font-size: "16px" vs "12px"')})]),
+    });
+    await expect(surface.expectSameComputedStyleAs("#surface-nope", "color", {timeoutMs: 200})).rejects.toMatchObject({
+      trajectory: expect.arrayContaining([expect.objectContaining({retryReason: expect.stringContaining('could not find DOM element matching other selector: locator("#surface-nope")')})]),
+    });
     expect(await session.normalizeColor("#0a141e")).toBe("rgb(10, 20, 30)");
   });
 

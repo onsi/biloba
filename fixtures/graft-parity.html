@@ -3,6 +3,8 @@
   <head>
     <style>
       #surface { color: rgb(10, 20, 30); font-size: 16px; }
+      #surface-twin { color: rgb(10, 20, 30); font-size: 16px; --tint:  rgb(10, 20, 30); }
+      #surface-odd { color: rgb(10, 20, 30); font-size: 12px; }
       #scrollbox { height: 80px; width: 220px; overflow: auto; position: relative; }
       #scroll-content { height: 320px; position: relative; }
       #scroll-target { position: absolute; top: 240px; }
@@ -38,6 +40,7 @@
     <div data-testid="delivered">Delivered</div>
     <div id="surface" class="primary wide" data-json='{"ready":true}' data-kind="one">  DOM   surface  </div>
     <div id="rendered-text">  visible <span style="display:none">SECRET</span> <span style="text-transform:uppercase">shout</span> </div>
+    <div id="surface-twin">twin</div><div id="surface-odd">odd</div>
     <div class="surface-item" data-kind="one">first</div>
     <div class="surface-item" data-kind="two">second</div>
     <button class="bulk">bulk one</button><button class="bulk">bulk two</button>
