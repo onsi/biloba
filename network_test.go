@@ -526,6 +526,12 @@ var _ = Describe("Observing the network", func() {
 		// A genuine read failure - as opposed to Chrome's protocol-level refusal on a redirect - is
 		// reached only when the body itself never arrives in time.  SetCDPTimeoutsForTest shrinks the
 		// backstop that bounds the body read so a real (not injected) slow response can trip it quickly.
+		//
+		// The shrunken backstop bounds every CDP call, not just the read, so it goes on only after
+		// ModifyResponse has enabled interception.  Enabling takes three round trips
+		// (Network.setCacheDisabled, Fetch.enable, an arming evaluate); a loaded full Chrome once took
+		// longer than 150ms over them, so ModifyResponse failed the spec and, with Fetch.enable never
+		// sent, the fetch was never intercepted and resolved on its flushed headers.
 		It("fails the request outright when the body genuinely cannot be read", func() {
 			release := make(chan struct{})
 			var once sync.Once
@@ -549,10 +555,10 @@ var _ = Describe("Observing the network", func() {
 
 			b.Navigate(slowServer.URL() + "/slow.html")
 			Eventually("#hello").Should(b.Exist())
-			DeferCleanup(biloba.SetCDPTimeoutsForTest(150*time.Millisecond, 5*time.Second))
 
 			b.ModifyResponse(ContainSubstring("/slow-body")).WithStatus(200)
 			loc := lineAbove()
+			DeferCleanup(biloba.SetCDPTimeoutsForTest(150*time.Millisecond, 5*time.Second))
 
 			result := b.RunAsync(`
 				try {
