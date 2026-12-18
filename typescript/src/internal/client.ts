@@ -1513,7 +1513,7 @@ class ClientLocator implements Locator {
   }
 
   async scrollIntoView(options: ScrollIntoViewOptions = {}): Promise<void> {
-    await this.#domAction({kind: "SCROLL_INTO_VIEW", ...(options.within && {container: wireSessionLocator(this.#session, options.within, "scrollIntoView within")}), ...(options.topOffset !== undefined && {topOffset: options.topOffset, hasTopOffset: true})}, options, "scroll into view");
+    await this.#domAction({kind: "SCROLL_INTO_VIEW", ...(options.within !== undefined && {container: wireSessionLocator(this.#session, options.within, "scrollIntoView within")}), ...(options.topOffset !== undefined && {topOffset: options.topOffset, hasTopOffset: true})}, options, "scroll into view");
   }
 
   async scrollWheel(deltaX: number, deltaY: number, options: WaitOptions = {}): Promise<void> { await this.#domAction({kind: "SCROLL_WHEEL", deltaX, deltaY}, options, "scroll wheel"); }

@@ -664,6 +664,11 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       expect(await tab.locator("#b-red").value()).toBe("blue"); // form B's own selection was not touched
     });
 
+    it("clicks only the reachable matches of a realistic clickAll, skipping a covered and a disabled one", async () => {
+      await tab.locator(".reach-btn").realistic().clickAll();
+      expect(await trustedClicks()).toEqual(["reach-open"]);
+    });
+
     it("refuses a radio its fieldset disables, and clicks nothing", async () => {
       await tab.navigate(`${baseUrl}/disabled_fieldset.html`);
       const failure = await tab.locator("#locked-a").realistic().setValue("b", {timeoutMs: 60, intervalMs: 5}).catch((error: unknown) => error);
@@ -1014,6 +1019,22 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await expect(tab.locator("#model").expectSelectedLabel("claude-sonnet-4-6", fast)).rejects.toMatchObject({code: "TIMEOUT"});
       await tab.locator("#model").selectOption(optionLabel("Opus"));
       expect(await tab.locator("#model").selectedLabel()).toBe("Opus");
+    });
+
+    it("selects an option whose value has a quote in it, and one with no value attribute", async () => {
+      await tab.locator("#quoted").selectOption('say "hi"');
+      expect(await tab.locator("#quoted").value()).toBe('say "hi"');
+      await tab.locator("#quoted").selectOption("it's");
+      expect(await tab.locator("#quoted").value()).toBe("it's");
+      expect(await tab.locator("#bare").value()).toBe("Haiku");
+      await tab.locator("#bare").selectOption("Sonnet");
+      expect(await tab.locator("#bare").value()).toBe("Sonnet");
+      await expect(tab.locator("#quoted").selectOption('say "bye"', {timeoutMs: 60, intervalMs: 5})).rejects.toMatchObject({code: "TIMEOUT"});
+    });
+
+    it("reads an array held by a custom element's value as the page produced it, apart from a multiple select's", async () => {
+      expect(await tab.locator("#custom-value").value()).toEqual([1, 2]);
+      expect(await tab.locator("#team").value()).toEqual(["riker", "geordi"]);
     });
 
     it("reads the labels of a multiple select in document order", async () => {
@@ -1508,6 +1529,8 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     ]) {
       await expect(refused()).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("is not a valid selector")});
     }
+    // an empty container is refused too, not dropped as though none had been given
+    await expect(session.locator("#card").scrollIntoView({within: "", timeoutMs: 10_000})).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("locator value is required")});
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 

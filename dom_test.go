@@ -555,6 +555,38 @@ var _ = Describe("DOM manipulators and matchers", func() {
 				Eventually("#model").Should(b.Exist())
 			})
 
+			Describe("selecting by value", func() {
+				It("selects an option whose value has a quote in it", func() {
+					b.SetValue("#quoted", `say "hi"`)
+					Ω(b.GetValue("#quoted")).Should(Equal(`say "hi"`))
+					b.SetValue("#quoted", "it's")
+					Ω(b.GetValue("#quoted")).Should(Equal("it's"))
+					b.SetValue("#quoted", "plain")
+					Ω(b.GetProperty("#quoted", "selectedIndex")).Should(BeNumerically("==", 0))
+				})
+
+				It("round-trips the value of an option with no value attribute", func() {
+					Ω(b.GetValue("#bare")).Should(Equal("Haiku"))
+					b.SetValue("#bare", "Sonnet")
+					Ω(b.GetValue("#bare")).Should(Equal("Sonnet"))
+					Ω(b.GetProperty("#bare", "selectedIndex")).Should(BeNumerically("==", 1))
+				})
+
+				It("still refuses a value no option has", func() {
+					b.Immediate().SetValue("#quoted", `say "bye"`)
+					ExpectFailures(ContainSubstring(`Select input does not have option with value "say "bye""`))
+				})
+			})
+
+			Describe("a value that is an array but not a multiple select's", func() {
+				It("comes back as the page produced it, not as a []string", func() {
+					Ω(b.GetValue("#custom-value")).Should(Equal([]any{1.0, 2.0}))
+					Ω("#custom-value").Should(b.HaveValue(Equal([]any{1.0, 2.0})))
+					Ω(b.CurrentValueForEach("#custom-value, #team, #model")).Should(Equal([]any{ // in document order
+						"claude-sonnet-4-6", []string{"riker", "geordi"}, []any{1.0, 2.0}}))
+				})
+			})
+
 			Describe("selecting by label among options that share a value", func() {
 				It("selects the option the label names, not the first with its value", func() {
 					b.SetValue("#dup-values", b.ValueLabel("Second X"))

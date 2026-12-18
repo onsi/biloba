@@ -51,6 +51,10 @@ type HandlerResponse struct {
 	// Fatal marks an error no amount of polling can fix: the selector names a pseudo-element, which only
 	// the computed-style reads accept.
 	Fatal bool `json:"fatal"`
+	// Multiple marks a getValue result as a <select multiple>'s selected values; MultipleEach marks which
+	// matches of getValueForEach are one.  Only the Go client reads them, to type those arrays as []string.
+	Multiple     bool   `json:"multiple"`
+	MultipleEach []bool `json:"multipleEach"`
 }
 
 // EvaluateContext evaluates JavaScript against an attached chromedp target without changing its executor.

@@ -76,6 +76,14 @@
   <button class="each-btn">E2</button>
   <button class="each-btn">E3</button>
 
+  <!-- a clickable button, one an overlay covers and a disabled one, for a click-all that skips the unreachable -->
+  <button id="reach-open" class="reach-btn">Open</button>
+  <div style="position: relative; display: inline-block">
+    <button id="reach-covered" class="reach-btn">Covered</button>
+    <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.2)"></div>
+  </div>
+  <button id="reach-disabled" class="reach-btn" disabled>Disabled</button>
+
   <!-- a button that transitions into place on load (for the stability wait) -->
   <button id="moving-btn" style="position: relative; left: 0; transition: left 120ms">Moving</button>
   <span id="moving-result">no</span>

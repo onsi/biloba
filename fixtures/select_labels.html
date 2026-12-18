@@ -62,6 +62,21 @@
         <option value="y">Why</option>
     </select>
 
+    <!-- a value with a quote in it, and options with no value attribute (their value is their text) -->
+    <select id="quoted">
+        <option value="plain">Plain</option>
+        <option value='say "hi"'>Greeting</option>
+        <option value="it's">Apostrophe</option>
+    </select>
+    <select id="bare">
+        <option>Haiku</option>
+        <option>Sonnet</option>
+    </select>
+
+    <!-- a custom element whose value is an array: only a <select multiple>'s array is a []string -->
+    <div id="custom-value"></div>
+    <script>document.getElementById("custom-value").value = [1, 2]</script>
+
     <input id="text-input" type="text" value="hello">
     <div id="not-a-select">hi</div>
 </body>

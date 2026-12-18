@@ -1044,14 +1044,17 @@ if (!window["_biloba"]) {
             if (!!selected) return rRes(selected.value)
             return rRes(null)
         } else if (n.type == "select-multiple") {
-            return rRes([...n.selectedOptions].map(o => o.value))
+            // multiple marks the one array the Go client converts to a []string; any other value (a custom
+            // element's array included) is handed back as the page produced it
+            return { success: true, result: [...n.selectedOptions].map(o => o.value), multiple: true }
         }
         return rRes(n.value)
     }
     b.getValue = one(getValueImpl)
     b.getValueP = poll(getValueImpl) // GetValue: poll until the element is present ("" is a valid value)
     // getValueForEach backs CurrentValueForEach: a pure snapshot of each match's rationalized value.
-    b.getValueForEach = each((ns) => rRes(ns.map(n => getValueImpl(n).result)))
+    // multipleEach lists which matches are a <select multiple> (their entries are the selected option values).
+    b.getValueForEach = each((ns) => ({ success: true, result: ns.map(n => getValueImpl(n).result), multipleEach: ns.map(n => n.type == "select-multiple") }))
     // optionLabel is what ValueLabel matches on (setValue) and what getValueLabel reads back: the option's
     // label, which is the label attribute when the option has one and its whitespace-normalized text
     // otherwise (option.label) - what the browser shows in the dropdown.
@@ -1159,11 +1162,13 @@ if (!window["_biloba"]) {
                 // a label names one option: select that option, not the first one that shares its value
                 n.selectedIndex = o.index
                 n.blur()
-            } else if (!n.querySelector(`[value="${v}"]`)) {
-                return rErr(`Select input does not have option with value "${v}"`)
             } else {
+                // compare .value (the option's value attribute, or its text when it has none: what the getter
+                // reads) and select by index, so a quote in the value is just a character
+                let o = [...n.options].find(o => o.value == v)
+                if (!o) return rErr(`Select input does not have option with value "${v}"`)
                 n.focus()
-                n.value = v
+                n.selectedIndex = o.index
                 n.blur()
             }
         } else if (n.type == "checkbox") {

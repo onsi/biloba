@@ -127,6 +127,13 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 	})
 
+	Describe("realistic ClickEachImmediately over matches that are not all reachable", func() {
+		It("clicks only the match that is neither covered nor disabled", func() {
+			b.Realistic().ClickEachImmediately(".reach-btn")
+			Expect(b.Run("window.trustedClicks")).To(Equal([]any{"reach-open"}))
+		})
+	})
+
 	Describe("realistic DblClick", func() {
 		It("dispatches a real double-click (two clicks plus dblclick)", func() {
 			b.Realistic().DblClick("#dbl-btn")
@@ -244,6 +251,14 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 			b.Realistic().SetValue("#check-input", true)
 			Expect("#check-input").To(b.BeChecked())
 			Eventually("#check-changed").Should(b.HaveInnerText("yes"))
+		})
+
+		It("takes a named bool type as a boolean, as the fast path does", func() {
+			type Checked bool
+			b.Realistic().SetValue("#check-input", Checked(true))
+			Expect("#check-input").To(b.BeChecked())
+			b.Realistic().SetValue("#check-input", Checked(false))
+			Expect("#check-input").NotTo(b.BeChecked())
 		})
 
 		It("leaves a checkbox untouched when it is already in the desired state", func() {

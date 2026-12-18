@@ -70,7 +70,7 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 	}
 	switch kindName {
 	case "checkbox":
-		desired, ok := value.(bool)
+		desired, ok := typed.(bool) // the decoded value, so a named bool type counts as the boolean it is
 		if !ok {
 			return false, &Error{Code: CodeInvalidArgument, Operation: ops.Operation, Message: "checkboxes only accept boolean values"}
 		}

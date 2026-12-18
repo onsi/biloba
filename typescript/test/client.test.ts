@@ -825,6 +825,19 @@ describe("Biloba TypeScript client", () => {
     });
   });
 
+  it("sends an empty scrollIntoView container on, so the daemon refuses it, rather than dropping it", async () => {
+    browser = await connectClient();
+    const session = await browser.openSession();
+
+    await session.locator("#item").scrollIntoView({within: ""});
+    expect(requests.at(-1)).toMatchObject({
+      method: "Dom",
+      request: {operation: {kind: "SCROLL_INTO_VIEW", locator: {kind: "CSS", value: "#item"}, container: {kind: "CSS", value: ""}}},
+    });
+    await session.locator("#item").scrollIntoView();
+    expect(requests.at(-1)?.request.operation).not.toHaveProperty("container");
+  });
+
   it("serializes a typed DOM read as one server-owned operation", async () => {
     browser = await connectClient();
     const session = await browser.openSession();

@@ -73,6 +73,14 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint false]", "point scrollToStableCheckboxPoint", "click 1,2"}))
 	})
 
+	It("takes a named bool type as the boolean it is", func() {
+		type checked bool
+		kind = "checkbox"
+		results["scrollToStableCheckboxPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"x": 1.0, "y": 2.0}}
+		Expect(engine.RealisticSetValue(checked(true), ops)).To(BeTrue())
+		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint true]", "point scrollToStableCheckboxPoint", "click 1,2"}))
+	})
+
 	It("does not click a checkbox that is not actionable yet", func() {
 		kind, ready = "checkbox", false
 		Expect(engine.RealisticSetValue(true, ops)).To(BeFalse())

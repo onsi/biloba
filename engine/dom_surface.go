@@ -536,9 +536,17 @@ func (s *Session) ClickEach(ctx context.Context, selector Selector, mode Interac
 			if !ok {
 				continue
 			}
-			point, translateErr := s.translateFramePoint(opCtx, actionPoint{x: numeric(pointMap["x"]), y: numeric(pointMap["y"])})
+			// a match that is disabled, off-screen or covered (in the page or in a frame's embedding page)
+			// is skipped, as in the Go client's realistic click-each: nothing real would reach it
+			if pointMap["enabled"] != true || pointMap["inViewport"] != true || pointMap["hittable"] != true {
+				continue
+			}
+			point, reachable, translateErr := s.translatePointerPoint(opCtx, actionPoint{x: numeric(pointMap["x"]), y: numeric(pointMap["y"])})
 			if translateErr != nil {
 				return translateErr
+			}
+			if !reachable {
+				continue
 			}
 			if clickErr := MouseClickContext(opCtx, point.x, point.y, input.MouseButtonLeft, 1, 0); clickErr != nil {
 				return clickErr

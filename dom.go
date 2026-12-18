@@ -29,6 +29,10 @@ type bilobaJSResponse struct {
 	// is not a computed-style read.  Error() hands it to Gomega as StopTrying, so every matcher that
 	// returns the response's error stops its poll on it instead of retrying until the deadline.
 	Fatal bool `json:"fatal"`
+	// Multiple marks the result of getValue as a <select multiple>'s selected values, the one array valueResult
+	// turns into a []string; MultipleEach is the same mark for each match of getValueForEach.
+	Multiple     bool   `json:"multiple"`
+	MultipleEach []bool `json:"multipleEach"`
 }
 
 func (r *bilobaJSResponse) Error() error {
@@ -124,6 +128,8 @@ func (b *Biloba) runBilobaHandler(name string, selector any, args ...any) *bilob
 		result.Result = engineResult.Result
 		result.Found = engineResult.Found
 		result.Fatal = engineResult.Fatal
+		result.Multiple = engineResult.Multiple
+		result.MultipleEach = engineResult.MultipleEach
 	}
 	if result.Found != nil {
 		// one lock + a few comparisons per DOM op, and only when trajectory recording is on
@@ -1138,7 +1144,7 @@ func (b *Biloba) GetValue(selector any, args ...any) any {
 		if !r.Success {
 			return false, nil
 		}
-		result = valueResult(r.Result)
+		result = valueResult(r.Result, r.Multiple)
 		return true, nil
 	}).WithMessage("have a value")
 	if b.pollOrImmediate(selector, matcher) {
@@ -1174,7 +1180,7 @@ func (b *Biloba) CurrentValueForEach(selector any, args ...any) []any {
 	}
 	values := r.ResultAnySlice()
 	for i, value := range values {
-		values[i] = valueResult(value)
+		values[i] = valueResult(value, i < len(r.MultipleEach) && r.MultipleEach[i])
 	}
 	b.decodeResult("CurrentValueForEach", target, values)
 	return values
@@ -1207,7 +1213,7 @@ func (b *Biloba) HaveValue(expected any) *ValueMatcher {
 		if r.Error() != nil {
 			return false, r.Error()
 		}
-		data["Result"] = valueResult(r.Result)
+		data["Result"] = valueResult(r.Result, r.Multiple)
 		b.recordProbe(probeKey("HaveValue", selector), data["Result"])
 		return matcher.Match(data["Result"])
 	}).WithTemplate("HaveValue for {{.Actual}}:\n{{if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}", data)), data)
@@ -1321,10 +1327,11 @@ func (b *Biloba) HaveValueLabel(expected any) *ValueMatcher {
 }
 
 // valueResult gives a form value the Go type its docs promise: the JSON-decoded []any of a <select multiple>
-// becomes a []string (so Equal([]string{...}) and ConsistOf("a", "b") work); a string, a checkbox's bool and
-// a radio group's nil stay as they are.
-func valueResult(result any) any {
-	if _, multiple := result.([]any); multiple {
+// (which biloba.js marks, so multiple is true) becomes a []string (so Equal([]string{...}) and
+// ConsistOf("a", "b") work).  Everything else stays as the page produced it: a string, a checkbox's bool, a
+// radio group's nil, and the array a custom element's value property may hold.
+func valueResult(result any, multiple bool) any {
+	if multiple {
 		return toStringSlice(result)
 	}
 	return result
