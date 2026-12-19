@@ -2231,10 +2231,8 @@ func (b *Biloba) ScrollIntoView(args ...any) types.GomegaMatcher {
 	return matcher
 }
 
-// ScrollMax, passed to [Biloba.ScrollTop] or [Biloba.ScrollLeft], scrolls to the end of that axis: the bottom, or the right edge.  It is a large number the browser clamps to the furthest offset it can reach, as it clamps any other target past the end.
-//
-// Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
-const ScrollMax float64 = 1<<53 - 1
+// scrollMax is the target ScrollTopMax and ScrollLeftMax write: a number the browser clamps to the furthest offset it can reach, as it clamps any target past the end.
+const scrollMax float64 = 1<<53 - 1
 
 // scrollPosition accumulates the axes a ScrollTo writes; an axis left nil is not touched.
 type scrollPosition struct {
@@ -2242,14 +2240,14 @@ type scrollPosition struct {
 }
 
 /*
-ScrollPosition is an axis for [Biloba.ScrollTo] to write, built with [Biloba.ScrollTop] or [Biloba.ScrollLeft].  An axis you don't pass is left where it is.
+ScrollPosition is an axis for [Biloba.ScrollTo] to write, built with [Biloba.ScrollTop], [Biloba.ScrollLeft], [Biloba.ScrollTopMax] or [Biloba.ScrollLeftMax].  An axis you don't pass is left where it is.
 
 Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
 */
 type ScrollPosition func(*scrollPosition)
 
 /*
-ScrollTop(y) is a [ScrollPosition] for [Biloba.ScrollTo]: it sets the element's vertical scroll offset to y CSS pixels.  Pass [ScrollMax] to scroll to the bottom.
+ScrollTop(y) is a [ScrollPosition] for [Biloba.ScrollTo]: it sets the element's vertical scroll offset to y CSS pixels.  [Biloba.ScrollTopMax] scrolls to the bottom.
 
 Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
 */
@@ -2258,7 +2256,7 @@ func (b *Biloba) ScrollTop(y float64) ScrollPosition {
 }
 
 /*
-ScrollLeft(x) is a [ScrollPosition] for [Biloba.ScrollTo]: it sets the element's horizontal scroll offset to x CSS pixels.  Pass [ScrollMax] to scroll to the right edge.
+ScrollLeft(x) is a [ScrollPosition] for [Biloba.ScrollTo]: it sets the element's horizontal scroll offset to x CSS pixels.  [Biloba.ScrollLeftMax] scrolls to the right edge.
 
 Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
 */
@@ -2267,10 +2265,28 @@ func (b *Biloba) ScrollLeft(x float64) ScrollPosition {
 }
 
 /*
+ScrollTopMax() is a [ScrollPosition] for [Biloba.ScrollTo]: it scrolls the element to the bottom, as scrollTop = scrollHeight does.
+
+Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+*/
+func (b *Biloba) ScrollTopMax() ScrollPosition {
+	return b.ScrollTop(scrollMax)
+}
+
+/*
+ScrollLeftMax() is a [ScrollPosition] for [Biloba.ScrollTo]: it scrolls the element to its right edge, as scrollLeft = scrollWidth does.
+
+Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+*/
+func (b *Biloba) ScrollLeftMax() ScrollPosition {
+	return b.ScrollLeft(scrollMax)
+}
+
+/*
 ScrollTo() sets the scroll position of the first element matching selector, on the axes you name:
 
 	b.ScrollTo(".scroller", b.ScrollTop(400))
-	b.ScrollTo(".gallery", b.ScrollLeft(biloba.ScrollMax))      // all the way to the right
+	b.ScrollTo(".gallery", b.ScrollLeftMax())                    // all the way to the right
 	b.ScrollTo(".pane", b.ScrollLeft(0), b.ScrollTop(0))
 	b.ScrollTo("html", b.ScrollTop(400))                         // the page: window.scrollTo(0, 400)
 

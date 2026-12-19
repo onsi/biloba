@@ -104,7 +104,7 @@ Eventually("#dashboard-root").Should(b.Exist())     // proves the navigation lan
 | computed style | `b.HaveComputedStyle(prop, …)` / `b.HaveComputedStyleNumeric(prop, …)`; color across syntaxes `b.HaveComputedStyle(prop, b.MatchColor("var(--tok)"))`; getters `b.GetComputedStyle`/`GetComputedStyleNumeric`/`NormalizeColor`; two elements agree `b.HaveSameComputedStyleAs(other, props...)`; a pseudo-element `b.ByCSS("#card").PseudoElement("::before")` as the selector of any of these (and nothing else) |
 | zero-size boxes | a `width:0` separator or empty svg path: `b.GetBoundingBox(b.ByTestID("grip").AllowZeroSize())`, `Expect(tab).NotTo(b.Overlaps(grip))` (box reads only); an element with no layout box is an error for every geometry matcher, so a negation never passes unmeasured. `AllowZeroSize` is for elements laid out with zero size, not for ones with no box at all (`display: none`/`contents`, which the message names): assert on a child or use `Within`/`Exist` instead. `b.AllMatches(sel, b.AllowNoMatches(), b.SkipZeroSize())` for slots that may be empty or hold hidden members |
 | scroll a target into view (instant) | `b.ScrollIntoView(sel)` — options `b.WithinScroller(container)`, `b.AtTopOffset(px)`, `b.Centered()`, `b.Aligned(block, inline)` (`biloba.ScrollStart`/`ScrollCenter`/`ScrollEnd`/`ScrollNearest`) |
-| set / move a scroll position (instant) | `b.ScrollTo(sel, b.ScrollTop(y))` (`b.ScrollLeft(x)`; an axis left out is untouched; `biloba.ScrollMax` = the end) / `b.ScrollBy(sel, dx, dy)`; `"html"` is the page. Not `scrollTop +=` in `b.Run` |
+| set / move a scroll position (instant) | `b.ScrollTo(sel, b.ScrollTop(y))` (`b.ScrollLeft(x)`; an axis left out is untouched; `b.ScrollTopMax()`/`b.ScrollLeftMax()` = the end) / `b.ScrollBy(sel, dx, dy)`; `"html"` is the page. Not `scrollTop +=` in `b.Run` |
 | an arbitrary JS expression | `Eventually(expr).Should(b.EvaluateTo(matcher))` |
 | it still *looks* like this | `b.HaveScreenshot("name")` against a committed baseline → `visual-assertions` |
 
@@ -185,7 +185,7 @@ b.BlurFocused()                                   // blur whatever has focus; a 
 Eventually(b).Should(b.HaveNothingFocused())      // activeElement is null or <body>; a focused <iframe> counts as something
 b.ScrollIntoView(sel, b.AtTopOffset(96))          // also b.WithinScroller(container)
 b.ScrollIntoView(sel, b.Centered())               // block center, inline nearest; b.Aligned(block, inline) for others
-b.ScrollTo(".scroller", b.ScrollTop(400))         // b.ScrollLeft(x) too; biloba.ScrollMax = the end; "html" = the page
+b.ScrollTo(".scroller", b.ScrollTop(400))         // b.ScrollLeft(x) too; b.ScrollTopMax() = the end; "html" = the page
 b.ScrollBy(".scroller", 0, -150)                  // instant; neither waits for the page's scroll event
 b.Type(sel, "abc"); b.Type(sel, biloba.Keys.Enter)// real keystrokes — SetValue does NOT type
 b.Type("textarea", biloba.Keys.Enter, b.Shift())  // Shift-Enter — modifiers work on the keyboard too

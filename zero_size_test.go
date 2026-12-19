@@ -215,7 +215,9 @@ var _ = Describe("Zero-size boxes", func() {
 			})
 
 			It("does not let a negation pass on it", func() {
-				g := NewGomega(func(message string, callerSkip ...int) { Ω(message).Should(ContainSubstring("has no box of its own (display: contents)")) })
+				g := NewGomega(func(message string, callerSkip ...int) {
+					Ω(message).Should(ContainSubstring("has no box of its own (display: contents)"))
+				})
 				g.Expect("#column").NotTo(b.Overlaps("#contents-row"))
 				Ω(b.Immediate().GetBoundingBox(b.ByCSS("#contents-row").AllowZeroSize()).Width).Should(BeNumerically("==", 0))
 			})

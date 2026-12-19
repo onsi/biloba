@@ -2585,14 +2585,14 @@ To put a scroller at a given position, or move it by an amount, use `b.ScrollTo`
 
 ```go
 b.ScrollTo(".scroller", b.ScrollTop(400))                 // scrollTop = 400
-b.ScrollTo(".gallery", b.ScrollLeft(biloba.ScrollMax))    // all the way to the right
+b.ScrollTo(".gallery", b.ScrollLeftMax())                // all the way to the right
 b.ScrollTo(".pane", b.ScrollLeft(0), b.ScrollTop(0))      // both axes
-b.ScrollTo(".picker__list", b.ScrollTop(biloba.ScrollMax)) // to the bottom
+b.ScrollTo(".picker__list", b.ScrollTopMax())            // to the bottom
 b.ScrollBy(".scroller", 0, 40)                            // scrollTop += 40
 b.ScrollBy(".scroller", 0, -150)                          // negative deltas scroll up (and left)
 ```
 
-`ScrollTo` takes the axes you want to set, `b.ScrollTop(y)` and `b.ScrollLeft(x)`, and leaves an axis you don't name where it is.  It needs at least one.  `biloba.ScrollMax` scrolls to the end of that axis: it is a large number that the browser clamps to the furthest offset it can reach, as it clamps any target past the end, so `b.ScrollTop(biloba.ScrollMax)` does what `scrollTop = scrollHeight` does.  `ScrollBy(selector, dx, dy)` moves both axes by the deltas you give.
+`ScrollTo` takes the axes you want to set, `b.ScrollTop(y)` and `b.ScrollLeft(x)`, and leaves an axis you don't name where it is.  It needs at least one.  `b.ScrollTopMax()` and `b.ScrollLeftMax()` scroll to the end of that axis: `b.ScrollTopMax()` does what `scrollTop = scrollHeight` does.  `ScrollBy(selector, dx, dy)` moves both axes by the deltas you give.
 
 The `html` element is the page, as it is for [`b.GetScrollOffset`](#geometry): `b.ScrollTo("html", b.ScrollTop(400))` is `window.scrollTo(0, 400)`, and `b.ScrollBy("html", 0, 200)` is `window.scrollBy(0, 200)`.
 

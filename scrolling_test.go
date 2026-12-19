@@ -176,19 +176,19 @@ var _ = Describe("Scrolling", func() {
 			Ω(offsetNow(".scroller")).Should(And(HaveField("Top", BeNumerically("~", 34, 0.5)), HaveField("Left", BeNumerically("~", 12, 0.5))))
 		})
 
-		It("scrolls to the end of an axis with ScrollMax, as scrollTop = scrollHeight does", func() {
+		It("scrolls to the end of an axis with ScrollTopMax and ScrollLeftMax, as scrollTop = scrollHeight does", func() {
 			b.ScrollTo(".scroller", b.ScrollLeft(30))
-			b.ScrollTo(".scroller", b.ScrollTop(biloba.ScrollMax))
+			b.ScrollTo(".scroller", b.ScrollTopMax())
 			offset := offsetNow(".scroller")
 			Ω(offset.Top).Should(BeNumerically("~", offset.MaxTop, 0.5))
 			Ω(offset.Left).Should(BeNumerically("~", 30, 0.5))
 
-			b.ScrollTo(".gallery", b.ScrollLeft(biloba.ScrollMax))
+			b.ScrollTo(".gallery", b.ScrollLeftMax())
 			offset = offsetNow(".gallery")
 			Ω(offset.MaxLeft).Should(BeNumerically(">", 0))
 			Ω(offset.Left).Should(BeNumerically("~", offset.MaxLeft, 0.5))
 
-			b.ScrollTo(".scroller", b.ScrollLeft(biloba.ScrollMax), b.ScrollTop(0))
+			b.ScrollTo(".scroller", b.ScrollLeftMax(), b.ScrollTop(0))
 			offset = offsetNow(".scroller")
 			Ω(offset.Left).Should(BeNumerically("~", offset.MaxLeft, 0.5))
 			Ω(offset.Top).Should(BeZero())
@@ -198,7 +198,7 @@ var _ = Describe("Scrolling", func() {
 			b.ScrollTo("html", b.ScrollTop(400))
 			Ω(pageY()).Should(BeNumerically("~", 400, 0.5))
 			Ω(offsetNow("html").Top).Should(BeNumerically("~", 400, 0.5))
-			b.ScrollTo("html", b.ScrollTop(biloba.ScrollMax))
+			b.ScrollTo("html", b.ScrollTopMax())
 			offset := offsetNow("html")
 			Ω(offset.Top).Should(BeNumerically("~", offset.MaxTop, 0.5))
 			Ω(pageY()).Should(BeNumerically("~", offset.MaxTop, 0.5))
