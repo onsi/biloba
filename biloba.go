@@ -42,7 +42,7 @@ import (
 	"github.com/onsi/ginkgo/v2/types"
 )
 
-const BILOBA_VERSION = "0.27.0"
+const BILOBA_VERSION = "0.28.0"
 
 // minimumSupportedChromeMajor is the oldest Chrome major version Biloba's behavior is known to
 // assume.  Biloba tracks (and CI continuously validates against) the latest stable Chrome, so this

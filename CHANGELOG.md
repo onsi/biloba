@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Features
+
+### Fixes
+
+## 0.28.0
+
 ### Breaking Changes
 
 - Go and TypeScript: a negated geometry assertion no longer passes on an element that has no layout box. `Expect(tab).NotTo(b.Overlaps(zeroWidthEl))` passed without measuring anything; now an element present but not laid out is an error naming it and the box read (`the other element #grip was present but had no layout box (width 0, height 120)`), so the assertion keeps retrying and fails at the deadline, in either direction. An element with no box at all (`display: none` or `contents`) is reported as such, naming the display value, and is not advised to use `AllowZeroSize`, which would only read a 0×0 box at the origin. This covers the pairwise matchers, `HaveGapBetween`, `HaveBoundingBox`, `HaveBoundingBoxes`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin`, and `BeInViewport` in Go; TypeScript already refused the negation and now gives the same reason.
