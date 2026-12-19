@@ -627,7 +627,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     });
 
     it("drags between rows already in the pane's band, to a row the pane has to scroll to, and across two panes", async () => {
-      for (const [source, target] of [["#row-4", "#row-7"], ["#row-4", "#row-9"], ["#row-4", "#other-10"]]) {
+      for (const [source, target] of [["#row-4", "#row-7"], ["#row-4", "#row-9"], ["#row-4", "#other-10"]] as const) {
         await tab.navigate(`${baseUrl}/realistic_dragging.html`);
         await tab.locator(source).realistic().dragTo(target);
         await tab.locator("#drag-result").expectText(`${source.slice(1)} -> ${target.slice(1)}`);
@@ -1750,7 +1750,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
   it("combines and scopes locators across the boundary >>> crosses, through a shadow root and a same-origin iframe", async () => {
     await session.prepare();
     await session.navigate(`${baseUrl}/shadow.html`);
-    for (const [host, textScope] of [["my-widget", "my-widget"], ["#inner", "#inner >>> body"]]) {
+    for (const [host, textScope] of [["my-widget", "my-widget"], ["#inner", "#inner >>> body"]] as const) {
       const tags = session.locator(`${host} >>> .tag`);
       await tags.expectCount(2);
       // and/or combine what each operand found, wherever it lives, in document order
