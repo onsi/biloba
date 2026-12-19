@@ -274,6 +274,28 @@ var _ = Describe("runner-neutral engine primitives", func() {
 			}),
 		)
 
+		It("leaves an eventually's cut attempt out of the failure, which reports the last read that finished", func() {
+			attempts := 0
+			result, err := engine.Poll(context.Background(), engine.PollPolicy{Timeout: 30 * time.Millisecond, Interval: time.Millisecond},
+				func(ctx context.Context) (engine.Observation, bool, error) {
+					attempts++
+					if attempts == 1 {
+						return engine.Observation{Value: "loading"}, false, nil
+					}
+					deadline, _ := ctx.Deadline()
+					command, cancel := context.WithDeadline(context.Background(), deadline) // the command's own timer
+					defer cancel()
+					<-command.Done()
+					return engine.Observation{}, false, &engine.Error{Code: engine.CodeDeadline, Operation: "getProperty", Message: command.Err().Error(), Cause: command.Err()}
+				})
+			var engineErr *engine.Error
+			Expect(errors.As(err, &engineErr)).To(BeTrue())
+			Expect(engineErr.Code).To(Equal(engine.CodeTimeout))
+			Expect(engineErr.Observed).To(Equal("loading"))
+			Expect(result.Attempts).To(HaveLen(1))
+			Expect(result.Final.Value).To(Equal("loading"))
+		})
+
 		It("still fails on anything else the last attempt reports", func() {
 			_, err := consistently(atDeadline(func(context.Context) error {
 				return &engine.Error{Code: engine.CodeNotFound, Operation: "isVisible", Message: "could not find DOM element matching selector: #gone"}

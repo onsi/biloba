@@ -158,6 +158,27 @@ func Poll(ctx context.Context, policy PollPolicy, assertion Assertion) (PollResu
 		return ctx.Err() == nil && !deadline.IsZero() && (errors.Is(pollCtx.Err(), context.DeadlineExceeded) || !time.Now().Before(deadline))
 	}
 
+	// expired is the failure of a poll whose context ended.
+	expired := func(result PollResult) error {
+		code := CodeCanceled
+		if ctx.Err() != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				code = CodeDeadline
+			}
+		} else if errors.Is(pollCtx.Err(), context.DeadlineExceeded) {
+			code = CodeTimeout
+		}
+		return &Error{
+			Code:         code,
+			Operation:    "poll",
+			Message:      pollCtx.Err().Error(),
+			Cause:        pollCtx.Err(),
+			Observed:     result.Final.Value,
+			AttemptCount: result.AttemptCount,
+			Attempts:     result.Attempts,
+		}
+	}
+
 	result := PollResult{StartedAt: started}
 	for {
 		attemptStarted := time.Now()
@@ -168,10 +189,16 @@ func Poll(ctx context.Context, policy PollPolicy, assertion Assertion) (PollResu
 		}
 		observation, matched, attemptErr := assertion(attemptCtx)
 		cancelAttempt()
-		if policy.Mode == PollConsistently && result.AttemptCount > 0 && attemptErr != nil && pastDeadline() && cutShort(attemptErr) {
-			// The condition held on every attempt that ran to completion; the last one only ran out of time.
+		if policy.Mode != PollImmediate && result.AttemptCount > 0 && attemptErr != nil && pastDeadline() && cutShort(attemptErr) {
+			// The deadline cut this attempt, so it read nothing about the page.  For a consistently, the
+			// condition held on every attempt that ran to completion.  For an eventually, the failure
+			// reports the last attempt that did, rather than a final "context deadline exceeded".
 			result.Duration = time.Since(started)
-			return result, nil
+			if policy.Mode == PollConsistently {
+				return result, nil
+			}
+			<-pollCtx.Done()
+			return result, expired(result)
 		}
 		attempt := Attempt{
 			Number:      len(result.Attempts) + 1,
@@ -223,23 +250,7 @@ func Poll(ctx context.Context, policy PollPolicy, assertion Assertion) (PollResu
 			if policy.Mode == PollConsistently && pastDeadline() {
 				return result, nil
 			}
-			code := CodeCanceled
-			if ctx.Err() != nil {
-				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-					code = CodeDeadline
-				}
-			} else if errors.Is(pollCtx.Err(), context.DeadlineExceeded) {
-				code = CodeTimeout
-			}
-			return result, &Error{
-				Code:         code,
-				Operation:    "poll",
-				Message:      pollCtx.Err().Error(),
-				Cause:        pollCtx.Err(),
-				Observed:     result.Final.Value,
-				AttemptCount: result.AttemptCount,
-				Attempts:     result.Attempts,
-			}
+			return result, expired(result)
 		case <-timer.C:
 		}
 	}
