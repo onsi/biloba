@@ -49,6 +49,7 @@ const goFixtures = new Set([
   "/disabled_fieldset.html",
   "/geometry.html",
   "/geometry_moving.html",
+  "/zero_size.html",
   "/realistic.html",
   "/realistic_dragging.html",
   "/pseudo_elements.html",
@@ -1203,7 +1204,7 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         // the page; every read that finished must have found no layout box.
         const reasons = retryReasons(error);
         const finished = reasons.at(-1)?.includes("context deadline exceeded") ? reasons.slice(0, -1) : reasons;
-        expect(finished.filter((reason) => !reason.includes("operation did not succeed"))).toEqual([]);
+        expect(finished.filter((reason) => !reason.includes('locator("#col-late") (selector 2 of 2) was present but had no layout box'))).toEqual([]);
         await expect(tab.locator("#late").expectBoundingBox(anything(), fast)).rejects.toMatchObject({code: "TIMEOUT"});
       });
 
@@ -1235,6 +1236,104 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         expect(retryReasons(subject).join("\n")).toContain('could not find DOM element matching selector: locator("#nope")');
         const other = await tab.locator("#style-a").expectSameComputedStyleAs("#nope", "font-size", fast).then(() => undefined, (rejected: unknown) => rejected);
         expect(retryReasons(other).join("\n")).toContain('could not find DOM element matching other selector: locator("#nope")');
+      });
+    });
+
+    describe("zero-size boxes", () => {
+      // fixtures/zero_size.html, the page zero_size_test.go reads: #grip is a width:0 separator 120px tall
+      // between #column and #rail; #frames holds #frame-1, #hidden-frame (display:none), #folded-frame
+      // (height 0) and #frame-4.
+      beforeEach(async () => { await tab.navigate(`${baseUrl}/zero_size.html`); });
+      const reasons = async (attempt: Promise<unknown>) => retryReasons(await attempt.then(() => undefined, (rejected: unknown) => rejected)).join("\n");
+
+      it("reads an allowZeroSize locator's box as it stands, per slot", async () => {
+        const grip = tab.locator("#grip").allowZeroSize();
+        const box = await grip.boundingBox({immediate: true});
+        expect([box.width, Math.round(box.height), Math.round(box.left)]).toEqual([0, 120, 210]);
+        const brush = await tab.locator("#brush").allowZeroSize().boundingBox({immediate: true});
+        expect([brush.width, brush.height]).toEqual([0, 0]);
+        await grip.expectBoundingBox(anything(), {immediate: true});
+        const boxes = await tab.boundingBoxes(["#column", grip, allMatches(".tab")], {immediate: true});
+        expect(boxes).toHaveLength(4);
+        expect(boxes[1]?.width).toBe(0);
+        expect(await tab.boundingBoxes([allMatches(tab.locator(".frame").allowZeroSize())], {immediate: true})).toHaveLength(4);
+        expect(await reasons(tab.boundingBoxes([grip, "#folded-frame"], fast))).toContain('locator("#folded-frame") (selector 2 of 2) was present but had no layout box (width 300, height 0)');
+        expect(await reasons(tab.locator("#grip").boundingBox(fast))).toContain('locator("#grip") was present but had no layout box (width 0, height 120)');
+      });
+
+      it("honours allowZeroSize on either side of the pairwise reads and in the offset and viewport reads", async () => {
+        const grip = tab.locator("#grip").allowZeroSize();
+        await tab.locator("#column").expectLeftOf(grip, {immediate: true});
+        await tab.locator("#rail").expectRightOf(grip, {immediate: true});
+        await grip.expectRightOf("#column", {immediate: true});
+        await tab.locator("#row").expectEncloses(grip, {immediate: true});
+        await tab.locator(".tab").expectGeometry("overlaps", grip, {negated: true, immediate: true});
+        await grip.expectGeometry("overlaps", "#column", {negated: true, immediate: true});
+        expect(Math.round((await grip.gapBetween("#column", {immediate: true})).left)).toBe(200);
+        expect(Math.round((await grip.offsetWithin("#row", {immediate: true})).left)).toBe(200);
+        await grip.expectInViewport({immediate: true});
+      });
+
+      it("refuses allowZeroSize everywhere else, naming the locator", async () => {
+        const grip = tab.locator("#grip").allowZeroSize();
+        const started = Date.now();
+        for (const refused of [
+          () => grip.click({timeoutMs: 10_000}),
+          () => grip.expectExists({timeoutMs: 10_000}),
+          () => grip.computedStyle("width", {timeoutMs: 10_000}),
+          () => grip.scrollOffset({timeoutMs: 10_000}),
+          () => tab.locator("#rail").expectAfter(grip, {timeoutMs: 10_000}),
+          () => tab.locator("div").within(grip).boundingBox({timeoutMs: 10_000}),
+        ]) {
+          await expect(refused()).rejects.toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining('css="#grip" is an AllowZeroSize locator, which only the box reads')});
+        }
+        expect(Date.now() - started).toBeLessThan(5_000);
+      });
+
+      it("does not let a negated geometry assertion pass on an element it could not measure", async () => {
+        const other = 'the other element locator("#grip") was present but had no layout box (width 0, height 120)';
+        const subject = 'the subject locator("#grip") was present but had no layout box (width 0, height 120)';
+        for (const relation of ["above", "below", "leftOf", "rightOf", "encloses", "overlaps"] as const) {
+          expect(await reasons(tab.locator("#column").expectGeometry(relation, "#grip", {...fast, negated: true}))).toContain(other);
+          expect(await reasons(tab.locator("#grip").expectGeometry(relation, "#column", {...fast, negated: true}))).toContain(subject);
+        }
+        const alone = 'locator("#grip") was present but had no layout box (width 0, height 120)';
+        expect(await reasons(tab.locator("#grip").expectInViewport({...fast, negated: true}))).toContain(alone);
+        expect(await reasons(tab.locator("#grip").expectInViewport({...fast, fully: true, negated: true}))).toContain(alone);
+        expect(await reasons(tab.locator("#grip").expectBoundingBox(not(equalTo({})), fast))).toContain(alone);
+        expect(await reasons(tab.locator("#grip").expectOffsetWithin("#row", not(equalTo({})), fast))).toContain(alone);
+        expect(await reasons(tab.locator("#column").expectGapBetween("#grip", not(equalTo({})), fast))).toContain(other);
+        expect(await reasons(tab.locator("#column").expectRelativeBoxes("#grip", not(equalTo({})), fast))).toContain(other);
+        expect(await reasons(tab.expectBoundingBoxes(["#column", "#grip"], not(equalTo([])), fast))).toContain('locator("#grip") (selector 2 of 2) was present but had no layout box');
+        await expect(tab.locator("#grip").expectInViewport({negated: true, immediate: true})).rejects.toMatchObject({code: "TIMEOUT"});
+        // a box that was measured still answers the negation
+        await tab.locator("#column").expectGeometry("overlaps", "#rail", {negated: true, immediate: true});
+      });
+
+      it("lets an allMatches slot match nothing with allowNone", async () => {
+        expect(await tab.boundingBoxes(["#column", allMatches(".card", {allowNone: true})], {immediate: true})).toHaveLength(1);
+        await tab.expectBoundingBoxes([allMatches(".card", {allowNone: true})], equalTo([]), {immediate: true});
+        expect(await reasons(tab.boundingBoxes(["#column", allMatches(".card")], fast))).toContain('could not find DOM element matching selector: locator(".card") (selector 2 of 2)');
+        await tab.evaluate("addCard()");
+        expect(await tab.boundingBoxes(["#column", allMatches(".card", {allowNone: true})], {immediate: true})).toHaveLength(2);
+      });
+
+      it("drops zero-size matches with skipZeroSize, alone and with allowNone", async () => {
+        const boxes = await tab.boundingBoxes(["#column", allMatches(".frame", {skipZeroSize: true})], {immediate: true});
+        expect(boxes.slice(1).map((box) => Math.round(box.top))).toEqual([300, 320]);
+        expect(await reasons(tab.boundingBoxes([allMatches("#hidden-frame", {skipZeroSize: true})], fast))).toContain('every match of locator("#hidden-frame") (selector 1 of 1) had zero size and skipZeroSize dropped them all');
+        expect(await tab.boundingBoxes([allMatches("#hidden-frame", {skipZeroSize: true, allowNone: true})], {immediate: true})).toEqual([]);
+        expect(await tab.boundingBoxes([allMatches(".card", {skipZeroSize: true, allowNone: true})], {immediate: true})).toEqual([]);
+        await tab.evaluate("showHidden()");
+        expect(await tab.boundingBoxes([allMatches(".frame", {skipZeroSize: true})], {immediate: true})).toHaveLength(3);
+      });
+
+      it("refuses skipZeroSize on an allowZeroSize locator at once", async () => {
+        const started = Date.now();
+        await expect(tab.boundingBoxes(["#column", allMatches(tab.locator(".frame").allowZeroSize(), {skipZeroSize: true})], {timeoutMs: 10_000})).rejects.toMatchObject({
+          code: "INVALID_ARGUMENT", message: expect.stringContaining("SkipZeroSize cannot be combined with an AllowZeroSize locator (selector 2 of 2)"),
+        });
+        expect(Date.now() - started).toBeLessThan(5_000);
       });
     });
 

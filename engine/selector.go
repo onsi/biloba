@@ -33,6 +33,8 @@ type Selector struct {
 	nthSet   bool
 	pseudo   string
 	pseudoOK bool
+	// zeroSize marks the selector AllowZeroSize: a box read reports its box even at zero width or height.
+	zeroSize bool
 }
 
 type selectorFilter struct {
@@ -165,6 +167,15 @@ func (s Selector) Or(other Selector) Selector {
 // reports it and the session refuses to run it.
 func (s Selector) PseudoElement(name string) Selector { s.pseudo, s.pseudoOK = name, true; return s }
 
+// AllowZeroSize marks the selector so a box read (a bounding box, the boxes of a BOUNDING_BOXES slot,
+// either side of a pairwise geometry read, an offset within a container, the in-viewport read) reports
+// its box as it stands once the element is present, even with zero width or height, instead of waiting
+// for layout.  Every other operation refuses the selector.
+func (s Selector) AllowZeroSize() Selector { s.zeroSize = true; return s }
+
+// ZeroSizeAllowed reports whether the selector was marked AllowZeroSize.
+func (s Selector) ZeroSizeAllowed() bool { return s.zeroSize }
+
 // PseudoElementError is the problem with a pseudo-element name, or nil when it is usable.  The Go
 // client and the protocol report the same condition with the same message.
 func PseudoElementError(name string) error {
@@ -254,6 +265,9 @@ func (s Selector) payload() map[string]any {
 	if s.pseudoOK {
 		payload["pseudo"] = s.pseudo
 	}
+	if s.zeroSize {
+		payload["allowZeroSize"] = true
+	}
 	return payload
 }
 
@@ -333,6 +347,9 @@ func (s Selector) Description() string {
 	if s.pseudoOK {
 		description += fmt.Sprintf(".pseudoElement(%q)", s.pseudo)
 	}
+	if s.zeroSize {
+		description += ".allowZeroSize()"
+	}
 	return description
 }
 
@@ -404,7 +421,7 @@ func (s Selector) addState(state string) Selector {
 }
 
 func (s Selector) isUnrefined() bool {
-	return s.within == nil && len(s.filters) == 0 && !s.levelSet && len(s.states) == 0 && !s.nthSet && !s.pseudoOK
+	return s.within == nil && len(s.filters) == 0 && !s.levelSet && len(s.states) == 0 && !s.nthSet && !s.pseudoOK && !s.zeroSize
 }
 
 func selectorPointer(selector Selector) *Selector { return &selector }

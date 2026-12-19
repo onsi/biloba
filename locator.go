@@ -59,6 +59,8 @@ type Locator struct {
 
 	pseudo    string // PseudoElement: the pseudo-element name, passed to getComputedStyle
 	pseudoSet bool
+
+	allowZeroSize bool // AllowZeroSize: box reads report a zero-width or zero-height box instead of waiting
 }
 
 // locatorFilter is a post-match predicate: a visible-text test ("containsText"), a
@@ -400,6 +402,27 @@ func (l Locator) PseudoElement(name string) Locator {
 	return l
 }
 
+// ---- zero-size boxes ---------------------------------------------------------------------------
+
+/*
+AllowZeroSize() marks the [Locator] so that a box read reports its box as it stands once the element is present, even when it has zero width or zero height (a width:0 separator stretched to its row, an empty svg path).  Without it a box read treats a zero-size box as not laid out yet and keeps polling:
+
+	grip := b.ByTestID("pin-grip").AllowZeroSize()
+	Expect(b.GetBoundingBox(grip).Left).To(BeNumerically("~", 412, 1))
+	Expect("#tab").NotTo(b.Overlaps(grip))
+	boxes := b.GetBoundingBoxes("#column", grip, b.AllMatches("#rail .tab"))
+
+The flag belongs to this locator alone, so in a read of several boxes the other slots still wait for layout.  An element with no layout at all (display:none) reads as a 0x0 box at the origin.
+
+Only the box reads accept it: [Biloba.GetBoundingBox]/[Biloba.HaveBoundingBox], each slot of [Biloba.GetBoundingBoxes]/[Biloba.HaveBoundingBoxes] (an [Biloba.AllMatches] slot included), either side of [Biloba.BeAbove], [Biloba.BeBelow], [Biloba.BeLeftOf], [Biloba.BeRightOf], [Biloba.Encloses], [Biloba.Overlaps], [Biloba.GetGapBetween] and [Biloba.HaveGapBetween], either side of [Biloba.GetOffsetTopWithin]/[Biloba.GetOffsetLeftWithin]/[Biloba.HaveOffsetTopWithin]/[Biloba.HaveOffsetLeftWithin], and [Biloba.BeInViewport].  Every other method fails the test at once, naming the locator.
+
+Read https://onsi.github.io/biloba/#zero-size-boxes to learn more about zero-size boxes.
+*/
+func (l Locator) AllowZeroSize() Locator {
+	l.allowZeroSize = true
+	return l
+}
+
 // ---- internals ---------------------------------------------------------------------------------
 
 func (l Locator) addFilter(f locatorFilter) Locator {
@@ -525,6 +548,9 @@ func (l Locator) payload() (map[string]any, error) {
 		}
 		p["pseudo"] = l.pseudo
 	}
+	if l.allowZeroSize {
+		p["allowZeroSize"] = true
+	}
 	return p, nil
 }
 
@@ -593,6 +619,9 @@ func (l Locator) String() string {
 	}
 	if l.pseudoSet {
 		base += l.pseudo
+	}
+	if l.allowZeroSize {
+		base += " allowZeroSize"
 	}
 	return base
 }

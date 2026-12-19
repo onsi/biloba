@@ -70,6 +70,10 @@ await session.getByText("Save").filter({visible: true}).click();   // {visible: 
 const [a, b, c] = await session.boundingBoxes(["#col-1", "#col-2", "#col-3"]);
 const [rail, ...tabs] = await session.boundingBoxes(["#rail", allMatches("#tabs button")]);
 await session.expectBoundingBoxes(["#col-1", "#col-2"], equalTo(expected));
+// allowNone lets a slot match nothing; skipZeroSize drops matches with zero width or height
+const frames = await session.boundingBoxes([allMatches(".frame", {allowNone: true, skipZeroSize: true})]);
+// allowZeroSize() reads a zero-size box (a width:0 separator) instead of waiting for it to lay out; box reads only
+const grip = await session.getByTestId("pin-grip").allowZeroSize().boundingBox();
 // two elements agree on computed style: a name, a list, or {here, there} for a different property on each side
 await session.locator("#title").expectSameComputedStyleAs("#subtitle", ["font-family", {here: "--sc", there: "--c"}]);
 

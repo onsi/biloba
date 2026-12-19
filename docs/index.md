@@ -989,7 +989,7 @@ Biloba gives you **three** pathways for telling it which element you mean, and t
 
 All three flow through every Biloba action and matcher (and through [realistic mode](#realistic-interactions)).  A `string` is interpreted as CSS; a `Locator` or an `XPath` is interpreted as itself.
 
-A selector that can never match fails the test at once instead of waiting out the timeout: a malformed CSS selector or XPath, an empty string, an attribute filter with no name, or a [pseudo-element](#computed-style-on-pseudo-elements) handed to anything but a computed-style read.  Biloba checks every selector a call was given before it looks for any of them - the drag target, the scroll container, the other side of a comparison, each slot of `GetBoundingBoxes`, a screenshot mask, a frame or tab query's `WithDOMElement`, and the selectors nested inside a locator - so the check does not depend on whether the first selector matched.  A screenshot's subject and masks are checked together before the subject is looked for, so a mask that can never work is reported even while the subject has not appeared.  The failure is Gomega's `StopTrying`, so it fails an `Eventually` and a `ShouldNot` alike, with or without frames or tabs to ask.  `Tabs.Find`/`Tabs.Filter` and `Frames.Find`/`Frames.Filter` do not poll, so they fail the spec directly.
+A selector that can never match fails the test at once instead of waiting out the timeout: a malformed CSS selector or XPath, an empty string, an attribute filter with no name, a [pseudo-element](#computed-style-on-pseudo-elements) handed to anything but a computed-style read, or an [`AllowZeroSize`](#zero-size-boxes) locator handed to anything but a box read.  Biloba checks every selector a call was given before it looks for any of them - the drag target, the scroll container, the other side of a comparison, each slot of `GetBoundingBoxes`, a screenshot mask, a frame or tab query's `WithDOMElement`, and the selectors nested inside a locator - so the check does not depend on whether the first selector matched.  A screenshot's subject and masks are checked together before the subject is looked for, so a mask that can never work is reported even while the subject has not appeared.  The failure is Gomega's `StopTrying`, so it fails an `Eventually` and a `ShouldNot` alike, with or without frames or tabs to ask.  `Tabs.Find`/`Tabs.Filter` and `Frames.Find`/`Frames.Filter` do not poll, so they fail the spec directly.
 
 #### Which one should I use?
 
@@ -1112,6 +1112,7 @@ b.GetAttribute(b.ByCSS(".figure-frame--story").Nth(1), "data-frame-index")
 - **`.NotWithin(scope)`** is its complement: it drops matches that *are* nested inside `scope`.  This is what you compose with the [document-order matchers](#geometry) to express "follows Y in the flow, and is **not** nested inside it" - since `BePrecededBy`/`BeFollowedBy` report document order alone (X anywhere after Y, *including inside it*), scoping the subject with `NotWithin` is how you exclude the nested case: `Expect(b.ByText("Continue").NotWithin("#quiz")).To(b.BePrecededBy("#quiz"))`.
 - **`.Nth(i)` / `.First()` / `.Last()`** pick a single element by ordinal (out-of-range → no match).
 - **`.PseudoElement(name)`** points the locator at a [pseudo-element](#computed-style-on-pseudo-elements) of whatever element the rest of the locator resolves to, so the computed-style methods can read it.  See below.
+- **`.AllowZeroSize()`** lets the box reads report the element's box even at zero width or height, instead of waiting for it to lay out.  See [Zero-size boxes](#zero-size-boxes).
 
 Because the combinators accept any pathway, you can write things like `b.ByRole("button").And(".primary")` or `b.ByRole("listitem").Containing(b.ByText("Delete")).Within("#cart")` - reaching for whichever pathway reads best at each step.
 
@@ -2038,7 +2039,7 @@ Eventually(".hero .sec").Should(b.HaveOffsetTopWithin(".scroller"))
 
 All of the getters honor `WithTimeout`/`WithPolling`/`WithContext` and `Immediate()`; the matcher forms are configured through the `Eventually`/`Expect` that polls them.
 
-**A geometry matcher asks *where* an element is, not *whether* it is.**  Every geometry probe treats two similar-looking situations differently.  An element that is present but not laid out yet (a zero-area box) is a quiet "not ready", so the positive direction keeps polling through late layout.  An element that isn't there at all is an **error**.  Gomega never counts an assertion satisfied while its matcher is erroring - in either direction - so a missing element can't satisfy `ShouldNot`.  That's what keeps `Ω("#toast").ShouldNot(b.BeInViewport())` from passing forever against a page that never rendered `#toast`.  It also means a **wait-for-teardown** spec needs a different verb:
+**A geometry matcher asks *where* an element is, not *whether* it is.**  An element that isn't there at all is an **error**, and so is an element that is present but has no layout box to measure (zero width or height).  Gomega never counts an assertion satisfied while its matcher is erroring - in either direction - so neither can satisfy `ShouldNot`, while `Eventually(...).Should(...)` keeps retrying through late layout as before.  The error names the element and the box it read (`the other element #grip was present but had no layout box (width 0, height 120)`).  When a zero-size box is the answer you want, see [Zero-size boxes](#zero-size-boxes).  That's what keeps `Ω("#toast").ShouldNot(b.BeInViewport())` from passing forever against a page that never rendered `#toast`.  It also means a **wait-for-teardown** spec needs a different verb:
 
 ```go
 /* === no longer works: it used to pass the moment the toast left the DOM; now it times out === */
@@ -2104,6 +2105,36 @@ Wrap a selector in `b.AllMatches(selector)` to expand its slot into the box of *
 boxes := b.GetBoundingBoxes("#rail", b.AllMatches("#tabs button"))   // [rail, tab1, tab2, ...]
 rail, tabs := boxes[0], boxes[1:]
 ```
+
+`AllMatches` takes two options, which are independent and can be combined:
+
+- `b.AllowNoMatches()` lets the slot match nothing.  It then contributes no boxes, so a count of zero is a result the read can settle on.
+- `b.SkipZeroSize()` drops the matches whose box has zero width or height (`display:none` members, folded sections), so they don't hold the read up.  If it drops every match the slot has nothing to read and the read keeps polling, unless `AllowNoMatches` is given too.
+
+```go
+// the cards in view of the scroller, which may be none
+Eventually([]any{".scroller", b.AllMatches(".scroller .card", b.AllowNoMatches())}).Should(b.HaveBoundingBoxes(Satisfy(noCardInView)))
+
+// the frames that are laid out, leaving out the hidden and folded ones
+frames := b.GetBoundingBoxes(b.AllMatches(".figure-frame", b.SkipZeroSize(), b.AllowNoMatches()))
+```
+
+Since a slot can now contribute any number of boxes, including none, index the result from the slots whose size you know.
+
+#### Zero-size boxes
+
+Some elements are meant to have zero width or height: a `width: 0` separator stretched to its row's height, an empty SVG path, a collapsed caret.  By default every box read treats such an element as not laid out yet and keeps waiting.  Mark the locator with `AllowZeroSize()` to read its box as it stands once the element is present, even 0×0:
+
+```go
+grip := b.ByTestID("pin-grip").AllowZeroSize()
+Ω(b.GetBoundingBox(grip).Left).Should(BeNumerically("~", 412, 1))
+Expect("#tab").NotTo(b.Overlaps(grip))     // a real straddle test on the measured line
+boxes := b.GetBoundingBoxes("#column", grip, b.AllMatches("#rail .tab"))
+```
+
+The flag belongs to the locator, so in a read of several boxes only that slot is let through and the others still wait for layout.  An element with no layout at all (`display: none`) reads as a 0×0 box at the origin.  `b.AllMatches(locator.AllowZeroSize())` reports every match's box, zero-size ones included; combining that with `SkipZeroSize()` is contradictory and fails at once.
+
+`AllowZeroSize` is honoured by the box reads: `GetBoundingBox`/`HaveBoundingBox`, each slot of `GetBoundingBoxes`/`HaveBoundingBoxes`, either side of `BeAbove`/`BeBelow`/`BeLeftOf`/`BeRightOf`/`Encloses`/`Overlaps` and `GetGapBetween`/`HaveGapBetween`, either side of `GetOffsetTopWithin`/`GetOffsetLeftWithin`/`HaveOffsetTopWithin`/`HaveOffsetLeftWithin`, and `BeInViewport`.  Any other method fails at once, naming the locator, the way a [pseudo-element](#computed-style-on-pseudo-elements) locator does outside the computed-style reads.
 
 #### On-screen-ness and document order
 

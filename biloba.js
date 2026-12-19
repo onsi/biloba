@@ -251,6 +251,16 @@ if (!window["_biloba"]) {
         if (q.pseudo) refuse(`${q.pseudo} is a pseudo-element, which only the computed-style methods can read; this method needs an element`)
         return q
     }
+    // A locator marked AllowZeroSize (Locator.AllowZeroSize) asks a box read to report its box even when it has
+    // zero width or height.  Only the box reads honour it (see the "box" kind below); the validation pass
+    // refuses it everywhere else, naming the locator, so a flag that would be silently ignored is caught.
+    let locDesc = (q) => q.by + (q.by == "role" ? "=" + q.role : q.value != null ? "=" + JSON.stringify(q.value) : "")
+    let notZeroSize = (q) => {
+        if (q.allowZeroSize) refuse(`${locDesc(q)} is an AllowZeroSize locator, which only the box reads (bounding boxes, the pairwise geometry matchers, offsets within a container, in-viewport) accept; this method does not read a box`)
+        return q
+    }
+    // zeroOK reports whether a box read was handed an AllowZeroSize locator for this selector.
+    let zeroOK = (s) => typeof s == "string" && s.charAt(0) == "a" && !!JSON.parse(s.slice(1)).allowZeroSize
     // ---- selector validation -----------------------------------------------------------------
     // Every exported handler checks every selector it was handed before it resolves any of them: the one it
     // runs against, the secondary ones (a drag target, a scroll container, the other side of a comparison, a
@@ -269,14 +279,15 @@ if (!window["_biloba"]) {
     let checkXPath = (xpath) => {
         try { document.createExpression(xpath) } catch (e) { refuse(`invalid selector: ${e.name}: ${e.message}`) }
     }
-    let checkSel = (s, pseudoOK) => {
+    let checkSel = (s, argKind) => {
         if (typeof s != "string") return // a node, handed from one handler to another inside biloba.js
         let kind = s.charAt(0), body = s.slice(1)
         if (kind == "s") return checkCSS(body)
         if (kind == "x") return checkXPath(body)
         if (kind != "a") refuse(`invalid selector: ${JSON.stringify(s)}`)
         let q = JSON.parse(body)
-        if (!pseudoOK) notPseudo(q)
+        if (argKind != "style") notPseudo(q)
+        if (argKind != "box") notZeroSize(q)
         if (q.by == "css") checkCSS(q.value)
         if (q.by == "xpath") checkXPath(q.value)
         if (q.within) checkSel(q.within)
@@ -288,21 +299,23 @@ if (!window["_biloba"]) {
     }
     // selectorArgs says which of a handler's arguments are selectors, by position: "sel" is a selector,
     // "sels" a list of them, "opts" an options object whose container is one, and "style"/"styles" the same
-    // for the computed-style reads, the one place a top-level pseudo-element is allowed.  A handler not listed
+    // for the computed-style reads, the one place a top-level pseudo-element is allowed, and "box"/"boxes" the
+    // same for the box reads, the one place a top-level AllowZeroSize locator is allowed.  A handler not listed
     // takes one selector, first.
     let selectorArgs = {
         fontsReady: [], freezeRendering: [], unfreezeRendering: [], hideCaret: [], showCaret: [], normalizeColor: [], outline: [],
         maskBoxes: ["sels"],
-        dragTo: ["sel", "sel"], scrollToStableDragPoints: ["sel", "sel"], offsetWithinP: ["sel", "sel"], relativeBoxesP: ["sel", "sel"], documentOrderP: ["sel", "sel"],
+        dragTo: ["sel", "sel"], scrollToStableDragPoints: ["sel", "sel"], offsetWithinP: ["box", "box"], relativeBoxesP: ["box", "box"], documentOrderP: ["sel", "sel"],
         scrollIntoViewP: ["sel", "opts"],
-        boundingBoxesP: ["sel", "sels"],
+        boundingBoxP: ["box"], inViewportP: ["box"],
+        boundingBoxesP: ["box", "boxes"],
         getComputedStyle: ["style"], getComputedStyleP: ["style"], getComputedStyleNumericP: ["style"],
         computedStylesP: ["style", "styles"],
     }
     let checkArgs = (name, args) => (selectorArgs[name] || ["sel"]).forEach((kind, i) => {
         let a = args[i]
-        if (kind == "sel" || kind == "style") checkSel(a, kind == "style")
-        else if (kind == "sels" || kind == "styles") (a || []).forEach(s => checkSel(s, kind == "styles"))
+        if (kind == "sel" || kind == "style" || kind == "box") checkSel(a, kind)
+        else if (kind == "sels" || kind == "styles" || kind == "boxes") (a || []).forEach(s => checkSel(s, { sels: "sel", styles: "style", boxes: "box" }[kind]))
         else if (kind == "opts" && a && a.container) checkSel(a.container)
     })
     // splitPseudo returns [the encoded selector of the host element, the pseudo-element name or undefined].
@@ -1529,16 +1542,21 @@ if (!window["_biloba"]) {
     //                                the error, ShouldNot(b.BeInViewport()) would pass INSTANTLY against
     //                                an element that never rendered.  The error keeps the negation honest
     //                                in both directions (and, under Eventually, still just retries).
-    //   - present but degenerate -> {success:false}, no error - "not ready yet", so the POSITIVE
-    //     (a zero-area box)          direction keeps polling through late layout exactly as before.
+    //   - present but degenerate -> {success:false} with result.unmeasured describing the box (and, for a
+    //     (a zero-area box)          probe of several, which one), no error.  The getters retry on it; the
+    //                                matchers turn it into an error naming the element, because "could not
+    //                                measure" is no answer either way and a negated matcher must not pass on it.
+    // A selector built with Locator.AllowZeroSize skips the gate: its box is read as it stands, even 0x0.
+    // unmeasured is that degenerate response, or null when n can be measured (laid out, or zero-size allowed).
+    let unmeasured = (n, s, extra) => {
+        if (zeroOK(s)) return null
+        let x = n.getBoundingClientRect()
+        return x.width > 0 && x.height > 0 ? null : { success: false, result: { unmeasured: Object.assign({ width: x.width, height: x.height }, extra) } }
+    }
     // boundingBoxP backs BoundingBox/HaveBoundingBox: wait until the element is present AND has a
     // non-degenerate layout box (width>0 && height>0 - actually laid out, not merely in the DOM), then
     // return its viewport-relative rectangle.
-    b.boundingBoxP = one(n => {
-        let x = n.getBoundingClientRect()
-        if (x.width <= 0 || x.height <= 0) return { success: false }
-        return rRes(boxOf(n))
-    })
+    b.boundingBoxP = (s) => one(n => unmeasured(n, s) || rRes(boxOf(n)))(s)
     // scrollOffsetP backs ScrollOffset/HaveScrollOffset: once the (scroll container) element is present,
     // report its current scroll position and the maximum scrollable offsets (scroll size minus client
     // size) so a spec can assert "scrolled to / near the bottom" without hand-rolled JS.
@@ -1554,9 +1572,9 @@ if (!window["_biloba"]) {
         if (!n) return notFound(s)
         let c = sel(containerSel)
         if (!c) return notFound(containerSel, "container ")
-        let nr = n.getBoundingClientRect()
-        if (nr.width <= 0 || nr.height <= 0) return { success: false }
-        let cr = c.getBoundingClientRect()
+        let u = unmeasured(n, s)
+        if (u) return u
+        let nr = n.getBoundingClientRect(), cr = c.getBoundingClientRect()
         return rRes({ top: nr.top - cr.top, left: nr.left - cr.left })
     }
     // boxOf normalizes an element into the {top,...,centerX,centerY,clientWidth,clientHeight} shape Go's
@@ -1569,15 +1587,13 @@ if (!window["_biloba"]) {
     // judged at one layout instant.  Splitting into two BoundingBox reads loses that atomicity - a
     // mid-layout frame could satisfy neither-yet-both.  otherSel arrives already-encoded (Go encodes it).
     // Either endpoint being absent is an error that names WHICH selector went missing; a present-but-
-    // degenerate box on either side stays a silent retry.
+    // degenerate box is unmeasured, naming the side.
     b.relativeBoxesP = (s, otherSel) => {
         let n = sel(s)
         if (!n) return notFound(s)
         let o = sel(otherSel)
         if (!o) return notFound(otherSel, "other ")
-        let nr = n.getBoundingClientRect(), or = o.getBoundingClientRect()
-        if (nr.width <= 0 || nr.height <= 0 || or.width <= 0 || or.height <= 0) return { success: false }
-        return rRes({ a: boxOf(n), b: boxOf(o) })
+        return unmeasured(n, s, { side: "subject" }) || unmeasured(o, otherSel, { side: "other" }) || rRes({ a: boxOf(n), b: boxOf(o) })
     }
     // many backs the N-element reads: it resolves the subject s plus a list of already-encoded selectors
     // (Go and the engine encode them) in ONE eval and hands every node to cb, so whatever cb reads is
@@ -1585,11 +1601,12 @@ if (!window["_biloba"]) {
     // selector matches, in document order, inline; the rest take their first match.  cb gets the flat
     // node list and, parallel to it, the slot each node came from.  A slot that matches nothing is the
     // usual not-found error, with result.missing carrying its index so the caller can name WHICH one in
-    // its own terms.
-    let many = (cb) => (s, others, all, ...args) => {
+    // its own terms - unless the slot is listed in allowNone, when it contributes no nodes.
+    let many = (cb, allowNone) => (s, others, all, ...args) => {
         let ss = [s, ...(others || [])], ns = [], slots = []
         for (let i = 0; i < ss.length; i++) {
             let found = (all || []).includes(i) ? selEach(ss[i]) : [sel(ss[i])].filter(n => !!n)
+            if (!found.length && (allowNone || []).includes(i)) continue
             if (!found.length) { let e = notFound(ss[i]); e.error += ` (selector ${i + 1} of ${ss.length})`; e.result = { missing: i }; return e }
             for (let n of found) { ns.push(n); slots.push(i) }
         }
@@ -1605,21 +1622,35 @@ if (!window["_biloba"]) {
         return many((ns, slots) => rRes(ns.map((n, i) => props[slots[i]].map(p => computedStyleValue(n, p, split[slots[i]][1]).trim()))))(split[0][0], split.slice(1).map(x => x[0]), all)
     }
     // boundingBoxesP backs GetBoundingBoxes/HaveBoundingBoxes: every box, in order, once all the
-    // elements are present and laid out.  A degenerate box stays a silent retry, reporting its slot and
-    // (for an all-matches slot) which of that slot's matches it was.
-    b.boundingBoxesP = many((ns, slots) => {
-        let i = ns.findIndex(n => { let x = n.getBoundingClientRect(); return x.width <= 0 || x.height <= 0 })
-        return i >= 0 ? { success: false, result: { degenerate: slots[i], match: i - slots.indexOf(slots[i]) } } : rRes(ns.map(boxOf))
-    })
+    // elements are present and laid out.  A degenerate box is unmeasured, reporting its slot and (for an
+    // all-matches slot) which of that slot's matches it was.  A slot built with AllowZeroSize is read as it
+    // stands.  opts lists the all-matches slots that may match nothing (allowNone) and those whose
+    // zero-size matches are dropped (skipZeroSize); a skipZeroSize slot left with no match to read, and no
+    // allowNone, is unmeasured too.
+    b.boundingBoxesP = (s, others, all, opts) => {
+        let ss = [s, ...(others || [])], skip = (opts && opts.skipZeroSize) || [], none = (opts && opts.allowNone) || []
+        for (let i of skip) if (zeroOK(ss[i])) refuseArgument(`SkipZeroSize cannot be combined with an AllowZeroSize locator (selector ${i + 1} of ${ss.length}): one drops zero-size boxes, the other keeps them`)
+        return many((ns, slots) => {
+            let kept = [], keptSlots = []
+            ns.forEach((n, i) => { if (skip.includes(slots[i]) && unmeasured(n, ss[slots[i]])) return; kept.push(n); keptSlots.push(slots[i]) })
+            for (let i of skip) if (slots.includes(i) && !keptSlots.includes(i) && !none.includes(i)) return { success: false, result: { unmeasured: { slot: i, skipped: true } } }
+            for (let j = 0; j < kept.length; j++) {
+                let u = unmeasured(kept[j], ss[keptSlots[j]], { slot: keptSlots[j], match: j - keptSlots.indexOf(keptSlots[j]) })
+                if (u) return u
+            }
+            return rRes(kept.map(boxOf))
+        }, none)(s, others, all)
+    }
     // inViewportP backs BeInViewport: once the element is present and laid out, report its rect alongside
     // the layout viewport size so Go can test on-screen-ness (does the box intersect the visible window).
     // Distinct from isVisible, which only checks the element is rendered at all - an element can be laid
     // out yet scrolled entirely out of view.
-    b.inViewportP = one(n => {
+    b.inViewportP = (s) => one(n => {
+        let u = unmeasured(n, s)
+        if (u) return u
         let x = n.getBoundingClientRect()
-        if (x.width <= 0 || x.height <= 0) return { success: false }
         return rRes({ top: x.top, left: x.left, bottom: x.bottom, right: x.right, vw: window.innerWidth, vh: window.innerHeight })
-    })
+    })(s)
     // documentOrderP backs BePrecededBy/BeFollowedBy: once BOTH elements are present, return
     // compareDocumentPosition of other relative to the element so Go can test precedes/follows in
     // document order.  No layout gating - document order is structural, not geometric.  otherSel arrives

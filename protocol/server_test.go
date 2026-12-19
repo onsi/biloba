@@ -747,6 +747,9 @@ var _ = Describe("driver protocol", func() {
 		Expect(dom(protocol.WireDOMOperation{Kind: "BOUNDING_BOXES", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, Targets: []protocol.WireLocator{{Kind: "CSS", Value: "#b"}, {Kind: "CSS", Value: "#c"}}, AllMatches: []int{0, 2}})).To(Succeed())
 		operation = recorder.lastOperation().DOM
 		Expect([]any{operation.Kind, operation.Locator.Value, len(operation.Targets), operation.Targets[1].Value, operation.AllMatches}).To(Equal([]any{protocol.DOMBoundingBoxes, "#a", 2, "#c", []int{0, 2}}))
+		Expect(dom(protocol.WireDOMOperation{Kind: "BOUNDING_BOXES", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a", AllowZeroSize: true}, Targets: []protocol.WireLocator{{Kind: "CSS", Value: "#b"}}, AllMatches: []int{0, 1}, AllMatchesAllowNone: []int{1}, AllMatchesSkipZeroSize: []int{0, 1}})).To(Succeed())
+		operation = recorder.lastOperation().DOM
+		Expect([]any{operation.Locator.AllowZeroSize, operation.Targets[0].AllowZeroSize, operation.AllMatchesAllowNone, operation.AllMatchesSkipZeroSize}).To(Equal([]any{true, false, []int{1}, []int{0, 1}}))
 
 		Expect(dom(protocol.WireDOMOperation{Kind: "SAME_COMPUTED_STYLE", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, Target: &protocol.WireLocator{Kind: "CSS", Value: "#b"}, Names: []protocol.WireNameSpec{{Name: "font-size"}, {Name: "--tone"}}, OtherNames: []string{"font-size", "--c"}})).To(Succeed())
 		operation = recorder.lastOperation().DOM
@@ -765,6 +768,8 @@ var _ = Describe("driver protocol", func() {
 			{protocol.WireDOMOperation{Kind: "HOVER", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#x"}, PointerID: 1}, "only valid for pointer operations"},
 			{protocol.WireDOMOperation{Kind: "HOVER", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#x"}, Targets: []protocol.WireLocator{{Kind: "CSS", Value: "#y"}}}, "targets are only valid for BOUNDING_BOXES"},
 			{protocol.WireDOMOperation{Kind: "BOUNDING_BOXES", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, AllMatches: []int{1}}, "allMatches names slots"},
+			{protocol.WireDOMOperation{Kind: "BOUNDING_BOXES", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, AllMatchesAllowNone: []int{0}}, "name slots listed in allMatches"},
+			{protocol.WireDOMOperation{Kind: "BOUNDING_BOXES", Locator: &protocol.WireLocator{Kind: "CSS", Value: "#a"}, Targets: []protocol.WireLocator{{Kind: "CSS", Value: "#b"}}, AllMatches: []int{0}, AllMatchesSkipZeroSize: []int{1}}, "name slots listed in allMatches"},
 		} {
 			err := dom(invalid.operation)
 			Expect(err).NotTo(BeNil())

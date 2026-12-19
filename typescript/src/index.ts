@@ -1,6 +1,6 @@
 import {automationDetected, booleanEnvironment, connectWithTransport, resolveDiagnosticsPolicy, resolveVisualConnectOptions, stripStackHeader} from "./internal/client.js";
 import {resolveDaemonExecutable} from "./internal/daemon-resolver.js";
-import {AllMatchesSlot} from "./internal/all-matches.js";
+import {AllMatchesSlot, type AllMatchesOptions} from "./internal/all-matches.js";
 import {
   selectChromeWsURL,
   startSharedBrowser as spawnSharedBrowser,
@@ -164,13 +164,18 @@ export function xpath(path?: string): XPathExpression {
  */
 export type AllMatches = AllMatchesSlot;
 
+export type {AllMatchesOptions};
+
 /**
  * Expand a session.boundingBoxes()/expectBoundingBoxes() slot into the box of every element the locator
  * matches, in document order: `session.boundingBoxes(["#rail", allMatches("#tabs button")])`.  A slot
- * that matches nothing fails like any other.  It is only meaningful in those slots.
+ * that matches nothing fails like any other, and a zero-size match keeps the read polling, unless
+ * `allowNone` (the slot may contribute no boxes) or `skipZeroSize` (zero-width or zero-height matches are
+ * dropped) says otherwise.  `skipZeroSize` on an allowZeroSize() locator is refused.  It is only
+ * meaningful in those slots.
  */
-export function allMatches(locator: Locator | string): AllMatches {
-  return new AllMatchesSlot(locator);
+export function allMatches(locator: Locator | string, options: AllMatchesOptions = {}): AllMatches {
+  return new AllMatchesSlot(locator, options);
 }
 
 /** A property pair for expectSameComputedStyleAs(): `here` is read on the locator, `there` on the other element. */
@@ -679,6 +684,16 @@ export interface Locator {
    * method fails at once, naming the pseudo-element.  Calling it again replaces the name.
    */
   pseudoElement(name: string): Locator;
+  /**
+   * Lets a box read report this element's box as it stands once it is present, even with zero width or
+   * zero height, instead of waiting for it to lay out.  Only the box reads accept it: `boundingBox`,
+   * `expectBoundingBox`, each slot of `boundingBoxes`/`expectBoundingBoxes` (an allMatches() slot
+   * included), either side of the pairwise reads (`relativeBoxes`, `gapBetween`, `expectGeometry` and
+   * `expectAbove`...`expectOverlaps`, `expectRelativeBoxes`, `expectGapBetween`), either side of
+   * `offsetWithin`/`expectOffsetWithin`, and `expectInViewport`.  Every other method fails at once,
+   * naming the locator.
+   */
+  allowZeroSize(): Locator;
   checked(): Locator;
   disabled(): Locator;
   expanded(): Locator;

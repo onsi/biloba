@@ -516,11 +516,18 @@ class ClientSession implements Session {
 
   // The first locator rides in `locator` (the subject every DOM operation has); the rest go in `targets`.
   // `allMatches` names the slots (0 is `locator`) that expand into every match.
+  // `allMatchesAllowNone`/`allMatchesSkipZeroSize` name the ones of those slots built with each option.
   #boundingBoxesOperation(locators: readonly (Locator | string | AllMatches)[]): WireDOMOperation {
-    const expanded = locators.flatMap((slot, index) => slot instanceof AllMatchesSlot ? [index] : []);
+    const slotsWith = (pick: (slot: AllMatchesSlot) => boolean) => locators.flatMap((slot, index) => slot instanceof AllMatchesSlot && pick(slot) ? [index] : []);
+    const expanded = slotsWith(() => true);
+    const allowNone = slotsWith((slot) => slot.options.allowNone === true);
+    const skipZeroSize = slotsWith((slot) => slot.options.skipZeroSize === true);
     const [first, ...rest] = locators.map((slot) => wireSessionLocator(this, slot instanceof AllMatchesSlot ? slot.locator : slot, "boundingBoxes"));
     if (first === undefined) throw new BilobaError({code: "INVALID_ARGUMENT", message: "boundingBoxes needs at least one locator"});
-    return {kind: "BOUNDING_BOXES", locator: first, ...(rest.length > 0 && {targets: rest}), ...(expanded.length > 0 && {allMatches: expanded})};
+    return {
+      kind: "BOUNDING_BOXES", locator: first, ...(rest.length > 0 && {targets: rest}), ...(expanded.length > 0 && {allMatches: expanded}),
+      ...(allowNone.length > 0 && {allMatchesAllowNone: allowNone}), ...(skipZeroSize.length > 0 && {allMatchesSkipZeroSize: skipZeroSize}),
+    };
   }
 
   async setCookies(cookies: readonly Cookie[], options: CommandOptions = {}): Promise<void> {
@@ -1393,6 +1400,10 @@ class ClientLocator implements Locator {
 
   pseudoElement(name: string): Locator {
     return new ClientLocator(this.#session, {...this.#locator, pseudoElement: name, pseudoElementSet: true}, this.#realistic);
+  }
+
+  allowZeroSize(): Locator {
+    return new ClientLocator(this.#session, {...this.#locator, allowZeroSize: true}, this.#realistic);
   }
 
   checked(): Locator { return this.#withState("checked"); }

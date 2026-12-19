@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Zero-size boxes</title>
+  <style>
+    body { margin: 0; }
+    #row { position: absolute; top: 20px; left: 10px; display: flex; height: 120px; }
+    #column { width: 200px; background: #eee; }
+    /* the grip is width:0 and stretches to the row's height, like a pin-rail separator */
+    #grip { flex: none; width: 0; }
+    #rail { width: 60px; display: flex; flex-direction: column; }
+    .tab { height: 30px; }
+    #chart { position: absolute; top: 200px; left: 10px; }
+    #frames { position: absolute; top: 300px; left: 10px; width: 300px; }
+    .frame { height: 20px; }
+    .frame.folded { height: 0; overflow: hidden; }
+    #hidden-frame { display: none; }
+  </style>
+</head>
+<body>
+  <div id="row">
+    <div id="column">Column</div>
+    <div id="grip" role="separator"></div>
+    <div id="rail">
+      <div class="tab">A</div>
+      <div class="tab">B</div>
+    </div>
+  </div>
+  <svg id="chart" width="100" height="50"><path id="brush" d=""></path></svg>
+  <div id="frames">
+    <div class="frame" id="frame-1">1</div>
+    <div class="frame" id="hidden-frame">hidden</div>
+    <div class="frame folded" id="folded-frame">folded</div>
+    <div class="frame" id="frame-4">4</div>
+  </div>
+  <script>
+    // unfold lays the folded frame out, and showHidden the display:none one
+    function unfold() { document.getElementById("folded-frame").classList.remove("folded") }
+    function showHidden() { document.getElementById("hidden-frame").style.display = "block" }
+    function addCard() { let c = document.createElement("div"); c.className = "card"; c.style.height = "10px"; document.body.appendChild(c) }
+  </script>
+</body>
+</html>

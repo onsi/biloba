@@ -211,6 +211,7 @@ export interface Locator {
   first: boolean;
   pseudoElement?: string;
   pseudoElementSet?: boolean;
+  allowZeroSize?: boolean;
 }
 
 export interface LocatorFilter {
@@ -239,6 +240,8 @@ export interface DOMOperation {
   target?: Locator;
   targets?: Locator[];
   allMatches?: number[];
+  allMatchesAllowNone?: number[];
+  allMatchesSkipZeroSize?: number[];
   otherNames?: string[];
   container?: Locator;
   textMode?: "INNER_TEXT" | "TEXT_CONTENT" | "NORMALIZED_TEXT";

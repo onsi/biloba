@@ -394,6 +394,9 @@ type Locator struct {
 	// PseudoElementSet.  Only the computed-style reads accept such a locator.
 	PseudoElement    string
 	PseudoElementSet bool
+	// AllowZeroSize asks a box read to report the element's box even at zero width or height.  Only the
+	// box reads accept such a locator.
+	AllowZeroSize bool
 }
 
 type DOMOperationKind uint8
@@ -459,48 +462,51 @@ type NameSpec struct {
 }
 
 type DOMOperation struct {
-	Kind          DOMOperationKind
-	Expectation   Expectation
-	Locator       Locator
-	Target        Locator
-	Targets       []Locator
-	AllMatches    []int
-	OtherNames    []string
-	Container     Locator
-	TextMode      string
-	Names         []NameSpec
-	Name          string
-	ValueJSON     string
-	All           bool
-	Every         bool
-	ProjectName   string
-	State         string
-	Realistic     bool
-	Button        string
-	ClickCount    int
-	OffsetX       float64
-	OffsetY       float64
-	HasOffset     bool
-	Modifiers     []string
-	Keys          string
-	TopOffset     float64
-	HasTopOffset  bool
-	Block         string
-	Inline        string
-	ScrollLeft    *float64
-	ScrollTop     *float64
-	DeltaX        float64
-	DeltaY        float64
-	Substring     string
-	Occurrence    int
-	Start         int
-	End           int
-	Range         bool
-	Method        string
-	Expression    string
-	ArgumentsJSON string
-	Fully         bool
-	Relation      string
+	Kind        DOMOperationKind
+	Expectation Expectation
+	Locator     Locator
+	Target      Locator
+	Targets     []Locator
+	AllMatches  []int
+	// AllMatchesAllowNone and AllMatchesSkipZeroSize are subsets of AllMatches (see WireDOMOperation).
+	AllMatchesAllowNone    []int
+	AllMatchesSkipZeroSize []int
+	OtherNames             []string
+	Container              Locator
+	TextMode               string
+	Names                  []NameSpec
+	Name                   string
+	ValueJSON              string
+	All                    bool
+	Every                  bool
+	ProjectName            string
+	State                  string
+	Realistic              bool
+	Button                 string
+	ClickCount             int
+	OffsetX                float64
+	OffsetY                float64
+	HasOffset              bool
+	Modifiers              []string
+	Keys                   string
+	TopOffset              float64
+	HasTopOffset           bool
+	Block                  string
+	Inline                 string
+	ScrollLeft             *float64
+	ScrollTop              *float64
+	DeltaX                 float64
+	DeltaY                 float64
+	Substring              string
+	Occurrence             int
+	Start                  int
+	End                    int
+	Range                  bool
+	Method                 string
+	Expression             string
+	ArgumentsJSON          string
+	Fully                  bool
+	Relation               string
 	// PointerID and PointerType name the pointer a POINTER_* operation drives; PointX and PointY are
 	// where POINTER_MOVE moves it.
 	PointerID   int
@@ -810,6 +816,9 @@ type WireLocator struct {
 	// computed-style reads accept it.
 	PseudoElement    string `json:"pseudoElement,omitempty"`
 	PseudoElementSet bool   `json:"pseudoElementSet,omitempty"`
+	// AllowZeroSize asks a box read to report the element's box even at zero width or height.  Only the
+	// box reads accept it.
+	AllowZeroSize bool `json:"allowZeroSize,omitempty"`
 }
 
 type WireNameSpec struct {
@@ -823,48 +832,52 @@ type WirePoint struct {
 }
 
 type WireDOMOperation struct {
-	Kind          string         `json:"kind"`
-	Locator       *WireLocator   `json:"locator,omitempty"`
-	Target        *WireLocator   `json:"target,omitempty"`
-	Targets       []WireLocator  `json:"targets,omitempty"`
-	AllMatches    []int          `json:"allMatches,omitempty"`
-	OtherNames    []string       `json:"otherNames,omitempty"`
-	Container     *WireLocator   `json:"container,omitempty"`
-	TextMode      string         `json:"textMode,omitempty"`
-	Names         []WireNameSpec `json:"names,omitempty"`
-	Name          string         `json:"name,omitempty"`
-	ValueJSON     string         `json:"valueJson,omitempty"`
-	All           bool           `json:"all,omitempty"`
-	Every         bool           `json:"every,omitempty"`
-	ProjectName   string         `json:"projectName,omitempty"`
-	State         string         `json:"state,omitempty"`
-	Realistic     bool           `json:"realistic,omitempty"`
-	Button        string         `json:"button,omitempty"`
-	ClickCount    int            `json:"clickCount,omitempty"`
-	Offset        *WirePoint     `json:"offset,omitempty"`
-	Modifiers     []string       `json:"modifiers,omitempty"`
-	Keys          string         `json:"keys,omitempty"`
-	TopOffset     float64        `json:"topOffset,omitempty"`
-	HasTopOffset  bool           `json:"hasTopOffset,omitempty"`
-	Block         string         `json:"block,omitempty"`
-	Inline        string         `json:"inline,omitempty"`
-	Left          *float64       `json:"left,omitempty"`
-	Top           *float64       `json:"top,omitempty"`
-	DeltaX        float64        `json:"deltaX,omitempty"`
-	DeltaY        float64        `json:"deltaY,omitempty"`
-	Substring     string         `json:"substring,omitempty"`
-	Occurrence    int            `json:"occurrence,omitempty"`
-	Start         int            `json:"start,omitempty"`
-	End           int            `json:"end,omitempty"`
-	Range         bool           `json:"range,omitempty"`
-	Method        string         `json:"method,omitempty"`
-	Expression    string         `json:"expression,omitempty"`
-	ArgumentsJSON string         `json:"argumentsJson,omitempty"`
-	Fully         bool           `json:"fully,omitempty"`
-	Relation      string         `json:"relation,omitempty"`
-	PointerID     int            `json:"pointerId,omitempty"`
-	PointerType   string         `json:"pointerType,omitempty"`
-	Point         *WirePoint     `json:"point,omitempty"`
+	Kind       string        `json:"kind"`
+	Locator    *WireLocator  `json:"locator,omitempty"`
+	Target     *WireLocator  `json:"target,omitempty"`
+	Targets    []WireLocator `json:"targets,omitempty"`
+	AllMatches []int         `json:"allMatches,omitempty"`
+	// AllMatchesAllowNone and AllMatchesSkipZeroSize name slots listed in AllMatches: the first may match
+	// nothing (contributing no boxes), the second drops its zero-width or zero-height matches.
+	AllMatchesAllowNone    []int          `json:"allMatchesAllowNone,omitempty"`
+	AllMatchesSkipZeroSize []int          `json:"allMatchesSkipZeroSize,omitempty"`
+	OtherNames             []string       `json:"otherNames,omitempty"`
+	Container              *WireLocator   `json:"container,omitempty"`
+	TextMode               string         `json:"textMode,omitempty"`
+	Names                  []WireNameSpec `json:"names,omitempty"`
+	Name                   string         `json:"name,omitempty"`
+	ValueJSON              string         `json:"valueJson,omitempty"`
+	All                    bool           `json:"all,omitempty"`
+	Every                  bool           `json:"every,omitempty"`
+	ProjectName            string         `json:"projectName,omitempty"`
+	State                  string         `json:"state,omitempty"`
+	Realistic              bool           `json:"realistic,omitempty"`
+	Button                 string         `json:"button,omitempty"`
+	ClickCount             int            `json:"clickCount,omitempty"`
+	Offset                 *WirePoint     `json:"offset,omitempty"`
+	Modifiers              []string       `json:"modifiers,omitempty"`
+	Keys                   string         `json:"keys,omitempty"`
+	TopOffset              float64        `json:"topOffset,omitempty"`
+	HasTopOffset           bool           `json:"hasTopOffset,omitempty"`
+	Block                  string         `json:"block,omitempty"`
+	Inline                 string         `json:"inline,omitempty"`
+	Left                   *float64       `json:"left,omitempty"`
+	Top                    *float64       `json:"top,omitempty"`
+	DeltaX                 float64        `json:"deltaX,omitempty"`
+	DeltaY                 float64        `json:"deltaY,omitempty"`
+	Substring              string         `json:"substring,omitempty"`
+	Occurrence             int            `json:"occurrence,omitempty"`
+	Start                  int            `json:"start,omitempty"`
+	End                    int            `json:"end,omitempty"`
+	Range                  bool           `json:"range,omitempty"`
+	Method                 string         `json:"method,omitempty"`
+	Expression             string         `json:"expression,omitempty"`
+	ArgumentsJSON          string         `json:"argumentsJson,omitempty"`
+	Fully                  bool           `json:"fully,omitempty"`
+	Relation               string         `json:"relation,omitempty"`
+	PointerID              int            `json:"pointerId,omitempty"`
+	PointerType            string         `json:"pointerType,omitempty"`
+	Point                  *WirePoint     `json:"point,omitempty"`
 }
 
 type DOMRequest struct {
@@ -1888,6 +1901,19 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 		}
 	}
 	result.AllMatches = append([]int(nil), operation.AllMatches...)
+	listed := map[int]bool{}
+	for _, index := range operation.AllMatches {
+		listed[index] = true
+	}
+	for _, list := range [][]int{operation.AllMatchesAllowNone, operation.AllMatchesSkipZeroSize} {
+		for _, index := range list {
+			if !listed[index] {
+				return DOMOperation{}, NewError(CodeInvalidArgument, "allMatchesAllowNone and allMatchesSkipZeroSize name slots listed in allMatches")
+			}
+		}
+	}
+	result.AllMatchesAllowNone = append([]int(nil), operation.AllMatchesAllowNone...)
+	result.AllMatchesSkipZeroSize = append([]int(nil), operation.AllMatchesSkipZeroSize...)
 	for index := range operation.Targets {
 		target, err := locatorFromWire(&operation.Targets[index])
 		if err != nil {
@@ -2608,6 +2634,7 @@ func locatorFromWireAt(locator *WireLocator, depth int) (Locator, *ProtocolError
 		Level: locator.Level, LevelSet: locator.LevelSet, States: append([]string(nil), locator.States...),
 		Nth: locator.Nth, NthSet: locator.NthSet || locator.First,
 		PseudoElement: locator.PseudoElement, PseudoElementSet: locator.PseudoElementSet,
+		AllowZeroSize: locator.AllowZeroSize,
 	}
 	if locator.First {
 		result.Nth = 0

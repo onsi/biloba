@@ -1,6 +1,7 @@
 package biloba
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -142,10 +143,8 @@ func (b *Biloba) HaveBoundingBox(matcher types.GomegaMatcher) *ValueMatcher {
 			return false, r.Error()
 		}
 		if !r.Success {
-			data["Unread"] = notLaidOut(selector)
-			return false, nil
+			return false, unmeasuredError(r, describeSelector(selector), "nothing to hand the matcher")
 		}
-		delete(data, "Unread")
 		box := newBox(r.Result)
 		data["Result"] = box
 		b.recordProbe(probeKey("HaveBoundingBox", selector), box)
@@ -189,26 +188,114 @@ AllMatchesSelector is the slot [Biloba.AllMatches] returns.  It is only meaningf
 
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
-type AllMatchesSelector struct{ selector any }
+type AllMatchesSelector struct {
+	selector     any
+	allowNone    bool
+	skipZeroSize bool
+}
 
 func (a AllMatchesSelector) String() string {
-	return "AllMatches(" + describeSelector(a.selector) + ")"
+	s := "AllMatches(" + describeSelector(a.selector)
+	if a.allowNone {
+		s += ", AllowNoMatches"
+	}
+	if a.skipZeroSize {
+		s += ", SkipZeroSize"
+	}
+	return s + ")"
 }
 
 /*
-AllMatches(selector) marks a slot in [Biloba.GetBoundingBoxes]/[Biloba.HaveBoundingBoxes] that expands into the
-box of EVERY element selector matches, in document order, inline in the returned []Box - still read in the
-same atomic probe as the other slots:
-
-	boxes := b.GetBoundingBoxes("#rail", b.AllMatches("#tabs button"))   // [rail, tab1, tab2, ...]
-
-A slot whose selector matches nothing is the same "could not find" error a single slot gives.  AllMatches is
-only meaningful in those slots: passing it to any other method (Click, say) is an error that says so.
+AllMatchesOption configures an [Biloba.AllMatches] slot.  The options are [Biloba.AllowNoMatches] and
+[Biloba.SkipZeroSize]; they are independent and can be combined.
 
 Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
 */
-func (b *Biloba) AllMatches(selector any) AllMatchesSelector {
-	return AllMatchesSelector{selector: selector}
+type AllMatchesOption func(*AllMatchesSelector)
+
+/*
+AllowNoMatches() is an [AllMatchesOption]: a slot whose selector matches nothing contributes no boxes instead
+of being a "could not find" error, so a count of zero is a result the read can settle on:
+
+	Eventually([]any{".scroller", b.AllMatches(".card", b.AllowNoMatches())}).Should(b.HaveBoundingBoxes(HaveLen(1)))
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) AllowNoMatches() AllMatchesOption {
+	return func(a *AllMatchesSelector) { a.allowNone = true }
+}
+
+/*
+SkipZeroSize() is an [AllMatchesOption]: matches whose box has zero width or zero height (display:none members,
+folded sections) are dropped from the slot instead of holding the read up until they lay out.  If every match
+is dropped the slot has nothing to read and the read keeps polling, unless [Biloba.AllowNoMatches] is given
+too.  It cannot be combined with a [Locator.AllowZeroSize] locator, which asks for those boxes to be kept: the
+read fails at once.
+
+	boxes := b.GetBoundingBoxes(b.AllMatches(".frame", b.SkipZeroSize()))
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) SkipZeroSize() AllMatchesOption {
+	return func(a *AllMatchesSelector) { a.skipZeroSize = true }
+}
+
+/*
+AllMatches(selector, options...) marks a slot in [Biloba.GetBoundingBoxes]/[Biloba.HaveBoundingBoxes] that
+expands into the box of EVERY element selector matches, in document order, inline in the returned []Box -
+still read in the same atomic probe as the other slots:
+
+	boxes := b.GetBoundingBoxes("#rail", b.AllMatches("#tabs button"))   // [rail, tab1, tab2, ...]
+
+A slot whose selector matches nothing is the same "could not find" error a single slot gives, and a match
+with a zero-size box keeps the read polling like any other slot.  [Biloba.AllowNoMatches] lets the slot match
+nothing, and [Biloba.SkipZeroSize] drops its zero-size matches.  A [Locator.AllowZeroSize] locator reports
+every match's box, zero-size ones included.  AllMatches is only meaningful in those slots: passing it to any
+other method (Click, say) is an error that says so.
+
+Read https://onsi.github.io/biloba/#geometry to learn more about geometry getters
+*/
+func (b *Biloba) AllMatches(selector any, options ...AllMatchesOption) AllMatchesSelector {
+	a := AllMatchesSelector{selector: selector}
+	for _, o := range options {
+		o(&a)
+	}
+	return a
+}
+
+// unmeasuredError is the error a geometry matcher returns when biloba.js found the element but it had no
+// layout box to measure (zero width or height).  It is an error rather than a plain non-match so that
+// neither direction passes without a measurement: a polling assertion keeps retrying through late layout
+// and Immediate() fails on it, and NotTo(...) cannot pass against an element that was never measured.
+// what names the element; consequence says what went unread.
+func unmeasuredError(r *bilobaJSResponse, what, consequence string) error {
+	u := unmeasuredOf(r)
+	if u == nil {
+		return fmt.Errorf("%s could not be measured, so there was %s", what, consequence)
+	}
+	if side, ok := u["side"].(string); ok {
+		if side == "other" {
+			what = "the other element " + what
+		} else {
+			what = "the subject " + what
+		}
+	}
+	return errors.New(noLayoutBox(what, u, consequence))
+}
+
+// unmeasuredOf is the description biloba.js attaches to a box it could not measure, or nil.
+func unmeasuredOf(r *bilobaJSResponse) map[string]any {
+	if m, ok := r.Result.(map[string]any); ok {
+		if u, ok := m["unmeasured"].(map[string]any); ok {
+			return u
+		}
+	}
+	return nil
+}
+
+// noLayoutBox says that what had no layout box to measure, with the box biloba.js read.
+func noLayoutBox(what string, u map[string]any, consequence string) string {
+	return fmt.Sprintf("%s was present but had no layout box (width %g, height %g), so there was %s.  If a zero-size box is the answer, read it through a Locator with AllowZeroSize().", what, toFloat64(u["width"]), toFloat64(u["height"]), consequence)
 }
 
 // runManyHandler runs one of biloba.js's many()-backed handlers over selectors (the first is the
@@ -243,30 +330,47 @@ func (b *Biloba) runManyHandler(handler string, selectors []any, name func(i int
 	return r
 }
 
-// degenerateBoxes is the Unread reason when every selector matched but one had no layout box to measure.
-func degenerateBoxes(degenerate, consequence string) string {
-	return fmt.Sprintf("On the last attempt every selector matched, but %s had no layout box (zero width or height), so there was %s.", degenerate, consequence)
+// degenerateBoxes is the reason a box read had nothing to read when every selector matched but one had
+// no layout box to measure.
+func degenerateBoxes(selectors []any, r *bilobaJSResponse, consequence string) string {
+	u := unmeasuredOf(r)
+	if u == nil {
+		return "On the last attempt some element had no layout box to measure, so there was " + consequence + "."
+	}
+	slot := toInt(u["slot"])
+	described := describeNth(selectors, slot)
+	if skipped, _ := u["skipped"].(bool); skipped {
+		return fmt.Sprintf("On the last attempt every match of %s had zero size and SkipZeroSize dropped them all, so there was %s.  Add AllowNoMatches() if no boxes is an answer.", described, consequence)
+	}
+	if _, all := selectors[slot].(AllMatchesSelector); all {
+		described = fmt.Sprintf("match %d of %s", toInt(u["match"])+1, described)
+	}
+	return "On the last attempt every selector matched, but " + noLayoutBox(described, u, consequence)
 }
 
 // readBoundingBoxes is the substrate behind GetBoundingBoxes/HaveBoundingBoxes.  ok is false (no error)
-// while some element is present but not laid out - degenerate then names it - and a missing selector
+// while some element is present but not laid out - degenerate then says which - and a missing selector
 // is an error naming it.
-func (b *Biloba) readBoundingBoxes(selectors []any) (boxes []Box, degenerate string, ok bool, err error) {
-	r := b.runManyHandler("boundingBoxesP", selectors, func(i int) string { return "selector: " + describeNth(selectors, i) })
+func (b *Biloba) readBoundingBoxes(selectors []any, consequence string) (boxes []Box, degenerate string, ok bool, err error) {
+	options := map[string][]int{"allowNone": {}, "skipZeroSize": {}}
+	for i, s := range selectors {
+		if a, isAll := s.(AllMatchesSelector); isAll {
+			if a.allowNone {
+				options["allowNone"] = append(options["allowNone"], i)
+			}
+			if a.skipZeroSize {
+				options["skipZeroSize"] = append(options["skipZeroSize"], i)
+			}
+		}
+	}
+	r := b.runManyHandler("boundingBoxesP", selectors, func(i int) string { return "selector: " + describeNth(selectors, i) }, options)
 	if r.Error() != nil {
 		return nil, "", false, r.Error()
 	}
 	if !r.Success {
-		if m, isMap := r.Result.(map[string]any); isMap {
-			if i, has := m["degenerate"]; has {
-				degenerate = describeNth(selectors, toInt(i))
-				if _, all := selectors[toInt(i)].(AllMatchesSelector); all {
-					degenerate = fmt.Sprintf("match %d of %s", toInt(m["match"])+1, degenerate)
-				}
-			}
-		}
-		return nil, degenerate, false, nil
+		return nil, degenerateBoxes(selectors, r, consequence), false, nil
 	}
+	boxes = []Box{}
 	for _, box := range toAnySlice(r.Result) {
 		boxes = append(boxes, newBox(box))
 	}
@@ -302,10 +406,10 @@ func (b *Biloba) GetBoundingBoxes(selectors ...any) []Box {
 		if err != nil {
 			return false, err
 		}
-		boxes, degenerate, ok, err := b.readBoundingBoxes(sels)
+		boxes, degenerate, ok, err := b.readBoundingBoxes(sels, "nothing to read")
 		if !ok {
 			if err == nil {
-				data["Unread"] = degenerateBoxes(degenerate, "nothing to read")
+				data["Unread"] = degenerate
 			}
 			return false, err
 		}
@@ -345,14 +449,14 @@ func (b *Biloba) HaveBoundingBoxes(expected any) *ValueMatcher {
 		if err != nil {
 			return false, err
 		}
-		boxes, degenerate, ok, err := b.readBoundingBoxes(sels)
+		boxes, degenerate, ok, err := b.readBoundingBoxes(sels, "nothing to hand the matcher")
 		if !ok {
 			if err == nil {
-				data["Unread"] = degenerateBoxes(degenerate, "nothing to hand the matcher")
+				// an error, not a plain non-match: NotTo(...) must not pass on boxes that were never read
+				err = errors.New(degenerate)
 			}
 			return false, err
 		}
-		delete(data, "Unread")
 		data["Result"] = boxes
 		b.recordProbe(probeKey("HaveBoundingBoxes", actual), boxes)
 		return matcher.Match(boxes)
@@ -498,7 +602,7 @@ func (b *Biloba) haveOffsetWithin(name, axis string, container any, expected ...
 			}
 			if !r.Success {
 				delete(data, "Result")
-				return false, nil
+				return false, unmeasuredError(r, describeSelector(selector), "no offset to read")
 			}
 			value := toFloat64(r.Result.(map[string]any)[axis])
 			data["Result"] = value
@@ -517,10 +621,8 @@ func (b *Biloba) haveOffsetWithin(name, axis string, container any, expected ...
 			return false, r.Error()
 		}
 		if !r.Success {
-			data["Unread"] = notLaidOut(selector)
-			return false, nil
+			return false, unmeasuredError(r, describeSelector(selector), "nothing to hand the matcher")
 		}
-		delete(data, "Unread")
 		value := toFloat64(r.Result.(map[string]any)[axis])
 		data["Result"] = value
 		b.recordProbe(probeKey(name, selector), value)
@@ -609,23 +711,28 @@ func (d BoxDelta) String() string {
 
 // relativeBoxes is the shared substrate behind all the pairwise-geometry methods: it runs the atomic
 // two-box probe and invokes do(a, other) with both boxes read at a single layout instant.  ok is false
-// (no error) while either element is absent or not yet laid out, so a polling caller keeps waiting; a
-// genuine JS error surfaces as err.
-func (b *Biloba) relativeBoxes(selector, other any, do func(a, other Box)) (ok bool, err error) {
+// while either element is absent or not yet laid out, so a polling caller keeps waiting.  Absent is an
+// error naming the side; not laid out is unmeasured, an error naming the side the matchers return, which
+// the getters treat as a plain retry.
+func (b *Biloba) relativeBoxes(selector, other any, do func(a, other Box)) (ok bool, unmeasured, err error) {
 	encodedOther, encErr := encodeSelectorArg(other)
 	if encErr != nil {
-		return false, encErr
+		return false, nil, encErr
 	}
 	r := b.runBilobaHandler("relativeBoxesP", selector, encodedOther)
 	if r.Error() != nil {
-		return false, r.Error()
+		return false, nil, r.Error()
 	}
 	if !r.Success {
-		return false, nil
+		what := describeSelector(selector)
+		if u := unmeasuredOf(r); u != nil && u["side"] == "other" {
+			what = describeSelector(other)
+		}
+		return false, unmeasuredError(r, what, "nothing to compare"), nil
 	}
 	m := r.Result.(map[string]any)
 	do(newBox(m["a"]), newBox(m["b"]))
-	return true, nil
+	return true, nil, nil
 }
 
 // relationalMatcher builds a boolean pairwise-geometry matcher (BeAbove/Encloses/...): it reads both
@@ -635,12 +742,16 @@ func (b *Biloba) relationalMatcher(name, verb string, other any, rel func(a, oth
 	data := map[string]any{"Other": fmt.Sprintf("%v", other)}
 	return b.probing(name, gcustom.MakeMatcher(func(selector any) (bool, error) {
 		pass := false
-		ok, err := b.relativeBoxes(selector, other, func(a, o Box) {
+		ok, unmeasured, err := b.relativeBoxes(selector, other, func(a, o Box) {
 			data["A"], data["B"] = a, o
 			b.recordProbe(probeKey(name, selector), newBoxDelta(a, o))
 			pass = rel(a, o)
 		})
 		if !ok {
+			if err == nil {
+				// an error, not a plain non-match: NotTo(b.Overlaps(zeroWidth)) must not pass unmeasured
+				err = unmeasured
+			}
 			return false, err
 		}
 		return pass, nil
@@ -745,7 +856,7 @@ func (b *Biloba) GetGapBetween(selector, otherSelector any) BoxDelta {
 	b.gt.Helper()
 	var result BoxDelta
 	matcher := gcustom.MakeMatcher(func(sel any) (bool, error) {
-		ok, err := b.relativeBoxes(sel, otherSelector, func(a, o Box) {
+		ok, _, err := b.relativeBoxes(sel, otherSelector, func(a, o Box) {
 			result = newBoxDelta(a, o)
 			b.recordProbe(probeKey("GetGapBetween", sel), result)
 		})
@@ -786,13 +897,16 @@ func (b *Biloba) HaveGapBetween(otherSelector any, expected ...any) *ValueMatche
 		// the existence-only form: pass once both elements have resolved and laid out, without asking
 		// anything of the delta itself - the mirror of HaveProperty's zero-arg presence form.
 		return capturableResult(b.probing("HaveGapBetween", gcustom.MakeMatcher(func(selector any) (bool, error) {
-			ok, err := b.relativeBoxes(selector, otherSelector, func(a, o Box) {
+			ok, unmeasured, err := b.relativeBoxes(selector, otherSelector, func(a, o Box) {
 				delta := newBoxDelta(a, o)
 				data["Result"] = delta
 				b.recordProbe(probeKey("HaveGapBetween", selector), delta)
 			})
 			if !ok {
 				delete(data, "Result")
+				if err == nil {
+					err = unmeasured
+				}
 				return false, err
 			}
 			return true, nil
@@ -803,8 +917,7 @@ func (b *Biloba) HaveGapBetween(otherSelector any, expected ...any) *ValueMatche
 	return capturableResult(b.probing("HaveGapBetween", gcustom.MakeMatcher(func(selector any) (bool, error) {
 		pass := false
 		var matchErr error
-		ok, err := b.relativeBoxes(selector, otherSelector, func(a, o Box) {
-			delete(data, "Unread")
+		ok, unmeasured, err := b.relativeBoxes(selector, otherSelector, func(a, o Box) {
 			delta := newBoxDelta(a, o)
 			data["Result"] = delta
 			b.recordProbe(probeKey("HaveGapBetween", selector), delta)
@@ -812,7 +925,7 @@ func (b *Biloba) HaveGapBetween(otherSelector any, expected ...any) *ValueMatche
 		})
 		if !ok {
 			if err == nil {
-				data["Unread"] = fmt.Sprintf("On the last attempt %v and %v were both present, but at least one had no layout box (zero width or height), so there was no gap to hand the matcher.", selector, otherSelector)
+				err = unmeasured
 			}
 			return false, err
 		}
@@ -880,7 +993,8 @@ func (b *Biloba) BeInViewport(options ...ViewportOption) types.GomegaMatcher {
 			return false, r.Error()
 		}
 		if !r.Success {
-			return false, nil
+			// an error, not a plain non-match: "not in the viewport" is a claim about a box that was measured
+			return false, unmeasuredError(r, describeSelector(selector), "nothing to place in the viewport")
 		}
 		m := r.Result.(map[string]any)
 		top, left := toFloat64(m["top"]), toFloat64(m["left"])

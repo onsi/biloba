@@ -924,9 +924,32 @@ func (s *Session) InvokeFunctionForEach(ctx context.Context, selector Selector, 
 func (s *Session) BoundingBox(ctx context.Context, selector Selector) (Box, error) {
 	response, err := s.handler(ctx, "boundingBoxP", selector)
 	if err != nil {
-		return Box{}, err
+		return Box{}, unmeasured(err, func(map[string]any) string { return selector.Description() }, "nothing to read")
 	}
 	return boxFrom(response.Result)
+}
+
+// unmeasured rewords the condition-not-met a box read reports when biloba.js found the element but it
+// had no layout box to measure (zero width or height), naming the element (what) and the box it read.
+// It stays CodeConditionNotMet, so a poll retries it, and the read observed no value, so an
+// expectation - negated or not - never passes on it.
+func unmeasured(err error, what func(u map[string]any) string, consequence string) error {
+	var engineErr *Error
+	if !errors.As(err, &engineErr) || engineErr.Code != CodeConditionNotMet {
+		return err
+	}
+	result, _ := engineErr.Observed.(map[string]any)
+	u, ok := result["unmeasured"].(map[string]any)
+	if !ok {
+		return err
+	}
+	engineErr.Observed = nil
+	if skipped, _ := u["skipped"].(bool); skipped {
+		engineErr.Message = fmt.Sprintf("every match of %s had zero size and skipZeroSize dropped them all, so there was %s; add allowNone if no boxes is an answer", what(u), consequence)
+		return err
+	}
+	engineErr.Message = fmt.Sprintf("%s was present but had no layout box (width %g, height %g), so there was %s; if a zero-size box is the answer, read it through a locator with allowZeroSize()", what(u), numeric(u["width"]), numeric(u["height"]), consequence)
+	return err
 }
 
 func (s *Session) ScrollOffset(ctx context.Context, selector Selector) (ScrollOffset, error) {
@@ -948,7 +971,7 @@ func (s *Session) OffsetWithin(ctx context.Context, selector, container Selector
 	}
 	response, err := s.handler(ctx, "offsetWithinP", selector, encoded[0])
 	if err != nil {
-		return Offset{}, err
+		return Offset{}, unmeasured(err, func(map[string]any) string { return selector.Description() }, "no offset to read")
 	}
 	m, ok := response.Result.(map[string]any)
 	if !ok {
@@ -964,7 +987,12 @@ func (s *Session) RelativeBoxes(ctx context.Context, selector, other Selector) (
 	}
 	response, err := s.handler(ctx, "relativeBoxesP", selector, encoded[0])
 	if err != nil {
-		return BoxPair{}, err
+		return BoxPair{}, unmeasured(err, func(u map[string]any) string {
+			if u["side"] == "other" {
+				return "the other element " + other.Description()
+			}
+			return "the subject " + selector.Description()
+		}, "nothing to compare")
 	}
 	m, ok := response.Result.(map[string]any)
 	if !ok {
@@ -1011,25 +1039,62 @@ func (s *Session) manyHandlerExpanding(ctx context.Context, name string, selecto
 	return response, err
 }
 
+// AllMatchesOptions configures the all-matches slots of a [Session.BoundingBoxes] read.  All lists the
+// slots (indexes into the selectors) that expand into every match.  AllowNone lists the ones of them
+// that may match nothing, contributing no boxes; SkipZeroSize the ones whose zero-width or zero-height
+// matches are dropped.  Both must name slots listed in All.
+type AllMatchesOptions struct {
+	All          []int
+	AllowNone    []int
+	SkipZeroSize []int
+}
+
 // BoundingBoxes reads the box of the first element matching each selector, in order, in one eval so
 // every box comes from a single layout instant.  The slots listed in allMatches (indexes into
 // selectors) expand into the box of every element their selector matches, in document order, inline.
 // A selector that matches nothing is a not-found error naming it; an element with no layout box yet is
 // a condition-not-met retry.
 func (s *Session) BoundingBoxes(ctx context.Context, selectors []Selector, allMatches []int) ([]Box, error) {
+	return s.BoundingBoxesWith(ctx, selectors, AllMatchesOptions{All: allMatches})
+}
+
+// BoundingBoxesWith is [Session.BoundingBoxes] with the all-matches slots configured by options.  A slot
+// listed in SkipZeroSize whose selector is AllowZeroSize is refused as an invalid argument.
+func (s *Session) BoundingBoxesWith(ctx context.Context, selectors []Selector, options AllMatchesOptions) ([]Box, error) {
 	if len(selectors) == 0 {
 		return nil, invalidArgument("read bounding boxes", "at least one selector is required")
 	}
-	for _, index := range allMatches {
+	all := map[int]bool{}
+	for _, index := range options.All {
 		if index < 0 || index >= len(selectors) {
 			return nil, invalidArgument("read bounding boxes", fmt.Sprintf("all-matches slot %d is out of range", index))
 		}
+		all[index] = true
 	}
-	response, err := s.manyHandlerExpanding(ctx, "boundingBoxesP", selectors, allMatches, func(index int) string {
-		return fmt.Sprintf("selector: %s (selector %d of %d)", selectors[index].Description(), index+1, len(selectors))
-	})
+	for _, list := range [][]int{options.AllowNone, options.SkipZeroSize} {
+		for _, index := range list {
+			if !all[index] {
+				return nil, invalidArgument("read bounding boxes", fmt.Sprintf("slot %d is not an all-matches slot, so allowNone and skipZeroSize do not apply to it", index))
+			}
+		}
+	}
+	describe := func(index int) string {
+		return fmt.Sprintf("%s (selector %d of %d)", selectors[index].Description(), index+1, len(selectors))
+	}
+	response, err := s.manyHandlerExpanding(ctx, "boundingBoxesP", selectors, options.All, func(index int) string {
+		return "selector: " + describe(index)
+	}, map[string][]int{"allowNone": nonNil(options.AllowNone), "skipZeroSize": nonNil(options.SkipZeroSize)})
 	if err != nil {
-		return nil, err
+		return nil, unmeasured(err, func(u map[string]any) string {
+			slot := int(numeric(u["slot"]))
+			if slot < 0 || slot >= len(selectors) {
+				return "an element"
+			}
+			if all[slot] && u["match"] != nil {
+				return fmt.Sprintf("match %d of %s", int(numeric(u["match"]))+1, describe(slot))
+			}
+			return describe(slot)
+		}, "nothing to read")
 	}
 	values, ok := response.Result.([]any)
 	if !ok {
@@ -1082,6 +1147,13 @@ func (s *Session) GapBetween(ctx context.Context, selector, other Selector) (Box
 func (s *Session) InViewport(ctx context.Context, selector Selector, fully bool) (Observation, error) {
 	response, err := s.handler(ctx, "inViewportP", selector)
 	if err != nil {
+		// an unmeasured box observed nothing: handing its description on as the value would let an
+		// expectation judge it
+		err = unmeasured(err, func(map[string]any) string { return selector.Description() }, "nothing to place in the viewport")
+		var engineErr *Error
+		if errors.As(err, &engineErr) && engineErr.Code == CodeConditionNotMet {
+			return Observation{Found: response.Found}, err
+		}
 		return response.observation(response.Result), err
 	}
 	m, ok := response.Result.(map[string]any)
@@ -1225,6 +1297,13 @@ func (s *Session) globalHandler(ctx context.Context, name string, args ...any) (
 		return nil
 	})
 	return response, err
+}
+
+func nonNil(list []int) []int {
+	if list == nil {
+		return []int{}
+	}
+	return list
 }
 
 func boxFrom(value any) (Box, error) {

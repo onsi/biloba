@@ -371,6 +371,23 @@ Wrap a slot in `allMatches(locator)` (exported by `biloba`) to expand it into th
 const [rail, ...tabs] = await session.boundingBoxes(["#rail", allMatches("#tabs button")]);
 ```
 
+A slot that matches nothing fails like any other, and a match with zero width or height keeps the read polling.  Two options change that, independently or together: `allMatches(locator, {allowNone: true})` lets the slot match nothing and contribute no boxes, and `{skipZeroSize: true}` drops its zero-width or zero-height matches (`display:none` members, folded sections).  A `skipZeroSize` slot whose matches were all dropped keeps polling unless `allowNone` is set too:
+
+```ts
+const frames = await session.boundingBoxes([allMatches(".figure-frame", {skipZeroSize: true, allowNone: true})]);
+```
+
+By default every box read waits for its element to have a non-zero width and height.  An element present but not laid out is not an answer either way: a negated assertion (`expectGeometry("overlaps", other, {negated: true})`, `expectInViewport({negated: true})`, `expectBoundingBox(not(...))`) does not pass on it, and the trajectory's retry reason names it (`the other element locator("#grip") was present but had no layout box (width 0, height 120)`).  When a zero-size box is the answer, call `allowZeroSize()` on the locator: its box is read as it stands once the element is present, even 0×0, while the other slots of the same read still wait for layout:
+
+```ts
+const grip = session.getByTestId("pin-grip").allowZeroSize();
+expect((await grip.boundingBox()).left).toBeCloseTo(412, 0);
+await session.locator("#tab").expectGeometry("overlaps", grip, {negated: true});
+const [column, gripBox, ...tabs] = await session.boundingBoxes(["#column", grip, allMatches("#rail .tab")]);
+```
+
+`allowZeroSize()` is honoured by `boundingBox`, `expectBoundingBox`, each slot of `boundingBoxes`/`expectBoundingBoxes`, either side of the pairwise reads (`relativeBoxes`, `gapBetween`, `expectGeometry`, `expectAbove`...`expectOverlaps`, `expectRelativeBoxes`, `expectGapBetween`) and of `offsetWithin`/`expectOffsetWithin`, and `expectInViewport`.  Every other method rejects it with `INVALID_ARGUMENT` at once, naming the locator; so does `skipZeroSize` on an `allowZeroSize()` locator.
+
 To assert that two elements share a style, `expectSameComputedStyleAs()` reads the named properties on both in one snippet, trims surrounding whitespace, and polls until every property agrees.  On a timeout, `observed` holds each property's `{subject, other}` values and the trajectory's retry reason lists the ones that differ:
 
 ```ts

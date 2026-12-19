@@ -329,11 +329,6 @@ func subMatcherTemplate(header string) string {
 	return header + ":\n{{if .Data.Unread}}{{.Data.Unread}}{{else if .Failure}}{{.Data.Matcher.FailureMessage .Data.Result}}{{else}}{{.Data.Matcher.NegatedFailureMessage .Data.Result}}{{end}}"
 }
 
-// notLaidOut is the Unread reason when the element was there but had no layout box to measure.
-func notLaidOut(selector any) string {
-	return fmt.Sprintf("On the last attempt %v was present but had no layout box (zero width or height), so there was nothing to hand the matcher.", selector)
-}
-
 /*
 EachBeVisible() is a Gomega matcher that passes if there is at least one element matching selector and every such element is visible.  It fails when no elements match.
 

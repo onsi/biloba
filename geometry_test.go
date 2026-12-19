@@ -241,9 +241,8 @@ var _ = Describe("Geometry getters and matchers", func() {
 			It("polls until every match is laid out, naming the one that is not", func() {
 				m := b.HaveBoundingBoxes(HaveLen(4))
 				match, err := m.Match([]any{"#hero", b.AllMatches(".col")})
-				Ω(err).ShouldNot(HaveOccurred())
 				Ω(match).Should(BeFalse())
-				Ω(m.FailureMessage([]any{"#hero", b.AllMatches(".col")})).Should(ContainSubstring("match 4 of .col (selector 2 of 2) had no layout box"))
+				Ω(err).Should(MatchError(ContainSubstring("match 4 of .col (selector 2 of 2) was present but had no layout box")))
 
 				b.Run("setTimeout(layoutColumns, 100)")
 				Ω(b.GetBoundingBoxes(b.AllMatches(".col"))).Should(HaveLen(4))
@@ -287,17 +286,16 @@ var _ = Describe("Geometry getters and matchers", func() {
 		It("names the element that was present but not laid out", func() {
 			m := b.HaveBoundingBoxes(HaveLen(2))
 			match, err := m.Match([]string{"#col-1", "#col-late"})
-			Ω(err).ShouldNot(HaveOccurred())
 			Ω(match).Should(BeFalse())
-			Ω(m.FailureMessage([]string{"#col-1", "#col-late"})).Should(ContainSubstring("#col-late (selector 2 of 2) had no layout box"))
+			Ω(err).Should(MatchError(ContainSubstring("#col-late (selector 2 of 2) was present but had no layout box")))
 		})
 
 		It("names the element that was present but not laid out in the getter's failure too", func() {
 			b.Immediate().GetBoundingBoxes("#col-1", "#col-late")
-			ExpectFailures(ContainSubstring("#col-late (selector 2 of 2) had no layout box"))
+			ExpectFailures(ContainSubstring("#col-late (selector 2 of 2) was present but had no layout box"))
 
 			b.Immediate().GetBoundingBoxes("#hero", b.AllMatches(".col"))
-			ExpectFailures(ContainSubstring("match 4 of .col (selector 2 of 2) had no layout box"))
+			ExpectFailures(ContainSubstring("match 4 of .col (selector 2 of 2) was present but had no layout box"))
 		})
 
 		It("fails naming the selector that matched nothing", func() {
@@ -724,19 +722,19 @@ var _ = Describe("Geometry getters and matchers", func() {
 			expectHonest("#o-first", b.BeFollowedBy("#nope"), missingOther)
 		})
 
-		It("keeps 'present but not yet laid out' a silent retry, so the positive direction still polls", func() {
-			// #late IS in the DOM, with height:0 until layoutLate() runs.  That must stay
-			// {success:false}/no error - turning it into an error would break polling through late
-			// layout, which is the whole reason these matchers exist.
+		It("makes 'present but not yet laid out' an error that still retries, so the positive direction polls", func() {
+			// #late IS in the DOM, with height:0 until layoutLate() runs.  There is no box to judge, so
+			// the matchers return an error: Eventually retries it through late layout, and a negated
+			// assertion cannot pass on it (see "an element with no layout box" below).
 			m := b.HaveBoundingBox(HaveField("Height", BeNumerically(">", 0)))
 			match, err := m.Match("#late")
 			Ω(match).Should(BeFalse())
-			Ω(err).ShouldNot(HaveOccurred())
+			Ω(err).Should(MatchError(ContainSubstring("#late was present but had no layout box")))
 
 			relational := b.BeAbove("#late")
 			match, err = relational.Match("#hero")
 			Ω(match).Should(BeFalse())
-			Ω(err).ShouldNot(HaveOccurred())
+			Ω(err).Should(MatchError(ContainSubstring("the other element #late was present but had no layout box")))
 
 			b.Run("setTimeout(layoutLate, 50)")
 			Eventually("#late").Should(b.HaveBoundingBox(HaveField("Height", BeNumerically(">", 0))))
@@ -805,9 +803,9 @@ var _ = Describe("Geometry getters and matchers", func() {
 			expectNotLaidOut("#late", b.HaveOffsetLeftWithin(".scroller", SatisfyAll(BeNumerically(">=", 0))), "#late was present but had no layout box")
 		})
 
-		It("HaveGapBetween says one of the two elements has no layout box", func() {
-			expectNotLaidOut("#late", b.HaveGapBetween("#card", composite), "#late and #card were both present, but at least one had no layout box")
-			expectNotLaidOut("#span", b.HaveGapBetween("#late", composite), "#span and #late were both present, but at least one had no layout box")
+		It("HaveGapBetween says which of the two elements has no layout box", func() {
+			expectNotLaidOut("#late", b.HaveGapBetween("#card", composite), "the subject #late was present but had no layout box")
+			expectNotLaidOut("#span", b.HaveGapBetween("#late", composite), "the other element #late was present but had no layout box")
 		})
 
 		It("describes the last attempt, not an earlier one that measured something", func() {
@@ -817,7 +815,7 @@ var _ = Describe("Geometry getters and matchers", func() {
 			Ω(err).ShouldNot(HaveOccurred())
 			Ω(m.FailureMessage("#late")).Should(ContainSubstring("Value for field"))
 			b.Run(`document.querySelector("#late").style.height = "0px"`)
-			expectNotLaidOut("#late", m, "at least one had no layout box")
+			expectNotLaidOut("#late", m, "the subject #late was present but had no layout box")
 		})
 	})
 

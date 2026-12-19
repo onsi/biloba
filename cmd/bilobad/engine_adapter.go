@@ -1665,7 +1665,7 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 			}
 		case protocol.DOMBoundingBoxes:
 			var boxes []engine.Box
-			boxes, operationErr = s.session.BoundingBoxes(ctx, append([]engine.Selector{selector}, targets...), operation.AllMatches)
+			boxes, operationErr = s.session.BoundingBoxesWith(ctx, append([]engine.Selector{selector}, targets...), engine.AllMatchesOptions{All: operation.AllMatches, AllowNone: operation.AllMatchesAllowNone, SkipZeroSize: operation.AllMatchesSkipZeroSize})
 			if operationErr == nil {
 				observation.Value = boxes
 			}
@@ -2220,6 +2220,9 @@ func selectorFromProtocol(locator protocol.Locator) (engine.Selector, error) {
 	}
 	if locator.PseudoElementSet {
 		selector = selector.PseudoElement(locator.PseudoElement)
+	}
+	if locator.AllowZeroSize {
+		selector = selector.AllowZeroSize()
 	}
 	return selector, nil
 }

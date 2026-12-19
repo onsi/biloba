@@ -3,6 +3,7 @@ import {PassThrough} from "node:stream";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 
 import {
+  allMatches,
   allOf,
   contains,
   empty,
@@ -194,6 +195,19 @@ describe("Biloba TypeScript client", () => {
       {kind: "CAPTURE", target: {kind: "PAGE"}, output: "BYTES"},
       {kind: "CAPTURE", target: {kind: "ELEMENT", locator: {kind: "TEST_ID", value: "card", match: "EXACT", first: false}}, output: "PATH", name: "checkout/card", masks: [{kind: "CSS", value: ".clock", match: "EXACT", first: false}]},
     ]);
+  });
+
+  it("sends allowZeroSize on the locator and the allMatches options as slot lists", async () => {
+    browser = await connectClient();
+    const session = await browser.openSession();
+    assertImplementation = (_request, respond) => respond(operationResult({observedJson: "[]"}));
+    await session.boundingBoxes([session.locator("#grip").allowZeroSize(), allMatches(".card", {allowNone: true}), allMatches(".frame", {skipZeroSize: true, allowNone: true}), allMatches(".tab")]);
+    const [operation] = requests.filter(({method}) => method === "Dom").map(({request}) => request.operation);
+    expect(operation).toMatchObject({
+      kind: "BOUNDING_BOXES", locator: {kind: "CSS", value: "#grip", allowZeroSize: true},
+      allMatches: [1, 2, 3], allMatchesAllowNone: [1, 2], allMatchesSkipZeroSize: [2],
+    });
+    expect((operation as {targets: unknown[]}).targets[0]).not.toHaveProperty("allowZeroSize");
   });
 
   it("sends capture options only when asked, and refuses animated and a locator clip", async () => {
