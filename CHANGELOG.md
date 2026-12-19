@@ -4,6 +4,10 @@
 
 ### Fixes
 
+### Maintenance
+
+- Go: Biloba requires Ginkgo v2.39.0 or later and Gomega v1.47.0 or later.
+
 ## 0.27.0
 
 ### Breaking Changes
