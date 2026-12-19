@@ -41,9 +41,13 @@ npm-pack: check-release
 packaging-check: npm-pack
 	./scripts/packaging-check.sh "$(or $(VITEST),vitest@latest)"
 
-## test: standard headless (chrome-headless-shell) suite - parallel + randomized. Your default.
+# Total procs for the two lanes; defaults to what suits a 36-core machine, capped at this machine's cores. Lower it with `make test TEST_PROCS=8`.
+TEST_PROCS ?= $(shell n=$$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4); echo $$(( n < 40 ? n : 40 )))
+
+## test: standard headless (chrome-headless-shell) suite - parallel + randomized, as two concurrent
+## ginkgo lanes (the browser suite at 9/10 of TEST_PROCS, every other suite at the rest, at least 4). Your default.
 test:
-	$(GINKGO) -r -p --randomize-all --randomize-suites
+	LANE_B_MIN=4 ./scripts/test-lanes.sh $(TEST_PROCS) 9/10 "." -- --randomize-all --randomize-suites
 
 ## test-no-browser: the root and engine specs that never touch a browser. Starts no Chrome (and
 ## installs none), so it is the fast loop and works without Chrome; CI runs it with Chrome unreachable.
