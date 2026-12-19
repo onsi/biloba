@@ -2,6 +2,8 @@
 
 ### Features
 
+- Go and TypeScript: blur and check the focused element at the page level. Go's `b.BlurFocused()` and TypeScript's `session.blurFocused()` blur the document's `activeElement` (firing its blur handler), and do nothing when no element is focused or the `<body>` is; a focused `<iframe>` is blurred from the embedding page without reaching into it. Go's `b.HaveNothingFocused()` (`Eventually(b).Should(b.HaveNothingFocused())`) and TypeScript's `session.expectNothingFocused()` pass when the `activeElement` is `null` or the `<body>`, and a failure names the element that holds focus. Both act on a frame handle's own document. The blur does not wait for focus to be gone; assert that separately.
+
 ### Fixes
 
 ### Maintenance

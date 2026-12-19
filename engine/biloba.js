@@ -1102,6 +1102,14 @@ if (!window["_biloba"]) {
         return rRes("text")
     })
     b.blur = one(n => r(n.blur()))
+    // focusedElement is the document's focused element, or null when nothing is: no focus at all, or the
+    // <body> the browser reports for "nothing in particular".  A focused <iframe> is an element like any other.
+    let focusedElement = () => { let a = document.activeElement; return a && a !== document.body ? a : null }
+    // blurFocused backs BlurFocused: blur whatever holds focus in this document (a no-op when nothing does).
+    // It never reaches into an <iframe> that holds focus; it blurs the <iframe> element itself.
+    b.blurFocused = () => { let a = focusedElement(); if (a && a.blur) a.blur(); return r() }
+    // describeFocused backs HaveNothingFocused: the focused element's description, "" when nothing holds focus.
+    b.describeFocused = () => { let a = focusedElement(); return rRes(a ? describeEl(a) : "") }
     b.node = (s) => sel(s)
     // validate backs the clients' checks of a selector they are about to hand something other than a handler
     // (the node an upload sets files on, a frame query's element): the validation pass is the whole of it.

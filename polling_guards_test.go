@@ -254,6 +254,7 @@ var bareMatchers = map[string]func(b *biloba.Biloba){
 	"HaveJSONAttribute":        func(b *biloba.Biloba) { b.HaveJSONAttribute("data-x", Equal(1)) },
 	"HaveLocalStorageItem":     func(b *biloba.Biloba) { b.HaveLocalStorageItem("k", "v") },
 	"HaveMadeRequest":          func(b *biloba.Biloba) { b.HaveMadeRequest("/x") },
+	"HaveNothingFocused":       func(b *biloba.Biloba) { b.HaveNothingFocused() },
 	"HaveNumCookies":           func(b *biloba.Biloba) { b.HaveNumCookies(1) },
 	"HaveNumLocalStorageItems": func(b *biloba.Biloba) { b.HaveNumLocalStorageItems(1) },
 	"HaveNumSessionStorageItems": func(b *biloba.Biloba) {

@@ -61,6 +61,7 @@ const goFixtures = new Set([
   "/xpath_order.html",
   "/shadow.html",
   "/iframe-content.html",
+  "/focus.html",
 ]);
 
 // This is the only test that drives the real daemon against a real Chrome, so it fails loudly when
@@ -1074,6 +1075,83 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       const boxes = await tab.boundingBoxes([allMatches(reversed())]);
       expect(boxes.map((box) => box.top)).toEqual([...boxes.map((box) => box.top)].sort((a, b) => a - b));
       expect(boxes).toHaveLength(3);
+    });
+  });
+
+  describe("blurring and asserting on the focused element", () => {
+    // fixtures/focus.html, the page focus_test.go drives
+    const blurred = async (on: Session) => await on.evaluate<string[]>("window.blurred");
+    let tab: Session;
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => { await tab.navigate(`${baseUrl}/focus.html`); });
+
+    it("blurs the focused element, firing its blur handler", async () => {
+      await tab.locator("#name").focus();
+      await tab.locator("#name").expectFocused();
+      await expect(tab.expectNothingFocused({timeoutMs: 40, intervalMs: 5})).rejects.toMatchObject({code: "TIMEOUT"});
+      await tab.blurFocused();
+      expect(await blurred(tab)).toEqual(["name"]);
+      await tab.expectNothingFocused();
+    });
+
+    it("passes on a fresh page, and blurring with nothing focused succeeds", async () => {
+      expect(await tab.evaluate("document.activeElement === document.body")).toBe(true);
+      await tab.expectNothingFocused();
+      await tab.blurFocused();
+      expect(await blurred(tab)).toEqual([]);
+      await tab.expectNothingFocused();
+    });
+
+    it("counts a null activeElement as nothing focused", async () => {
+      await tab.evaluate(`Object.defineProperty(document, "activeElement", {configurable: true, get: () => null})`);
+      await tab.expectNothingFocused();
+      await tab.blurFocused();
+    });
+
+    it("names the focused element when the assertion times out", async () => {
+      await tab.locator("#name").focus();
+      const failure = await tab.expectNothingFocused({timeoutMs: 40, intervalMs: 5}).catch((error: unknown) => error);
+      expect(failure).toMatchObject({code: "TIMEOUT", expected: "nothing focused", observed: "<input#name.search>"});
+      expect((failure as Error).message).toContain("<input#name.search>");
+    });
+
+    it("polls: it passes once the page drops focus", async () => {
+      await tab.locator("#name").focus();
+      await tab.evaluate("setTimeout(() => document.activeElement.blur(), 100)");
+      await tab.expectNothingFocused();
+    });
+
+    it("counts a focused iframe as something, and blurs it from the parent", async () => {
+      await tab.evaluate(`document.getElementById("widget").focus()`);
+      const failure = await tab.expectNothingFocused({timeoutMs: 40, intervalMs: 5}).catch((error: unknown) => error);
+      expect(failure).toMatchObject({code: "TIMEOUT", observed: "<iframe#widget>"});
+      await tab.blurFocused();
+      await tab.expectNothingFocused();
+      await tab.evaluate(`document.getElementById("widget").contentDocument.getElementById("iframe-btn").focus()`);
+      await expect(tab.expectNothingFocused({timeoutMs: 40, intervalMs: 5})).rejects.toMatchObject({code: "TIMEOUT"});
+      await tab.blurFocused();
+      await tab.expectNothingFocused();
+    });
+
+    it("looks at, and blurs, a frame handle's own document", async () => {
+      await tab.evaluate(`url => {
+        const frame = document.createElement("iframe");
+        frame.id = "remote";
+        frame.src = url + "/child-form?id=remote";
+        document.body.append(frame);
+      }`, [childBaseUrl]);
+      const remote = await tab.waitForFrame({title: "remote", has: 'input[name="email"]'}, {timeoutMs: 5_000});
+      await remote.expectNothingFocused();
+      await remote.locator('input[name="email"]').focus();
+      const failure = await remote.expectNothingFocused({timeoutMs: 40, intervalMs: 5}).catch((error: unknown) => error);
+      expect(failure).toMatchObject({code: "TIMEOUT", observed: "<input>"});
+      // the embedding page sees the frame as the thing that holds focus
+      expect(await tab.evaluate("document.activeElement.id")).toBe("remote");
+      await expect(tab.expectNothingFocused({timeoutMs: 40, intervalMs: 5})).rejects.toMatchObject({code: "TIMEOUT"});
+      await remote.blurFocused();
+      await remote.expectNothingFocused();
     });
   });
 

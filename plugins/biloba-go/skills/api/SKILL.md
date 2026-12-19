@@ -54,7 +54,7 @@ Shallow `*Biloba` clones (like `Realistic()`); not reset by `Prepare()`. Use per
 | **Polling** | dual actions, value-getters (incl. `GetLocation`/`GetTitle`/`GetJSValue`) | ✓ | ✓ | ✓ |
 | **Waiting command** | `Navigate`, `Capture*Screenshot*` (own ~30s/~5s defaults), `HoldResponse`+`ResponseHold.Await` (own 30s), `Clock().RunFor` (own 10s) | ✓ (overrides own default) | error | error |
 | **Snapshot** | `HasElement`/`Count`/`Current*ForEach`/`AllRequests`/`AllConsoleMessages`/`AllPageErrors`/`ResponseHold.Count`/… | error | error | error |
-| **One-shot mutation** | `SetCookie`/`StubRequest`/`*Immediately`/`Run`/`RunAsync`/`InstallClock` and the other clock methods/… | error | error | error |
+| **One-shot mutation** | `SetCookie`/`StubRequest`/`*Immediately`/`Run`/`RunAsync`/`BlurFocused`/`InstallClock` and the other clock methods/… | error | error | error |
 
 `b.Pointer()` is its own small bucket: it accepts every knob and keeps the view, `MoveToElement` polls with those knobs, and `MoveTo`/`Down`/`Up` dispatch immediately and ignore them.
 
@@ -72,7 +72,7 @@ Eventually(".figure-frame").Should(b.HaveAttribute("data-block-id", Not(BeEmpty(
 ```
 
 - **Capturable:** `HaveAttribute`, `HaveProperty` (both forms incl. existence-only), `HaveValue`, `HaveValueLabel`, `HaveInnerText`, `HaveTextContent`, `HaveText`, `HaveClass`, `HaveCount`, `HaveDistinctCount`, `HaveJSONAttribute`, `HaveComputedStyle`, `HaveComputedStyleNumeric`, `EachHaveInnerText`, `EachHaveTextContent`, `EachHaveClass`, `EachHaveProperty` (both forms — the existence-only form reads values in the same round-trip, so no-arg `EachHaveInnerText()`/`EachHaveTextContent()` capture too), `HaveBoundingBox`, `HaveBoundingBoxes`, `HaveScrollOffset`, `HaveOffsetTopWithin`/`HaveOffsetLeftWithin` (both forms incl. existence-only), `HaveGapBetween` (both forms incl. existence-only), `EvaluateTo`, `HaveURL`, `HaveTitle`, `HaveLocalStorageItem`/`HaveSessionStorageItem`, `HaveNumLocalStorageItems`/`HaveNumSessionStorageItems`, `HaveNumCookies`, `HaveCookie`.
-- **Not capturable (won't compile):** value-less matchers — `Exist`, `BeVisible`, `BeEnabled`, `BeClickable`, `BeFocused`, `BeChecked`, `BeInViewport`, `BeAbove`/`BeBelow`/`BeLeftOf`/`BeRightOf`/`Encloses`/`Overlaps`/`BePrecededBy`/`BeFollowedBy`, `HaveSameComputedStyleAs`, `BeNetworkIdle`, `HaveScreenshot` — and the actions-as-matchers (`Click`, `SetValue`, `Type`, …). Two read something but stay bare on purpose: **`MatchColor`** (a sub-matcher — capture off the `HaveComputedStyle` you hand it to) and **`HaveMadeRequest`** (a `*RequestQuery` builder; it renders observed requests in its failure message, and the request object comes from `b.AllRequests().Find(b.RequestMatching(...))`).
+- **Not capturable (won't compile):** value-less matchers — `Exist`, `BeVisible`, `BeEnabled`, `BeClickable`, `BeFocused`, `HaveNothingFocused`, `BeChecked`, `BeInViewport`, `BeAbove`/`BeBelow`/`BeLeftOf`/`BeRightOf`/`Encloses`/`Overlaps`/`BePrecededBy`/`BeFollowedBy`, `HaveSameComputedStyleAs`, `BeNetworkIdle`, `HaveScreenshot` — and the actions-as-matchers (`Click`, `SetValue`, `Type`, …). Two read something but stay bare on purpose: **`MatchColor`** (a sub-matcher — capture off the `HaveComputedStyle` you hand it to) and **`HaveMadeRequest`** (a `*RequestQuery` builder; it renders observed requests in its failure message, and the request object comes from `b.AllRequests().Find(b.RequestMatching(...))`).
 - **Getter counterpart:** the `any`-returning getters take an optional trailing pointer with the same decode rules — `b.GetProperty("#row", "offsetWidth", &n)`, `b.GetAttribute`, `b.GetValue`, `b.CurrentPropertyForEach`, `b.CurrentAttributeForEach`, `b.CurrentValueForEach`, and `b.GetValueLabel`/`b.CurrentValueLabelForEach`. The value is still returned.
 
 ## Navigation
@@ -127,6 +127,7 @@ Eventually(".figure-frame").Should(b.HaveAttribute("data-block-id", Not(BeEmpty(
 - `b.HaveComputedStyle(prop, string|matcher)` — via `getComputedStyle`; getter `b.GetComputedStyle` (see Geometry).
 - `b.BeChecked()`. **An element with no `checked` property at all is an error, not "unchecked"** — selecting the wrapping `<label>`/`<div>` fails loudly instead of letting `ShouldNot(b.BeChecked())` pass forever.
 - `b.BeFocused()` — is `document.activeElement`.
+- `b.HaveNothingFocused()` — actual is the tab (`Eventually(b).Should(...)`): `activeElement` is `null` or `<body>`. A focused `<iframe>` counts as something; the failure names the focused element. Plain matcher, no `.Capture`.
 
 ## Properties  (`.` paths like `dataset.name`; JS types preserved — numbers are `float64`)
 
@@ -179,6 +180,7 @@ Getters poll until the element is present **AND** laid out (non-degenerate box).
 - `b.ScrollWheel(selector, deltaX, deltaY)` (dual; matcher form drops the selector) — `wheel` event then scrolls the nearest scrollable ancestor; +deltaY=down, +deltaX=right.
 - `b.ClickEachImmediately(selector)` — click all visible+enabled matches now, no poll (gate presence first).
 - `b.Focus` / `b.Blur` / `b.Hover` (all dual; `Hover` fires pointer/mouse events, **not** CSS `:hover`).
+- `b.BlurFocused()` — blur `document.activeElement` (the frame's document on a frame handle); no-op when nothing is focused; blurs a focused `<iframe>` element without reaching into it. A one-shot mutation: no selector, no matcher, no poll, every config knob is an error. It does not wait for focus to be gone — pair with `Eventually(b).Should(b.HaveNothingFocused())`.
 - `b.ScrollIntoView(selector, ...ScrollOption)` (dual) — bare = native `scrollIntoView()`. Options: `b.WithinScroller(container)` (a specific container, not the nearest ancestor), `b.AtTopOffset(px)` (land `px` below the container top — "clear the sticky header"). Instant, occlusion-*un*aware.
 - **Fast clicks act in place** — no `scrollIntoView`, no focus move. Scroll-into-view comes only from `Realistic()` and from focus-bearing ops (`Focus`/`SetValue`/`Type`).
 

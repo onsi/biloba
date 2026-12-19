@@ -348,6 +348,15 @@ await session.expectUrl("/dashboard", {pathname: true});
 await session.expectEvaluation("window.app.ready", true);
 ```
 
+Focus has a page-level pair too.  `blurFocused()` blurs whatever holds focus in the document (its `activeElement`), firing that element's blur handler, and does nothing, successfully, when no element is focused or the `<body>` is.  A focused `<iframe>` element is blurred from the embedding page; `blurFocused()` does not reach into the frame.  `expectNothingFocused()` polls until the `activeElement` is `null` or the `<body>`; on a timeout its `observed` is the element that holds focus, for example `<input#name.search>`.  A focused `<iframe>` counts as something.
+
+```ts
+await session.blurFocused();
+await session.expectNothingFocused();
+```
+
+`blurFocused()` blurs once and does not wait for anything, so it takes only `{signal}`, like the other one-shot commands; assert on the page's reaction to the blur separately.  On a frame handle both act on the frame's own document.
+
 Geometry that spans three or more elements is on the session too, since no one locator owns it.  `boundingBoxes()` reads the box of the first element each locator matches, in order, in one atomic snippet, so arithmetic across the boxes is judged at a single layout instant.  It polls until every locator matches an element that is laid out; a locator that matches nothing is retried, and the failure's trajectory names it (`selector 2 of 3`).  `expectBoundingBoxes()` polls until the boxes satisfy an expectation:
 
 ```ts

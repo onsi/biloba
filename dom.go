@@ -2007,6 +2007,61 @@ func (b *Biloba) Blur(args ...any) types.GomegaMatcher {
 }
 
 /*
+BlurFocused() blurs whatever holds focus in the document - the document's activeElement - and does nothing, successfully, when nothing does (no focused element, or just the <body>).  It is the page-level counterpart of [Biloba.Blur], for specs that need the page to start from "nothing focused" without knowing what held focus:
+
+	tab.BlurFocused() // fires the blur handler of whatever was focused
+	Eventually(tab).Should(tab.HaveNothingFocused())
+
+If the focused element is an <iframe>, the <iframe> element is blurred; BlurFocused does not reach into the frame.  On a frame handle it acts on the frame's own document.
+
+BlurFocused blurs once and does not wait for anything: it is a one-shot mutation, and configuring it (WithTimeout/WithPolling/WithContext/Immediate) is a hard error.  To wait for the page's reaction to the blur, assert on it; to wait for focus to be gone, use [Biloba.HaveNothingFocused].
+
+Read https://onsi.github.io/biloba/#interacting-with-elements to learn more about interacting with elements
+*/
+func (b *Biloba) BlurFocused() {
+	b.gt.Helper()
+	b.guardConfig("BlurFocused")
+	b.ensureBiloba()
+	resp := &bilobaJSResponse{}
+	if _, err := b.RunErr("_biloba.blurFocused()", resp); err != nil {
+		b.gt.Fatalf("Failed to blur the focused element:\n%s", err.Error())
+		return
+	}
+	if resp.Error() != nil {
+		b.gt.Fatalf("Failed to blur the focused element:\n%s", resp.Error())
+	}
+}
+
+/*
+HaveNothingFocused() is a Gomega matcher that passes when nothing in the tab's document holds focus: the document's activeElement is null or the <body>.  The actual is the tab, like [Biloba.HaveTitle]:
+
+	Eventually(tab).Should(tab.HaveNothingFocused())
+	Expect(tab).NotTo(tab.HaveNothingFocused())
+
+An <iframe> that holds focus counts as something.  When the matcher fails it names the element that holds focus, for example <input#name.search>.  On a frame handle it looks at the frame's own document.
+
+HaveNothingFocused reads no value worth keeping, so it returns a plain matcher and has no Capture.
+
+Read https://onsi.github.io/biloba/#interacting-with-elements to learn more about interacting with elements
+*/
+func (b *Biloba) HaveNothingFocused() types.GomegaMatcher {
+	b.guardBareMatcher("HaveNothingFocused")
+	data := map[string]any{}
+	return gcustom.MakeMatcher(func(tab *Biloba) (bool, error) {
+		tab.ensureBiloba()
+		resp := &bilobaJSResponse{}
+		if _, err := tab.RunErr("_biloba.describeFocused()", resp); err != nil {
+			return false, err
+		}
+		if resp.Error() != nil {
+			return false, resp.Error()
+		}
+		data["Focused"] = resp.ResultString()
+		return data["Focused"] == "", nil
+	}).WithTemplate("{{if .Failure}}Expected nothing to be focused, but {{.Data.Focused}} has focus{{else}}Expected something to be focused, but nothing has focus{{end}}", data)
+}
+
+/*
 Hover() dispatches the pointer/mouse events associated with hovering (pointerover, mouseover, pointerenter, mouseenter, mousemove) at the first element matching selector.
 
 Like all of Biloba's interactions this is a pragmatic simulation, not a real pointer: it fires synthetic events synchronously and atomically in the browser.  That means it triggers JavaScript hover handlers (e.g. a menu that opens on mouseenter) but does not activate CSS :hover styling - for that you'll need to drop down to chromedp's input domain.

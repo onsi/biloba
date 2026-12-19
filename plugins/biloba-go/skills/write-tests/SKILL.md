@@ -179,10 +179,14 @@ b.DragTo(source, target)                          // pointer-based drag — Even
 b.ScrollWheel(sel, deltaX, deltaY)                // +Y down, +X right
 b.Tap(sel)                                        // touch tap; takes b.At(...), ignores modifiers
 b.Focus(sel); b.Blur(sel); b.Hover(sel)           // Hover fires pointer events, NOT CSS :hover
+b.BlurFocused()                                   // blur whatever has focus; a no-op when nothing does (one-shot, no knobs)
+Eventually(b).Should(b.HaveNothingFocused())      // activeElement is null or <body>; a focused <iframe> counts as something
 b.ScrollIntoView(sel, b.AtTopOffset(96))          // also b.WithinScroller(container)
 b.Type(sel, "abc"); b.Type(sel, biloba.Keys.Enter)// real keystrokes — SetValue does NOT type
 b.Type("textarea", biloba.Keys.Enter, b.Shift())  // Shift-Enter — modifiers work on the keyboard too
 ```
+
+**Never write `b.Run("document.activeElement?.blur()")` or a hand-rolled `document.activeElement === document.body` check.** `b.BlurFocused()` blurs the focused element (a focused `<iframe>` too, from the parent; a no-op when nothing is focused) and `Eventually(b).Should(b.HaveNothingFocused())` asserts focus is gone, naming the element that still holds it. The two are separate on purpose: `BlurFocused` does not wait, so assert the page's own reaction to the blur, or add `HaveNothingFocused` when the focus itself is the point.
 
 **`b.Type` is THE element-targeted keyboard method** — text, named `biloba.Keys.*`, and held modifiers. `b.Type(sel, payload...)` polls; `b.Type(payload)` returns a matcher (a lone string, or one-or-more `Keys.*`). Exact disambiguation → `api`.
 

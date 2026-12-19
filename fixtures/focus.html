@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Focus</title>
+</head>
+<body>
+    <input id="name" class="search" type="text">
+    <button id="save">Save</button>
+    <iframe id="widget" src="/iframe-content.html" width="300" height="100"></iframe>
+    <div id="blurs"></div>
+    <script>
+        window.blurred = []
+        for (const id of ["name", "save"]) {
+            document.getElementById(id).addEventListener("blur", () => window.blurred.push(id))
+        }
+    </script>
+</body>
+</html>

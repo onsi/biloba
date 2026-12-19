@@ -1273,6 +1273,13 @@ func (s *engineSession) lifecycle(ctx context.Context, operation protocol.Operat
 		return oneAttempt(started, s.session.SetClockFixedTime(ctx, lifecycle.ClockTime))
 	case protocol.LifecycleSetClockSystemTime:
 		return oneAttempt(started, s.session.SetClockSystemTime(ctx, lifecycle.ClockTime))
+	case protocol.LifecycleBlurFocused:
+		return oneAttempt(started, s.session.BlurFocused(ctx))
+	case protocol.LifecycleNothingFocused:
+		return s.poll(ctx, operation, func(readCtx context.Context) (engine.Observation, bool, error) {
+			focused, err := s.session.FocusedElement(readCtx)
+			return engine.Observation{Value: focused}, focused == "", err
+		})
 	default:
 		return protocol.Result{}, protocol.NewError(protocol.CodeInvalidArgument, "unsupported lifecycle operation")
 	}
@@ -2307,6 +2314,9 @@ func expectedDescription(operation protocol.Operation) string {
 			return expectationDescription(operation.DOM.Expectation)
 		}
 		return "operation to succeed"
+	}
+	if operation.Kind == protocol.OperationLifecycle && operation.Lifecycle.Kind == protocol.LifecycleNothingFocused {
+		return "nothing focused"
 	}
 	if operation.Kind != protocol.OperationAssert {
 		return "operation to succeed"

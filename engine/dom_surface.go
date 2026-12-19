@@ -419,6 +419,24 @@ func (s *Session) Blur(ctx context.Context, selector Selector) error {
 	return err
 }
 
+// BlurFocused blurs the document's focused element (a frame handle's own document, on a frame handle).
+// With nothing focused - no activeElement, or the <body> - it does nothing and succeeds.
+func (s *Session) BlurFocused(ctx context.Context) error {
+	_, err := s.handler(ctx, "blurFocused", Selector{})
+	return err
+}
+
+// FocusedElement describes the element holding focus in the document, "" when nothing does (no
+// activeElement, or the <body>).  A focused <iframe> is the element that holds focus.
+func (s *Session) FocusedElement(ctx context.Context) (string, error) {
+	response, err := s.handler(ctx, "describeFocused", Selector{})
+	if err != nil {
+		return "", err
+	}
+	description, _ := response.Result.(string)
+	return description, nil
+}
+
 func (s *Session) Hover(ctx context.Context, selector Selector, mode InteractionMode) error {
 	if mode == Fast {
 		_, err := s.handler(ctx, "hover", selector)

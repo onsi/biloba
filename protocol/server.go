@@ -275,6 +275,8 @@ const (
 	LifecycleFastForwardClock
 	LifecycleSetClockFixedTime
 	LifecycleSetClockSystemTime
+	LifecycleBlurFocused
+	LifecycleNothingFocused
 )
 
 type Operation struct {
@@ -2468,6 +2470,7 @@ func lifecycleOperationFromWire(operation *WireLifecycleOperation, expected *Wir
 		"SET_USER_AGENT": LifecycleSetUserAgent, "CLEAR_USER_AGENT": LifecycleClearUserAgent,
 		"INSTALL_CLOCK": LifecycleInstallClock, "PAUSE_CLOCK_AT": LifecyclePauseClockAt, "RESUME_CLOCK": LifecycleResumeClock, "RUN_CLOCK_FOR": LifecycleRunClockFor,
 		"FAST_FORWARD_CLOCK": LifecycleFastForwardClock, "SET_CLOCK_FIXED_TIME": LifecycleSetClockFixedTime, "SET_CLOCK_SYSTEM_TIME": LifecycleSetClockSystemTime,
+		"BLUR_FOCUSED": LifecycleBlurFocused, "NOTHING_FOCUSED": LifecycleNothingFocused,
 	}
 	kind, ok := kinds[operation.Kind]
 	if !ok {

@@ -1265,7 +1265,7 @@ Eventually("div.comment").Should(b.EachHaveProperty("dataset.poster").Capture(&p
 
 An existence check has to look at the value to answer, so it hands the value over too - that includes the argument-less `EachHaveInnerText()`/`EachHaveTextContent()`, which route through `EachHaveProperty`'s existence-only form and so capture the whole slice.
 
-Matchers that read **no value** - `Exist`, `BeVisible`, `BeEnabled`, `BeClickable`, `BeChecked`, `BeFocused`, the relational [geometry](#geometry) matchers (`BeAbove`, `Encloses`, `BeInViewport`, …) - and the [actions-as-matchers](#interacting-with-elements) (`Click`, `SetValue`, `Type`, …) keep returning a plain Gomega matcher, so `.Capture` doesn't compile on them.  That's deliberate: there's no value for `Eventually(sel).Should(b.BeVisible().Capture(&x))` to hand back, and a compile error beats a zero value.
+Matchers that read **no value** - `Exist`, `BeVisible`, `BeEnabled`, `BeClickable`, `BeChecked`, `BeFocused`, `HaveNothingFocused`, the relational [geometry](#geometry) matchers (`BeAbove`, `Encloses`, `BeInViewport`, …) - and the [actions-as-matchers](#interacting-with-elements) (`Click`, `SetValue`, `Type`, …) keep returning a plain Gomega matcher, so `.Capture` doesn't compile on them.  That's deliberate: there's no value for `Eventually(sel).Should(b.BeVisible().Capture(&x))` to hand back, and a compile error beats a zero value.
 
 Two matchers *do* read something and still keep the plain interface.  [`b.MatchColor`](#geometry) runs JavaScript to normalize both colors, but it's a **sub-matcher** you hand to `HaveComputedStyle` - capture off `HaveComputedStyle` itself and you get the resolved style.  [`b.HaveMadeRequest`](#observing-requests) is a builder-style query rather than a value matcher (it chains `.WithMethod(...)`, like `HaveCookie` chains its refinements); it lists the requests it observed in its failure message, and when you want the request itself, `b.AllRequests().Find(b.RequestMatching(...))` is the same query used as a predicate.
 
@@ -1680,6 +1680,14 @@ Eventually("input[type='radio']").ShouldNot(b.BeChecked())
 ```go
 Eventually(selector).Should(b.BeFocused())
 ```
+
+`HaveNothingFocused()` is the page-level counterpart: it passes when the document's `activeElement` is `null` or the `<body>`, which is what a page reports when nothing has focus.  The actual is the tab, as with `HaveTitle`:
+
+```go
+Eventually(b).Should(b.HaveNothingFocused())
+```
+
+A focused `<iframe>` counts as something, so the matcher fails.  The failure names the element that holds focus, for example `Expected nothing to be focused, but <input#name.search> has focus`.
 
 `HaveComputedStyle(property, expected)` asserts on the element's computed CSS style (via `getComputedStyle`).  Biloba's notion of visibility is deliberately pragmatic (a non-zero `offsetWidth` or `offsetHeight`, or an `offsetParent`) - when you need to assert on an explicit style use `HaveComputedStyle`.  `expected` can be a string or a Gomega matcher:
 
@@ -2510,6 +2518,15 @@ Eventually("input.search").Should(b.Blur())
 Eventually(".menu").Should(b.Hover())
 Eventually("#footer").Should(b.ScrollIntoView())
 ```
+
+To blur whatever holds focus without naming it, use `b.BlurFocused()`.  It blurs the document's `activeElement`, firing its blur handler, and does nothing (and succeeds) when no element is focused or the `<body>` is.  It blurs a focused `<iframe>` element from the embedding page and does not reach into the frame.  On a [frame handle](#working-with-cross-origin-iframes) it acts on the frame's own document.
+
+```go
+b.BlurFocused()                                   // whatever has focus loses it
+Eventually(b).Should(b.HaveNothingFocused())      // assert that nothing does
+```
+
+`BlurFocused` blurs once and does not wait for anything, so it is a one-shot mutation like `Run` and `SetCookie`: configuring it with `WithTimeout`, `WithPolling`, `WithContext`, or `Immediate` is an error.  It does not wait for focus to be gone, either.  When the page reacts to the blur, assert on the reaction (`Eventually("html").ShouldNot(b.HaveClass("kb-dockless"))`); when you need the focus itself gone, add the `HaveNothingFocused` assertion.
 
 `b.Blur` is handy for firing commit-on-blur handlers after a `SetValue` - `b.SetValue("#name", "New"); b.Blur("#name")` - since `SetValue` no longer blurs text inputs for you.  A blur event only fires if the element is actually focused; `SetValue` leaves the text input focused, so that pairing works.
 

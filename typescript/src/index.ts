@@ -848,6 +848,8 @@ export interface Session {
   windowSize(options?: CommandOptions): Promise<WindowSize>;
   title(options?: CommandOptions): Promise<string>;
   expectTitle(expected: ExpectedValue, options?: PollOptions): Promise<AssertionResult>;
+  blurFocused(options?: CommandOptions): Promise<void>;
+  expectNothingFocused(options?: PollOptions): Promise<AssertionResult>;
   outline(options?: CommandOptions): Promise<string>;
   accessibilityOutline(options?: CommandOptions): Promise<string>;
   consoleMessages(options?: CommandOptions): Promise<readonly ConsoleMessage[]>;

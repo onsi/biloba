@@ -931,7 +931,7 @@ func (s *Session) runHandlerWithAwait(ctx context.Context, name string, selector
 		return HandlerResponse{}, &Error{Code: CodeInvalidArgument, Operation: name, Message: err.Error()}
 	}
 	encodedSelector := selector.Encoded()
-	if name == "outline" {
+	if name == "outline" || name == "blurFocused" || name == "describeFocused" {
 		encodedSelector = ""
 	}
 	run := RunHandlerContext
