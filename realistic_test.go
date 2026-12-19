@@ -710,9 +710,10 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 
 		It("sends no click when the subject stopped being a radio during the stability wait", func() {
+			// the retry finds a checkbox, which can never take "q", so it is refused at once
 			onScroll(`document.getElementById('race-p').type = 'checkbox'`)
 			b.Realistic().WithTimeout(time.Millisecond*200).SetValue("#race-p", "q")
-			ExpectFailures(ContainSubstring("Timed out after"))
+			ExpectFailures(ContainSubstring("checkboxes only accept boolean values"))
 			Expect(trustedClicks()).To(BeEmpty())
 			Expect("#race-q").NotTo(b.BeChecked())
 		})

@@ -1047,9 +1047,9 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       });
 
       it("sends no click when the subject stopped being a radio during the stability wait", async () => {
-        await onScroll("document.getElementById('race-p').type = 'checkbox'");
+        await onScroll("document.getElementById('race-p').type = 'checkbox'"); // a checkbox can never take "q", so the retry refuses it at once
         const failure = await tab.locator("#race-p").realistic().setValue("q", {timeoutMs: 200, intervalMs: 5}).catch((error: unknown) => error);
-        expect(failure).toMatchObject({code: "TIMEOUT"});
+        expect(failure).toMatchObject({code: "INVALID_ARGUMENT", message: expect.stringContaining("checkboxes only accept boolean values")});
         expect(await trustedClicks()).toEqual([]);
         expect(await tab.evaluate("document.getElementById('race-q').checked")).toBe(false);
       });
