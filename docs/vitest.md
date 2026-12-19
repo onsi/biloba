@@ -248,7 +248,7 @@ A frame handle records its own document's console messages, page errors, and req
 
 `frame.captureScreenshot()` and a page-level `frame.expectScreenshot()` capture the frame's viewport, and a `clip` is a region of the frame's viewport; element screenshots and masks work inside the frame. Chrome can only capture top-level targets, so screenshots on an out-of-process frame's handle fail with `INVALID_ARGUMENT`; capture the iframe element from the owning session instead.
 
-An iframe with no `src`, or with a `srcdoc`, shares the page's origin, so it is not listed here: reach into it with `>>>`. A realistic action through `>>>` checks that the translated point lands on the iframe in the embedding page too, so an overlay in the page that covers a same-origin iframe is refused, like one inside the frame.
+An iframe with no `src`, or with a `srcdoc`, shares the page's origin, so it is not listed here: reach into it with `>>>`. A realistic action through `>>>` checks that the translated point lands on the iframe in the embedding page too, so an overlay in the page that covers a same-origin iframe is refused, like one inside the frame.  The point is mapped through the iframe's border, padding, and any CSS scale (a frame shown at half size gets its click on the right control); a frame that is rotated or skewed is refused with `the frame is rotated or skewed; realistic clicks can't map points through it`.
 
 If several frames match a `waitForFrame()` query, it returns a ready match without waiting for other renderers. Use a specific URL, title, or `has` locator when you need a particular frame.
 

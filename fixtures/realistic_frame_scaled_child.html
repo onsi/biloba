@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>The framed page</title>
+</head>
+<body style="margin: 0">
+  <!-- two buttons close enough that a point mapped without the frame's scale lands on the other one -->
+  <button id="near" style="position: absolute; left: 40px; top: 40px; width: 50px; height: 30px; padding: 0">Near</button>
+  <button id="far" style="position: absolute; left: 100px; top: 60px; width: 50px; height: 60px; padding: 0">Far</button>
+
+  <script>
+    document.addEventListener('click', (e) => { if (e.isTrusted) parent.trustedClicks.push(window.frameElement.id + ':' + e.composedPath()[0].id); }, true);
+  </script>
+</body>
+</html>

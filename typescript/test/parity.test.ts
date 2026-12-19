@@ -53,6 +53,8 @@ const goFixtures = new Set([
   "/pseudo_elements.html",
   "/realistic_frame_overlay.html",
   "/realistic_frame_overlay_child.html",
+  "/realistic_frame_scaled.html",
+  "/realistic_frame_scaled_child.html",
   "/realistic_radio_races.html",
   "/xpath_order.html",
   "/shadow.html",
@@ -789,6 +791,40 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await tab.navigate(`${baseUrl}/realistic_frame_overlay.html`);
       await tab.locator("#frame >>> #in-btn").expectVisible();
       expect(await refusedWith(tab.locator("#frame >>> #in-btn").realistic().click(fast))).toContain("the point is covered in the embedding document by div#overlay");
+    });
+  });
+
+  describe("realistic actions through a transformed same-origin frame", () => {
+    let tab: Session;
+    const fast = {timeoutMs: 300, intervalMs: 5};
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => {
+      await tab.navigate(`${baseUrl}/realistic_frame_scaled.html`);
+      for (const frame of ["scaled", "rotated", "plain"]) await tab.locator(`#${frame} >>> #near`).expectVisible();
+    });
+
+    const trustedClicks = async () => await tab.evaluate<string[]>("window.trustedClicks");
+
+    it("clicks the right control through a frame scaled to half size, as through one that is not", async () => {
+      await tab.locator("#scaled >>> #near").realistic().click();
+      await tab.locator("#scaled >>> #far").realistic().click();
+      await tab.locator("#plain >>> #near").realistic().click();
+      expect(await trustedClicks()).toEqual(["scaled:near", "scaled:far", "plain:near"]);
+    });
+
+    it("clicks the right control at an offset, and taps it", async () => {
+      await tab.locator("#scaled >>> #far").realistic().click({position: {x: 10, y: 10}});
+      await tab.locator("#scaled >>> #near").realistic().tap({position: {x: 10, y: 10}});
+      expect(await trustedClicks()).toEqual(["scaled:far", "scaled:near"]);
+    });
+
+    it("refuses a rotated frame, and says why", async () => {
+      const failure = await tab.locator("#rotated >>> #near").realistic().click(fast).catch((error: unknown) => error);
+      expectTimedOutAction(failure, {locator: `locator("#rotated >>> #near")`, operation: "click"});
+      expect(JSON.stringify((failure as BilobaError).trajectory)).toContain("the frame is rotated or skewed; realistic clicks can't map points through it");
+      expect(await trustedClicks()).toEqual([]);
     });
   });
 

@@ -662,12 +662,18 @@ if (!window["_biloba"]) {
         let ly = at ? rect.top + at.y : inLocalViewport ? (vy0 + vy1) / 2 : rect.top + rect.height / 2
         let top = inLocalViewport ? hitTest(doc, lx, ly) : null
         let hittable = !!top && composedContains(n, top)
-        let cx = lx, cy = ly, translatable = inLocalViewport, frameCover = null
+        let cx = lx, cy = ly, translatable = inLocalViewport, frameCover = null, unmappable = false
         try {
             while (view && view !== window && view.frameElement) {
-                let fe = view.frameElement, fr = fe.getBoundingClientRect()
-                cx += fr.left + fe.clientLeft
-                cy += fr.top + fe.clientTop
+                let fe = view.frameElement
+                if (skewsOrRotates(fe)) { unmappable = true; break }
+                let fr = fe.getBoundingClientRect()
+                // the frame's content is drawn at the owner's rendered size, which a CSS scale changes: map the
+                // point through the border and padding, then through the ratio of rendered to layout size
+                let cs = fe.ownerDocument.defaultView.getComputedStyle(fe)
+                let sx = fe.offsetWidth ? fr.width / fe.offsetWidth : 1, sy = fe.offsetHeight ? fr.height / fe.offsetHeight : 1
+                cx = fr.left + (fe.clientLeft + (parseFloat(cs.paddingLeft) || 0) + cx) * sx
+                cy = fr.top + (fe.clientTop + (parseFloat(cs.paddingTop) || 0) + cy) * sy
                 view = view.parent
                 // the point is hittable in the frame's own document, but the parent document may paint
                 // something else over the frame there: it must be the frame owner (or inside it) too
@@ -678,11 +684,24 @@ if (!window["_biloba"]) {
         let enabled = enabledNode(n)
         // reason says why a real click at this point would be refused, in the order the callers check: the
         // facts measured above, put where a failure message can show them.  It is absent for an actionable point.
-        let reason = enabled && inViewport && hittable ? "" : !enabled ? "the target is disabled"
+        let reason = enabled && inViewport && hittable && !unmappable ? "" : !enabled ? "the target is disabled"
+            : unmappable ? "the frame is rotated or skewed; realistic clicks can't map points through it"
             : !inViewport ? `the point is outside the viewport (it is at ${coord(cx, cy)}, the viewport is ${window.innerWidth}×${window.innerHeight})`
             : frameCover ? `the point is covered in the embedding document by ${describeHit(frameCover)}`
             : hitReason(n, rect, top, at, lx, ly)
-        return { x: cx, y: cy, inViewport: inViewport, hittable: hittable, enabled: enabled, ...(reason && { reason }) }
+        return { x: cx, y: cy, inViewport: inViewport && !unmappable, hittable: hittable && !unmappable, enabled: enabled, ...(reason && { reason }) }
+    }
+    // skewsOrRotates reports whether the element, or anything it sits in, is turned, skewed, mirrored or
+    // moved through 3D: a transform that is not a scale and a translation cannot be undone by a ratio of sizes.
+    let skewsOrRotates = (el) => {
+        for (; el; el = el.parentElement) {
+            let cs = el.ownerDocument.defaultView.getComputedStyle(el)
+            if (cs.rotate && cs.rotate !== "none") return true
+            if (!cs.transform || cs.transform === "none") continue
+            let m = new DOMMatrix(cs.transform)
+            if ([m.b, m.c, m.m13, m.m23, m.m31, m.m32].some(v => Math.abs(v) > 1e-6) || m.a <= 0 || m.d <= 0) return true
+        }
+        return false
     }
     // hitReason words a hit test that did not land on the target: where it looked, what it found, and the
     // two readings that are easy to mistake for an overlay - an ancestor under the point (a rounded corner,

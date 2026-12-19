@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Realistic click through scaled and rotated frames</title>
+</head>
+<body style="margin: 0">
+  <!-- the same page in three frames: one scaled to half size (with a border and padding to map through), one rotated,
+       and one at its own size.  The scaled frame's buttons sit where a click that ignored the scale would land on another one -->
+  <iframe id="scaled" src="realistic_frame_scaled_child.html" width="300" height="150" style="position: absolute; left: 40px; top: 20px; border: 3px solid black; padding: 4px; transform: scale(0.5); transform-origin: 0 0"></iframe>
+  <iframe id="rotated" src="realistic_frame_scaled_child.html" width="300" height="150" style="position: absolute; left: 40px; top: 300px; border: 3px solid black; transform: rotate(10deg)"></iframe>
+  <iframe id="plain" src="realistic_frame_scaled_child.html" width="300" height="150" style="position: absolute; left: 400px; top: 20px; border: 3px solid black; padding: 4px"></iframe>
+
+  <script>
+    // every click Chrome itself sent (isTrusted), by the frame and id of the element it landed on
+    window.trustedClicks = [];
+  </script>
+</body>
+</html>

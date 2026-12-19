@@ -583,6 +583,39 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 	})
 
+	Describe("realistic actions through a transformed same-origin frame", func() {
+		trustedClicks := func() string { return b.Run("window.trustedClicks.join(',')").(string) }
+
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/realistic_frame_scaled.html")
+			Eventually("#scaled >>> #near").Should(b.Exist())
+			Eventually("#rotated >>> #near").Should(b.Exist())
+			Eventually("#plain >>> #near").Should(b.Exist())
+		})
+
+		It("clicks the right control through a frame scaled to half size, as through one that is not", func() {
+			b.Realistic().Click("#scaled >>> #near")
+			b.Realistic().Click("#scaled >>> #far")
+			b.Realistic().Click("#plain >>> #near")
+			Expect(trustedClicks()).To(Equal("scaled:near,scaled:far,plain:near"))
+		})
+
+		It("clicks the right control at an offset, and taps it", func() {
+			b.Realistic().Click("#scaled >>> #far", b.At(10, 10))
+			b.Realistic().Tap("#scaled >>> #near", b.At(10, 10))
+			Expect(trustedClicks()).To(Equal("scaled:far,scaled:near"))
+		})
+
+		It("refuses a rotated frame, and says why", func() {
+			b.Realistic().WithTimeout(time.Millisecond * 60).Click("#rotated >>> #near")
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("the frame is rotated or skewed; realistic clicks can't map points through it"),
+			))
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+	})
+
 	Describe("realistic radios the page changes while they scroll into view", func() {
 		BeforeEach(func() {
 			b.Navigate(fixtureServer + "/realistic_radio_races.html")
