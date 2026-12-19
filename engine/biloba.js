@@ -1548,10 +1548,14 @@ if (!window["_biloba"]) {
     //                                measure" is no answer either way and a negated matcher must not pass on it.
     // A selector built with Locator.AllowZeroSize skips the gate: its box is read as it stands, even 0x0.
     // unmeasured is that degenerate response, or null when n can be measured (laid out, or zero-size allowed).
+    // An element with no box at all (getClientRects() is empty) also reports noBox and its computed display.
     let unmeasured = (n, s, extra) => {
         if (zeroOK(s)) return null
         let x = n.getBoundingClientRect()
-        return x.width > 0 && x.height > 0 ? null : { success: false, result: { unmeasured: Object.assign({ width: x.width, height: x.height }, extra) } }
+        if (x.width > 0 && x.height > 0) return null
+        // no box at all (display: none/contents, or inside one) is told apart from a laid-out zero-size box: AllowZeroSize would only read 0x0 at the origin
+        let noBox = n.getClientRects().length === 0 ? { noBox: true, display: getComputedStyle(n).display } : null
+        return { success: false, result: { unmeasured: Object.assign({ width: x.width, height: x.height }, noBox, extra) } }
     }
     // boundingBoxP backs BoundingBox/HaveBoundingBox: wait until the element is present AND has a
     // non-degenerate layout box (width>0 && height>0 - actually laid out, not merely in the DOM), then

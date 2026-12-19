@@ -168,7 +168,7 @@ var _ = Describe("Zero-size boxes", func() {
 
 		It("HaveBoundingBoxes", func() {
 			expectMeasured([]any{"#column", "#grip"}, b.HaveBoundingBoxes(HaveLen(2)), "#grip (selector 2 of 2) was present but had no layout box")
-			expectMeasured([]any{b.AllMatches(".frame")}, b.HaveBoundingBoxes(HaveLen(4)), "match 2 of .frame (selector 1 of 1) was present but had no layout box (width 0, height 0)")
+			expectMeasured([]any{b.AllMatches(".frame")}, b.HaveBoundingBoxes(HaveLen(4)), "match 2 of .frame (selector 1 of 1) was present but has no box of its own (display: none)")
 		})
 
 		It("HaveOffsetTopWithin / HaveOffsetLeftWithin, both forms", func() {
@@ -180,7 +180,51 @@ var _ = Describe("Zero-size boxes", func() {
 
 		It("BeInViewport", func() {
 			expectMeasured("#grip", b.BeInViewport(), alone)
-			expectMeasured("#hidden-frame", b.BeInViewport(b.Fully()), "#hidden-frame was present but had no layout box (width 0, height 0)")
+			expectMeasured("#hidden-frame", b.BeInViewport(b.Fully()), "#hidden-frame was present but has no box of its own (display: none)")
+		})
+
+		Describe("an element with no box at all", func() {
+			// display:none and display:contents have no box of their own, so AllowZeroSize would only read a
+			// 0x0 box at the origin: the message says so instead of suggesting it.
+			expectNoBox := func(selector any, m types.GomegaMatcher, display string) {
+				GinkgoHelper()
+				match, err := m.Match(selector)
+				Ω(match).Should(BeFalse())
+				Ω(err).Should(MatchError(ContainSubstring("was present but has no box of its own (display: " + display + ")")))
+				Ω(err).ShouldNot(MatchError(ContainSubstring("AllowZeroSize")))
+				Ω(err).ShouldNot(MatchError(ContainSubstring("layout box")))
+				if display == "contents" {
+					Ω(err).Should(MatchError(ContainSubstring("assert on a child")))
+				}
+			}
+
+			It("names display: contents, on either side and alone", func() {
+				expectNoBox("#column", b.Overlaps("#contents-row"), "contents")
+				expectNoBox("#contents-row", b.Overlaps("#column"), "contents")
+				expectNoBox("#contents-row", b.HaveBoundingBox(HaveField("Width", BeNumerically(">", 0))), "contents")
+				expectNoBox("#contents-row", b.BeInViewport(), "contents")
+				expectNoBox([]any{"#column", "#contents-row"}, b.HaveBoundingBoxes(HaveLen(2)), "contents")
+				expectNoBox("#contents-row", b.HaveOffsetTopWithin("#row"), "contents")
+			})
+
+			It("names display: none", func() {
+				expectNoBox("#column", b.BeAbove("#hidden-frame"), "none")
+				expectNoBox("#hidden-frame", b.BeBelow("#column"), "none")
+				expectNoBox("#hidden-frame", b.HaveBoundingBox(HaveField("Width", BeNumerically(">", 0))), "none")
+				expectNoBox([]any{"#column", "#hidden-frame"}, b.HaveBoundingBoxes(HaveLen(2)), "none")
+			})
+
+			It("does not let a negation pass on it", func() {
+				g := NewGomega(func(message string, callerSkip ...int) { Ω(message).Should(ContainSubstring("has no box of its own (display: contents)")) })
+				g.Expect("#column").NotTo(b.Overlaps("#contents-row"))
+				Ω(b.Immediate().GetBoundingBox(b.ByCSS("#contents-row").AllowZeroSize()).Width).Should(BeNumerically("==", 0))
+			})
+
+			It("still suggests AllowZeroSize for an element that is laid out with zero size", func() {
+				_, err := b.Overlaps("#grip").Match("#column")
+				Ω(err).Should(MatchError(ContainSubstring("If a zero-size box is the answer, read it through a Locator with AllowZeroSize()")))
+				Ω(err).ShouldNot(MatchError(ContainSubstring("has no box of its own")))
+			})
 		})
 
 		It("still retries under Eventually, and passes once the element lays out", func() {
@@ -212,7 +256,7 @@ var _ = Describe("Zero-size boxes", func() {
 
 		It("AllowNoMatches does not let a zero-size match through", func() {
 			b.Immediate().GetBoundingBoxes(b.AllMatches(".frame", b.AllowNoMatches()))
-			ExpectFailures(ContainSubstring("match 2 of .frame (selector 1 of 1) was present but had no layout box"))
+			ExpectFailures(ContainSubstring("match 2 of .frame (selector 1 of 1) was present but has no box of its own (display: none)"))
 		})
 
 		It("SkipZeroSize drops zero-size matches", func() {

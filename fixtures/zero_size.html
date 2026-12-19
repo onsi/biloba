@@ -15,6 +15,9 @@
     .frame { height: 20px; }
     .frame.folded { height: 0; overflow: hidden; }
     #hidden-frame { display: none; }
+    /* a table row that is display:contents has no box of its own: its cells belong to its parent */
+    #rows { position: absolute; top: 400px; left: 10px; display: flex; }
+    #contents-row { display: contents; }
   </style>
 </head>
 <body>
@@ -32,6 +35,9 @@
     <div class="frame" id="hidden-frame">hidden</div>
     <div class="frame folded" id="folded-frame">folded</div>
     <div class="frame" id="frame-4">4</div>
+  </div>
+  <div id="rows">
+    <div id="contents-row" class="row"><span id="contents-cell">cell</span></div>
   </div>
   <script>
     // unfold lays the folded frame out, and showHidden the display:none one

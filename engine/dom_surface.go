@@ -948,6 +948,19 @@ func unmeasured(err error, what func(u map[string]any) string, consequence strin
 		engineErr.Message = fmt.Sprintf("every match of %s had zero size and skipZeroSize dropped them all, so there was %s; add allowNone if no boxes is an answer", what(u), consequence)
 		return err
 	}
+	if noBox, _ := u["noBox"].(bool); noBox {
+		// no box at all: allowZeroSize() would only read a 0x0 box at the origin, so it is not suggested
+		display, _ := u["display"].(string)
+		switch display {
+		case "contents":
+			engineErr.Message = fmt.Sprintf("%s was present but has no box of its own (display: contents), so there was %s; its box belongs to its children: assert on a child, or on the structure (within/exist), instead", what(u), consequence)
+		case "none":
+			engineErr.Message = fmt.Sprintf("%s was present but has no box of its own (display: none), so there was %s", what(u), consequence)
+		default:
+			engineErr.Message = fmt.Sprintf("%s was present but has no box of its own (display: %s; an ancestor is probably not displayed), so there was %s", what(u), display, consequence)
+		}
+		return err
+	}
 	engineErr.Message = fmt.Sprintf("%s was present but had no layout box (width %g, height %g), so there was %s; if a zero-size box is the answer, read it through a locator with allowZeroSize()", what(u), numeric(u["width"]), numeric(u["height"]), consequence)
 	return err
 }

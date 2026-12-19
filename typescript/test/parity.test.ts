@@ -1310,6 +1310,28 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         await tab.locator("#column").expectGeometry("overlaps", "#rail", {negated: true, immediate: true});
       });
 
+      it("tells an element with no box at all from one laid out at zero size", async () => {
+        // display:contents and display:none have no box of their own, so allowZeroSize() is not suggested
+        const noBox = (display: string) => `was present but has no box of its own (display: ${display})`;
+        const reasonsFor = async (attempt: Promise<unknown>) => {
+          const text = await reasons(attempt);
+          expect(text).not.toContain("allowZeroSize");
+          expect(text).not.toContain("layout box");
+          return text;
+        };
+        expect(await reasonsFor(tab.locator("#column").expectGeometry("overlaps", "#contents-row", {...fast, negated: true}))).toContain(`the other element locator("#contents-row") ${noBox("contents")}`);
+        expect(await reasonsFor(tab.locator("#contents-row").expectGeometry("overlaps", "#column", {...fast, negated: true}))).toContain(`the subject locator("#contents-row") ${noBox("contents")}`);
+        expect(await reasonsFor(tab.locator("#contents-row").expectInViewport({...fast, negated: true}))).toContain(`locator("#contents-row") ${noBox("contents")}`);
+        const contents = await reasonsFor(tab.locator("#contents-row").boundingBox(fast));
+        expect(contents).toContain(noBox("contents"));
+        expect(contents).toContain("assert on a child");
+        expect(await reasonsFor(tab.expectBoundingBoxes(["#column", "#contents-row"], not(equalTo([])), fast))).toContain(`locator("#contents-row") (selector 2 of 2) ${noBox("contents")}`);
+        expect(await reasonsFor(tab.locator("#column").expectGeometry("above", "#hidden-frame", {...fast, negated: true}))).toContain(`the other element locator("#hidden-frame") ${noBox("none")}`);
+        expect(await reasonsFor(tab.locator("#hidden-frame").boundingBox(fast))).toContain(noBox("none"));
+        // laid out at zero size still gets the hint
+        expect(await reasons(tab.locator("#grip").boundingBox(fast))).toContain("if a zero-size box is the answer, read it through a locator with allowZeroSize()");
+      });
+
       it("lets an allMatches slot match nothing with allowNone", async () => {
         expect(await tab.boundingBoxes(["#column", allMatches(".card", {allowNone: true})], {immediate: true})).toHaveLength(1);
         await tab.expectBoundingBoxes([allMatches(".card", {allowNone: true})], equalTo([]), {immediate: true});

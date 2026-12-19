@@ -293,8 +293,20 @@ func unmeasuredOf(r *bilobaJSResponse) map[string]any {
 	return nil
 }
 
-// noLayoutBox says that what had no layout box to measure, with the box biloba.js read.
+// noLayoutBox says that what had no layout box to measure, with the box biloba.js read.  An element with no
+// box at all (display: none or contents, or inside one) is told apart from one laid out at zero size: only
+// the latter is advised to read through AllowZeroSize, which would give the former a 0x0 box at the origin.
 func noLayoutBox(what string, u map[string]any, consequence string) string {
+	if noBox, _ := u["noBox"].(bool); noBox {
+		display, _ := u["display"].(string)
+		switch display {
+		case "contents":
+			return fmt.Sprintf("%s was present but has no box of its own (display: contents), so there was %s.  Its box belongs to its children: assert on a child, or on the structure (Within/Exist), instead.", what, consequence)
+		case "none":
+			return fmt.Sprintf("%s was present but has no box of its own (display: none), so there was %s.", what, consequence)
+		}
+		return fmt.Sprintf("%s was present but has no box of its own (display: %s; an ancestor is probably not displayed), so there was %s.", what, display, consequence)
+	}
 	return fmt.Sprintf("%s was present but had no layout box (width %g, height %g), so there was %s.  If a zero-size box is the answer, read it through a Locator with AllowZeroSize().", what, toFloat64(u["width"]), toFloat64(u["height"]), consequence)
 }
 

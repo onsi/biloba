@@ -386,6 +386,8 @@ await session.locator("#tab").expectGeometry("overlaps", grip, {negated: true});
 const [column, gripBox, ...tabs] = await session.boundingBoxes(["#column", grip, allMatches("#rail .tab")]);
 ```
 
+`allowZeroSize()` is for elements that are laid out with zero width or height, not for elements with no box at all (`display: none`, or `display: contents`, whose box belongs to its children): it would only read a 0×0 box at the origin, and a negated assertion would pass on that without measuring anything.  Such an element is reported as `the other element locator("tr.row") was present but has no box of its own (display: contents), so there was nothing to compare`, with no `allowZeroSize()` hint; assert on a child, or on the structure with `within`/`expectExists`, instead.
+
 `allowZeroSize()` is honoured by `boundingBox`, `expectBoundingBox`, each slot of `boundingBoxes`/`expectBoundingBoxes`, either side of the pairwise reads (`relativeBoxes`, `gapBetween`, `expectGeometry`, `expectAbove`...`expectOverlaps`, `expectRelativeBoxes`, `expectGapBetween`) and of `offsetWithin`/`expectOffsetWithin`, and `expectInViewport`.  Every other method rejects it with `INVALID_ARGUMENT` at once, naming the locator; so does `skipZeroSize` on an `allowZeroSize()` locator.
 
 To assert that two elements share a style, `expectSameComputedStyleAs()` reads the named properties on both in one snippet, trims surrounding whitespace, and polls until every property agrees.  On a timeout, `observed` holds each property's `{subject, other}` values and the trajectory's retry reason lists the ones that differ:
