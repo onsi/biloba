@@ -27,11 +27,14 @@ jobs:
         include:
           - name: default chrome-headless-shell
             high_fidelity: ""
+            skip_packages: ""
           - name: high-fidelity headless
             high_fidelity: "true"
+            skip_packages: engine,cmd/bilobad
     name: Test (${{ matrix.name }})
     env:
       BILOBA_TEST_HIGH_FIDELITY: ${{ matrix.high_fidelity }}
+      SKIP_PACKAGES: ${{ matrix.skip_packages }}
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-go@v7
@@ -67,7 +70,9 @@ jobs:
     # which Chrome's sandbox needs to start. Relax it so Chrome can launch with the sandbox intact.
     # https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md
     - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=8m
+    # The engine and bilobad suites always run chrome-headless-shell whatever BILOBA_TEST_HIGH_FIDELITY
+    # says, so the default lane covers them and the high-fidelity lane skips the shell download they would trigger.
+    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --skip-package="$SKIP_PACKAGES" --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=8m
 
   notify:
     needs: test

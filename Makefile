@@ -55,10 +55,11 @@ test-no-browser:
 	$(GINKGO) -p --randomize-all --label-filter=no-browser . ./engine
 
 ## test-all: both fidelity lanes CI runs - the default headless-shell lane, then the full ("new")
-## headless google-chrome lane. Run before changes that touch tab/Chrome lifecycle.
+## headless google-chrome lane. Run before changes that touch tab/Chrome lifecycle. The second lane skips the
+## engine and bilobad suites: they run chrome-headless-shell whatever BILOBA_TEST_HIGH_FIDELITY says.
 test-all:
 	$(GINKGO) -r -p --randomize-all --randomize-suites
-	BILOBA_TEST_HIGH_FIDELITY=true $(GINKGO) -r -p --randomize-all --randomize-suites
+	BILOBA_TEST_HIGH_FIDELITY=true $(GINKGO) -r --skip-package=engine,cmd/bilobad -p --randomize-all --randomize-suites
 
 ## driver-test: Go driver packages and TypeScript unit coverage.
 ## Deliberately does NOT regenerate anything: `go generate ./engine` here would silently repair the

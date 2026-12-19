@@ -98,7 +98,9 @@ jobs:
     # ConnectToChrome's retry/backoff; the one-time full google-chrome launch gets a roomier
     # WSURLReadTimeout (see SpinUpChrome) since a cold runner can take >20s to expose DevTools.
     # --timeout under -r is one budget for the whole run (compile and every suite), and this lane needs ~8m of it, so 15m.
-    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=15m
+    # The engine and bilobad suites always run chrome-headless-shell whatever BILOBA_TEST_HIGH_FIDELITY
+    # says, so the default lane covers them and this one skips the shell download they would trigger.
+    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --skip-package=engine,cmd/bilobad --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=15m
 
   driver:
     runs-on: ubuntu-latest
