@@ -2530,15 +2530,54 @@ Eventually(b).Should(b.HaveNothingFocused())      // assert that nothing does
 
 `b.Blur` is handy for firing commit-on-blur handlers after a `SetValue` - `b.SetValue("#name", "New"); b.Blur("#name")` - since `SetValue` no longer blurs text inputs for you.  A blur event only fires if the element is actually focused; `SetValue` leaves the text input focused, so that pairing works.
 
-Bare `ScrollIntoView` delegates to the browser's native `scrollIntoView()`.  Two `ScrollOption`s take control of the scroll when you need it — this is the deterministic, *instant* middle ground between the no-scroll fast track and the full `Realistic()` scroll:
+Bare `ScrollIntoView` delegates to the browser's native `scrollIntoView()`, which scrolls every scrollable ancestor until the element is in view.  `ScrollOption`s take control of the scroll when you need it — this is the deterministic, *instant* middle ground between the no-scroll fast track and the full `Realistic()` scroll:
 
 ```go
 b.ScrollIntoView("#row", b.WithinScroller(".virtual-list"))   // scroll a specific container, not the nearest ancestor
 b.ScrollIntoView("#section", b.AtTopOffset(96))               // land the target 96px below the container top
 b.ScrollIntoView("#section", b.WithinScroller(".pane"), b.AtTopOffset(96))
+b.ScrollIntoView("#row", b.Centered())                        // center it vertically
+b.ScrollIntoView("#thumb", b.Aligned(biloba.ScrollNearest, biloba.ScrollCenter))   // center it horizontally; move vertically only if it is out of view
 ```
 
-`b.WithinScroller(container)` scrolls the given container (any CSS/XPath/Locator) rather than letting the browser pick; `b.AtTopOffset(px)` lands the target `px` pixels below the container's top edge instead of flush against it — the "clear the sticky header" case.  Options work in the matcher form too (`Eventually("#section").Should(b.ScrollIntoView(b.AtTopOffset(96)))`).  It pairs naturally with [`b.BeInViewport()`](#geometry) as the assertion half.  This is a good-enough, occlusion-*un*aware scroll; when you need the animated, hit-tested version, drop to [realistic interactions](#realistic-interactions).
+`b.WithinScroller(container)` scrolls the given container (any CSS/XPath/Locator) rather than letting the browser pick; `b.AtTopOffset(px)` lands the target `px` pixels below the container's top edge instead of flush against it — the "clear the sticky header" case.
+
+`b.Aligned(block, inline)` says where the element lands on each axis, with the values of the DOM's `scrollIntoView({block, inline})`: `biloba.ScrollStart`, `biloba.ScrollCenter`, `biloba.ScrollEnd`, and `biloba.ScrollNearest` (scroll as little as it takes, and not at all if the element is already in view).  `block` is the vertical axis and `inline` the horizontal one.  `b.Centered()` is shorthand for `b.Aligned(biloba.ScrollCenter, biloba.ScrollNearest)`.  Without `WithinScroller` an alignment goes to the browser's own `scrollIntoView`, so it still scrolls every scrollable ancestor: a bar inside a card body that scrolls itself, inside a scrolling page, ends up centered in both.  With `WithinScroller` Biloba aligns the element against that one container, on both axes, and leaves everything else where it is.  An alignment and `AtTopOffset` say contradictory things, so combining them fails the spec at once.
+
+Options work in the matcher form too (`Eventually("#section").Should(b.ScrollIntoView(b.AtTopOffset(96)))`).  Every one of these scrolls is instant, even on a page whose CSS sets `scroll-behavior: smooth`, so the element is where it was sent as soon as `ScrollIntoView` returns.  It pairs naturally with [`b.BeInViewport()`](#geometry) as the assertion half.  This is a good-enough, occlusion-*un*aware scroll; when you need the animated, hit-tested version, drop to [realistic interactions](#realistic-interactions).
+
+### Scrolling an Element
+
+To put a scroller at a given position, or move it by an amount, use `b.ScrollTo` and `b.ScrollBy` instead of writing `scrollTop` from JavaScript:
+
+```go
+b.ScrollTo(".scroller", b.ScrollTop(400))                 // scrollTop = 400
+b.ScrollTo(".gallery", b.ScrollLeft(biloba.ScrollMax))    // all the way to the right
+b.ScrollTo(".pane", b.ScrollLeft(0), b.ScrollTop(0))      // both axes
+b.ScrollTo(".picker__list", b.ScrollTop(biloba.ScrollMax)) // to the bottom
+b.ScrollBy(".scroller", 0, 40)                            // scrollTop += 40
+b.ScrollBy(".scroller", 0, -150)                          // negative deltas scroll up (and left)
+```
+
+`ScrollTo` takes the axes you want to set, `b.ScrollTop(y)` and `b.ScrollLeft(x)`, and leaves an axis you don't name where it is.  It needs at least one.  `biloba.ScrollMax` scrolls to the end of that axis: it is a large number that the browser clamps to the furthest offset it can reach, as it clamps any target past the end, so `b.ScrollTop(biloba.ScrollMax)` does what `scrollTop = scrollHeight` does.  `ScrollBy(selector, dx, dy)` moves both axes by the deltas you give.
+
+The `html` element is the page, as it is for [`b.GetScrollOffset`](#geometry): `b.ScrollTo("html", b.ScrollTop(400))` is `window.scrollTo(0, 400)`, and `b.ScrollBy("html", 0, 200)` is `window.scrollBy(0, 200)`.
+
+Both write the scroll position instantly, whatever the page's CSS `scroll-behavior` says, and return as soon as the write is done.  The page's `scroll` event fires on its own a frame later.  Biloba does not wait for it, so a spec that needs the page to have handled the scroll waits for whatever the handler does, the usual way:
+
+```go
+b.ScrollBy(".scroller", 0, 300)
+Eventually("#reading-anchor").Should(b.HaveInnerText("Chapter 2"))
+```
+
+`ScrollTo` and `ScrollBy` are dual methods.  The fully-applied form polls until the element is present, then writes (`Immediate()`, `WithTimeout()`, and the other knobs apply as usual), and dropping the selector gives you a matcher:
+
+```go
+Eventually(".scroller").Should(b.ScrollTo(b.ScrollTop(0)))
+Eventually(".scroller").Should(b.ScrollBy(0, 40))
+```
+
+Finding the element and writing to it happen in one atomic step in the browser, so an attempt that doesn't find the element writes nothing: only the attempt that succeeds scrolls, and a poll scrolls once.  Like the other DOM methods, they reach into same-origin iframes through `>>>` and work on a [frame handle](#working-with-cross-origin-iframes).
 
 `Hover` is, like `Click`, a pragmatic simulation: it synchronously dispatches the pointer/mouse events associated with hovering (`pointerover`, `mouseover`, `pointerenter`, `mouseenter`, `mousemove`).  This triggers JavaScript hover handlers - for example a menu that opens on `mouseenter` - but it does **not** activate CSS `:hover` styling, which only responds to a real pointer.  If you need to exercise CSS `:hover`, use [realistic interactions](#realistic-interactions) (or drop down to chromedp's input domain yourself).
 

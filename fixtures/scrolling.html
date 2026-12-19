@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+<title>Scrolling</title>
+<style>
+  /* Every scroller here is smooth, as Pedagogue's production .scroller is: a scroll that honored CSS
+     would still be animating when Biloba's call returned. */
+  html { scroll-behavior: smooth; }
+  body { margin: 0; height: 3000px; width: 3000px; }
+  .scroller { position: absolute; top: 20px; left: 20px; width: 300px; height: 200px; overflow: auto; scroll-behavior: smooth; border: 5px solid black; }
+  .scroller .content { position: relative; width: 1000px; height: 1500px; }
+  #target { position: absolute; top: 600px; left: 500px; width: 40px; height: 40px; background: teal; }
+  #card { position: absolute; top: 900px; left: 10px; width: 200px; }
+  #card-body { height: 100px; overflow: auto; scroll-behavior: smooth; }
+  #card-body .content { position: relative; height: 600px; }
+  #bar { position: absolute; top: 400px; left: 0; width: 100px; height: 20px; background: orange; }
+  .gallery { position: absolute; top: 260px; left: 20px; width: 300px; height: 80px; overflow-x: auto; overflow-y: hidden; scroll-behavior: smooth; white-space: nowrap; }
+  .gallery .thumb { display: inline-block; width: 100px; height: 60px; background: #ccc; margin-right: 10px; }
+  #page-target { position: absolute; top: 2000px; left: 1500px; width: 50px; height: 50px; background: purple; }
+</style>
+</head>
+<body>
+<div class="scroller" id="scroller">
+  <div class="content">
+    <div id="target"></div>
+    <div id="card"><div id="card-body"><div class="content"><div id="bar"></div></div></div></div>
+  </div>
+</div>
+<div class="gallery" id="gallery">
+  <span class="thumb"></span><span class="thumb"></span><span class="thumb"></span><span class="thumb"></span><span class="thumb" id="thumb-5"></span><span class="thumb"></span><span class="thumb"></span><span class="thumb"></span>
+</div>
+<div id="page-target"></div>
+<script>
+  // window.scrolled names each element whose scroll event has fired ("document" for the page).
+  window.scrolled = {}
+  let record = (name) => () => { window.scrolled[name] = true }
+  document.addEventListener("scroll", record("document"))
+  for (let id of ["scroller", "card-body", "gallery"]) document.getElementById(id).addEventListener("scroll", record(id))
+  // ?late adds #late-scroller after a moment, for the polling specs.
+  if (new URLSearchParams(location.search).has("late")) {
+    setTimeout(() => {
+      let late = document.createElement("div")
+      late.id = "late-scroller"
+      late.className = "scroller"
+      late.innerHTML = '<div class="content"></div>'
+      document.body.appendChild(late)
+    }, 150)
+  }
+</script>
+</body>
+</html>

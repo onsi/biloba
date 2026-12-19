@@ -182,7 +182,7 @@ func tsType(owner reflect.Type, field reflect.StructField) string {
 	if owner == reflect.TypeFor[protocol.WireDOMOperation]() {
 		switch field.Name {
 		case "Kind":
-			return `"TEXT" | "TEXTS" | "CLASSES" | "CLASSES_FOR_EACH" | "DISTINCT_ATTRIBUTE_COUNT" | "ATTRIBUTES" | "ATTRIBUTES_FOR_EACH" | "JSON_ATTRIBUTE" | "PROPERTIES" | "PROPERTIES_FOR_EACH" | "PROPERTY_FOR_EACH" | "VALUES" | "STATE" | "ALL_STATE" | "SET_PROPERTY" | "FOCUS" | "BLUR" | "HOVER" | "TYPE" | "SEND_KEYS" | "CLICK" | "CLICK_EACH" | "TAP" | "DRAG" | "SCROLL_INTO_VIEW" | "SCROLL_WHEEL" | "SELECT" | "CLEAR_SELECTION" | "INVOKE_METHOD" | "INVOKE_FUNCTION" | "INVOKE_METHOD_FOR_EACH" | "INVOKE_FUNCTION_FOR_EACH" | "BOUNDING_BOX" | "SCROLL_OFFSET" | "OFFSET_WITHIN" | "RELATIVE_BOXES" | "GEOMETRY_RELATION" | "GAP_BETWEEN" | "IN_VIEWPORT" | "DOCUMENT_ORDER" | "COMPUTED_STYLE" | "COMPUTED_STYLE_NUMBER" | "NORMALIZE_COLOR" | "POINTER_MOVE" | "POINTER_MOVE_TO_ELEMENT" | "POINTER_DOWN" | "POINTER_UP" | "VALUE_LABELS" | "BOUNDING_BOXES" | "SAME_COMPUTED_STYLE"`
+			return `"TEXT" | "TEXTS" | "CLASSES" | "CLASSES_FOR_EACH" | "DISTINCT_ATTRIBUTE_COUNT" | "ATTRIBUTES" | "ATTRIBUTES_FOR_EACH" | "JSON_ATTRIBUTE" | "PROPERTIES" | "PROPERTIES_FOR_EACH" | "PROPERTY_FOR_EACH" | "VALUES" | "STATE" | "ALL_STATE" | "SET_PROPERTY" | "FOCUS" | "BLUR" | "HOVER" | "TYPE" | "SEND_KEYS" | "CLICK" | "CLICK_EACH" | "TAP" | "DRAG" | "SCROLL_INTO_VIEW" | "SCROLL_WHEEL" | "SCROLL_TO" | "SCROLL_BY" | "SELECT" | "CLEAR_SELECTION" | "INVOKE_METHOD" | "INVOKE_FUNCTION" | "INVOKE_METHOD_FOR_EACH" | "INVOKE_FUNCTION_FOR_EACH" | "BOUNDING_BOX" | "SCROLL_OFFSET" | "OFFSET_WITHIN" | "RELATIVE_BOXES" | "GEOMETRY_RELATION" | "GAP_BETWEEN" | "IN_VIEWPORT" | "DOCUMENT_ORDER" | "COMPUTED_STYLE" | "COMPUTED_STYLE_NUMBER" | "NORMALIZE_COLOR" | "POINTER_MOVE" | "POINTER_MOVE_TO_ELEMENT" | "POINTER_DOWN" | "POINTER_UP" | "VALUE_LABELS" | "BOUNDING_BOXES" | "SAME_COMPUTED_STYLE"`
 		case "TextMode":
 			return `"INNER_TEXT" | "TEXT_CONTENT" | "NORMALIZED_TEXT"`
 		case "Button":
@@ -195,6 +195,8 @@ func tsType(owner reflect.Type, field reflect.StructField) string {
 			return `"above" | "below" | "leftOf" | "rightOf" | "encloses" | "overlaps"`
 		case "PointerType":
 			return `"mouse" | "pen"`
+		case "Block", "Inline":
+			return `"start" | "center" | "end" | "nearest"`
 		}
 	}
 	if owner == reflect.TypeFor[protocol.WireScreencastOptions]() && field.Name == "Format" {

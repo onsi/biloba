@@ -393,9 +393,25 @@ export interface ScreencastRecording {
 }
 export interface KeyboardOptions extends WaitOptions {modifiers?: readonly Modifier[] | undefined}
 export interface WindowKeyboardOptions extends CancellationOptions {modifiers?: readonly Modifier[] | undefined}
+/** Where scrollIntoView() puts the element on one axis, as the DOM's scrollIntoView({block, inline}) does. */
+export type ScrollAlignment = "start" | "center" | "end" | "nearest";
 export interface ScrollIntoViewOptions extends WaitOptions {
   within?: Locator | string | undefined;
   topOffset?: number | undefined;
+  /** The vertical alignment; "start" when only inline is given. Cannot be combined with topOffset. */
+  block?: ScrollAlignment | undefined;
+  /** The horizontal alignment; "nearest" when only block is given. Cannot be combined with topOffset. */
+  inline?: ScrollAlignment | undefined;
+}
+/** The scroll position scrollTo() writes.  An axis left out is not touched; "max" scrolls to the end of that axis. */
+export interface ScrollToOptions extends WaitOptions {
+  left?: number | "max" | undefined;
+  top?: number | "max" | undefined;
+}
+/** How far scrollBy() scrolls: positive left scrolls right, positive top scrolls down.  An axis left out does not move. */
+export interface ScrollByOptions extends WaitOptions {
+  left?: number | undefined;
+  top?: number | undefined;
 }
 // Type aliases rather than interfaces: these are plain readonly records that come straight off the
 // wire, and the natural thing to write with one is expectBoundingBox(equalTo(await box())).  An
@@ -698,6 +714,10 @@ export interface Locator {
   dragTo(target: Locator | string, options?: WaitOptions): Promise<void>;
   scrollIntoView(options?: ScrollIntoViewOptions): Promise<void>;
   scrollWheel(deltaX: number, deltaY: number, options?: WaitOptions): Promise<void>;
+  /** Sets the element's scroll position, instantly, without waiting for the scroll event. "html" is the page. */
+  scrollTo(options: ScrollToOptions): Promise<void>;
+  /** Scrolls the element by an offset, instantly, without waiting for the scroll event. "html" is the page. */
+  scrollBy(options: ScrollByOptions): Promise<void>;
   selectText(options?: WaitOptions & {substring?: string | undefined; occurrence?: number | undefined}): Promise<void>;
   selectRange(start: number, end: number, options?: WaitOptions): Promise<void>;
   setProperty(name: string, value: SerializableValue, options?: WaitOptions): Promise<void>;

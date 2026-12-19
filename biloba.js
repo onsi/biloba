@@ -555,23 +555,39 @@ if (!window["_biloba"]) {
         n.dispatchEvent(new MouseEvent('mousemove', opts))
         return r()
     })
-    b.scrollIntoView = one(n => { n.scrollIntoView(); return r() })
-    // scrollIntoViewP backs ScrollIntoView: with no options it delegates to the native
-    // n.scrollIntoView().  Given a container (WithinScroller) it scrolls THAT element; given a top
-    // offset (AtTopOffset) it lands the target `offset` CSS pixels below the scroller's top edge
-    // (the "under the sticky header" case) rather than flush at the top.  Instant - no smooth scroll,
-    // no stability wait; that is the deliberate fast-track tradeoff.  Like other actions a missing
-    // target is a fast-fail error (one()); a requested-but-absent container reports {success:false} so
-    // the poll keeps waiting.
-    b.scrollIntoViewP = one((n, opts) => {
-        opts = opts || {}
+    // Every scroll below is instant ({behavior: "instant"}), whatever CSS scroll-behavior the page sets:
+    // a smooth scroll would still be animating when the call returned.
+    b.scrollIntoView = one(n => { n.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" }); return r() })
+    let alignments = ["start", "center", "end", "nearest"]
+    // alignDelta is how far a scroller must move on one axis to put the element's [lo, hi] span at
+    // `align` within the scroller's visible [clo, chi] span - scrollIntoView's arithmetic, for one container.
+    let alignDelta = (align, lo, hi, clo, chi) => {
+        let size = hi - lo, csize = chi - clo
+        if (align == "start") return lo - clo
+        if (align == "end") return hi - chi
+        if (align == "center") return (lo + hi) / 2 - (clo + chi) / 2
+        if (lo >= clo && hi <= chi) return 0
+        if (lo < clo && hi > chi) return 0
+        return ((lo < clo) == (size <= csize)) ? lo - clo : hi - chi
+    }
+    // scrollIntoViewP backs ScrollIntoView.  With no options it calls the native n.scrollIntoView(), which
+    // scrolls every scrollable ancestor; block/inline pass straight through to it.  Given a container
+    // (WithinScroller) it scrolls THAT element: to block/inline on both axes when an alignment was asked
+    // for, otherwise its top edge (offset CSS pixels below the scroller's top with AtTopOffset - the
+    // "under the sticky header" case).  An offset with no container scrolls the nearest scrollable
+    // ancestor.  An alignment and an offset together are refused.  No stability wait; that is the
+    // deliberate fast-track tradeoff.  Like other actions a missing target is a fast-fail error (one()); a
+    // requested-but-absent container reports {success:false} so the poll keeps waiting.
+    let scrollIntoViewOne = one((n, opts) => {
         let hasOffset = !!opts.hasOffset, offset = opts.offset || 0
+        let aligned = opts.block != null || opts.inline != null
+        let block = opts.block || "start", inline = opts.inline || "nearest"
         let scroller
         if (opts.container) {
             scroller = sel(opts.container)
             if (!scroller) return { success: false }
         } else if (!hasOffset) {
-            n.scrollIntoView()
+            n.scrollIntoView({ block, inline, behavior: "instant" })
             return r()
         } else {
             let scrollable = (el) => { let s = getComputedStyle(el); return /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight }
@@ -580,10 +596,43 @@ if (!window["_biloba"]) {
             scroller = (el && scrollable(el)) ? el : document.scrollingElement
         }
         let isRoot = scroller === document.scrollingElement || scroller === document.documentElement || scroller === document.body
-        let base = isRoot ? 0 : scroller.getBoundingClientRect().top
-        scroller.scrollTop = scroller.scrollTop + (n.getBoundingClientRect().top - base) - offset
+        let e = n.getBoundingClientRect()
+        if (!aligned) {
+            let base = isRoot ? 0 : scroller.getBoundingClientRect().top
+            scroller.scrollTo({ top: scroller.scrollTop + (e.top - base) - offset, behavior: "instant" })
+            return r()
+        }
+        let c = scroller.getBoundingClientRect()
+        let top = isRoot ? 0 : c.top + scroller.clientTop, left = isRoot ? 0 : c.left + scroller.clientLeft
+        let height = isRoot ? document.documentElement.clientHeight : scroller.clientHeight, width = isRoot ? document.documentElement.clientWidth : scroller.clientWidth
+        scroller.scrollTo({
+            top: scroller.scrollTop + alignDelta(block, e.top, e.bottom, top, top + height),
+            left: scroller.scrollLeft + alignDelta(inline, e.left, e.right, left, left + width),
+            behavior: "instant",
+        })
         return r()
     })
+    b.scrollIntoViewP = (s, opts) => {
+        opts = opts || {}
+        for (let axis of ["block", "inline"]) {
+            if (opts[axis] != null && !alignments.includes(opts[axis])) refuseArgument(`${axis} must be one of start, center, end, or nearest, got ${JSON.stringify(opts[axis])}`)
+        }
+        if ((opts.block != null || opts.inline != null) && opts.hasOffset) refuseArgument("an alignment cannot be combined with a top offset")
+        return scrollIntoViewOne(s, opts)
+    }
+    // scrollToP and scrollByP back ScrollTo/ScrollBy: one instant write to the element's own scroll
+    // position, and nothing else - no wait for the scroll event it queues.  An axis given as null is left
+    // where it is; a target past the end is clamped to the end (ScrollMax), as the browser clamps it.  The
+    // write is the last thing the handler does, so an attempt that writes always succeeds: a poll never
+    // writes twice.  "html" is the page (document.scrollingElement in standards mode), as for scrollOffsetP.
+    b.scrollToP = one((n, left, top) => {
+        let o = { behavior: "instant" }
+        if (left != null) o.left = Math.min(left, n.scrollWidth)
+        if (top != null) o.top = Math.min(top, n.scrollHeight)
+        n.scrollTo(o)
+        return r()
+    })
+    b.scrollByP = one((n, dx, dy) => { n.scrollBy({ left: dx || 0, top: dy || 0, behavior: "instant" }); return r() })
     // dispatchSelection points window.getSelection() at range and fires mouseup on n so
     // selection-driven UIs (floating "highlight → menu" toolbars and the like) react.  selectionchange
     // fires automatically off the getSelection() mutation; the mouseup is the pragmatic touch that

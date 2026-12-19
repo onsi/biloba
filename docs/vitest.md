@@ -421,6 +421,34 @@ await session.sendKeys("k", {modifiers: ["Meta"]});   // a hotkey handled at the
 
 A key sent with `Control`, `Alt`, or `Meta` held is a shortcut, as it is in Chrome: it fires `keydown` and `keyup` but no `keypress`, and no text is typed.  `type("a", {modifiers: ["Meta"]})` leaves the input's value alone.  `Shift` alone still types.  As on a real keyboard, a page that cancels a key's `keydown` sees no `keypress` and nothing is typed for that key.  `Alt` behaves this way on every platform: Biloba encodes keys for a fixed US layout and does not model the characters Option produces on macOS, so to type one, send the character itself.
 
+#### Scrolling
+
+`scrollIntoView()` brings an element into view.  With no options it calls the browser's own `scrollIntoView()`, which scrolls every scrollable ancestor.  `block` and `inline` take the DOM's values (`"start"`, `"center"`, `"end"`, `"nearest"`) and pass through to it; `within` names one container to scroll instead, and `topOffset` lands the element that many pixels below that container's top edge:
+
+```ts
+await session.locator("#row").scrollIntoView({block: "center"});
+await session.locator("#thumb").scrollIntoView({block: "nearest", inline: "center"});
+await session.locator("#row").scrollIntoView({within: ".pane", block: "center", inline: "center"});   // aligned against .pane on both axes
+await session.locator("#section").scrollIntoView({topOffset: 96});
+```
+
+With `within`, Biloba aligns the element against that container on both axes and moves nothing else.  An alignment and `topOffset` cannot be combined: that fails at once with `INVALID_ARGUMENT`.
+
+To put a scroller at a position, or move it by an amount, use `scrollTo()` and `scrollBy()` instead of writing `scrollTop` from `evaluate()`:
+
+```ts
+await session.locator(".scroller").scrollTo({top: 400});         // scrollTop = 400; scrollLeft is not touched
+await session.locator(".gallery").scrollTo({left: "max"});       // all the way to the right
+await session.locator(".picker__list").scrollTo({top: "max"});   // to the bottom
+await session.locator(".scroller").scrollBy({top: 40});          // scrollTop += 40
+await session.locator(".scroller").scrollBy({top: -150});
+await session.locator("html").scrollTo({top: 400});              // the page: window.scrollTo(0, 400)
+```
+
+An axis you leave out is not touched; `scrollTo()` needs at least one.  `"max"` scrolls to the end of that axis, as `scrollTop = scrollHeight` does.  The `html` element is the page, as it is for `scrollOffset()`.  The Go client's `ScrollTo` works the same way, with `b.ScrollTop(y)` and `b.ScrollLeft(x)` for the axes; its `ScrollBy(selector, dx, dy)` always takes both deltas.
+
+Every scroll here is instant, even on a page whose CSS sets `scroll-behavior: smooth`, and the call resolves as soon as the write is done.  The page's `scroll` event fires on its own a frame later, and Biloba does not wait for it: wait for whatever the page's scroll handler does, with an `expect...` call.  Like other actions they poll until the element is present (`{immediate: true}` and the other options apply), and only the attempt that finds the element writes, so a poll scrolls once.
+
 An assertion resolves to an `AssertionResult` describing how it got there, which is occasionally useful and always available:
 
 ```ts

@@ -102,7 +102,8 @@ Eventually("#dashboard-root").Should(b.Exist())     // proves the navigation lan
 | A relative to B | `b.BeAbove` / `BeBelow` / `BeLeftOf` / `BeRightOf` / `b.Encloses` / `b.Overlaps`; numeric `b.GetGapBetween(a,b)` → `BoxDelta`; three or more boxes in one read `b.GetBoundingBoxes(a, b, c)` / `b.HaveBoundingBoxes(…)` |
 | on screen / document order | `b.BeInViewport()` (partial; `b.BeInViewport(b.Fully())` = whole box) / `b.BePrecededBy` / `b.BeFollowedBy` |
 | computed style | `b.HaveComputedStyle(prop, …)` / `b.HaveComputedStyleNumeric(prop, …)`; color across syntaxes `b.HaveComputedStyle(prop, b.MatchColor("var(--tok)"))`; getters `b.GetComputedStyle`/`GetComputedStyleNumeric`/`NormalizeColor`; two elements agree `b.HaveSameComputedStyleAs(other, props...)`; a pseudo-element `b.ByCSS("#card").PseudoElement("::before")` as the selector of any of these (and nothing else) |
-| scroll a target into view (instant) | `b.ScrollIntoView(sel)` — options `b.WithinScroller(container)`, `b.AtTopOffset(px)` |
+| scroll a target into view (instant) | `b.ScrollIntoView(sel)` — options `b.WithinScroller(container)`, `b.AtTopOffset(px)`, `b.Centered()`, `b.Aligned(block, inline)` (`biloba.ScrollStart`/`ScrollCenter`/`ScrollEnd`/`ScrollNearest`) |
+| set / move a scroll position (instant) | `b.ScrollTo(sel, b.ScrollTop(y))` (`b.ScrollLeft(x)`; an axis left out is untouched; `biloba.ScrollMax` = the end) / `b.ScrollBy(sel, dx, dy)`; `"html"` is the page. Not `scrollTop +=` in `b.Run` |
 | an arbitrary JS expression | `Eventually(expr).Should(b.EvaluateTo(matcher))` |
 | it still *looks* like this | `b.HaveScreenshot("name")` against a committed baseline → `visual-assertions` |
 
@@ -182,6 +183,9 @@ b.Focus(sel); b.Blur(sel); b.Hover(sel)           // Hover fires pointer events,
 b.BlurFocused()                                   // blur whatever has focus; a no-op when nothing does (one-shot, no knobs)
 Eventually(b).Should(b.HaveNothingFocused())      // activeElement is null or <body>; a focused <iframe> counts as something
 b.ScrollIntoView(sel, b.AtTopOffset(96))          // also b.WithinScroller(container)
+b.ScrollIntoView(sel, b.Centered())               // block center, inline nearest; b.Aligned(block, inline) for others
+b.ScrollTo(".scroller", b.ScrollTop(400))         // b.ScrollLeft(x) too; biloba.ScrollMax = the end; "html" = the page
+b.ScrollBy(".scroller", 0, -150)                  // instant; neither waits for the page's scroll event
 b.Type(sel, "abc"); b.Type(sel, biloba.Keys.Enter)// real keystrokes — SetValue does NOT type
 b.Type("textarea", biloba.Keys.Enter, b.Shift())  // Shift-Enter — modifiers work on the keyboard too
 ```
@@ -330,7 +334,7 @@ Eventually(b.Run).WithArguments(`document.querySelectorAll(".card").length`).Sho
 
 **To pass Go values into the script, use `b.JSFunc("(sel, n) => ...").Invoke(sel, n)`**: it JSON-encodes the arguments, whereas `b.Run`'s extra argument is a decode target, and a script built with `%q` or `+` is not escaped for JavaScript (Go's `%q` is not JS escaping). `Eventually(b.Run).WithArguments(b.JSFunc(...).Invoke(...))` polls it. Or poll a closure that returns the decoded value. **A poll that spans a navigation** (a click that loads a new page, say) polls `b.RunErr` instead: `b.Run` fails the spec on any error, including the transient `Inspected target navigated or closed`, while `Eventually(b.RunErr).WithArguments(expr)` retries it.
 
-**Don't hand-roll `getBoundingClientRect`/`scrollTop` through `b.Run`** — the geometry getters (`b.GetBoundingBox`/`GetScrollOffset`/`GetOffsetTopWithin` + `Have*` matchers) wait for layout before reading; relational layout has the pairwise matchers, `b.GetGapBetween`, and `b.GetBoundingBoxes` for three or more; on-screen-ness `b.BeInViewport()`; document order `b.BePrecededBy`/`BeFollowedBy`; computed style `b.GetComputedStyle`, and `b.HaveSameComputedStyleAs(other, props...)` to compare two elements in one read. → `api`
+**Don't hand-roll `getBoundingClientRect`/`scrollTop` through `b.Run`** — to write a scroll position use `b.ScrollTo`/`b.ScrollBy` (instant whatever the CSS `scroll-behavior`, and they return without waiting for the `scroll` event, so wait for what the page's handler does); to read one, the geometry getters (`b.GetBoundingBox`/`GetScrollOffset`/`GetOffsetTopWithin` + `Have*` matchers) wait for layout before reading; relational layout has the pairwise matchers, `b.GetGapBetween`, and `b.GetBoundingBoxes` for three or more; on-screen-ness `b.BeInViewport()`; document order `b.BePrecededBy`/`BeFollowedBy`; computed style `b.GetComputedStyle`, and `b.HaveSameComputedStyleAs(other, props...)` to compare two elements in one read. → `api`
 
 ## The app-state barrier: `b.GetJSValue`
 

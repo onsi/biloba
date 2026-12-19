@@ -128,7 +128,9 @@ func (b *Biloba) pointerInteraction(verb, matcherMessage string, args []any, act
 	return matcher
 }
 ```
-`SetValue`/`SetProperty`/`DragTo`/`ScrollWheel`/`Focus`/`Blur` etc. follow the same fork directly in `dom.go`. `HaveProperty(property, expected ...any)` (existence-only vs value-matching) is a pure matcher, so it has no fork.
+`SetValue`/`SetProperty`/`DragTo`/`ScrollWheel`/`ScrollTo`/`ScrollBy`/`Focus`/`Blur` etc. follow the same fork directly in `dom.go`.
+
+**A polled action must write only on the attempt that succeeds.** The poll re-runs the handler, so a handler that mutates the page and *then* reports `{success:false}` writes once per attempt — a relative write like `ScrollBy` lands several times, and the page sees an event per write. Keep every check before the mutation and make the mutation the handler's last step (`scrollToP`/`scrollByP` are `one(n => { write; return r() })`: an attempt either misses the element and writes nothing, or writes and wins). `HaveProperty(property, expected ...any)` (existence-only vs value-matching) is a pure matcher, so it has no fork.
 
 ### Value-extracting getters poll-until-found (`Get*`)
 

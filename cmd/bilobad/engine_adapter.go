@@ -1616,13 +1616,17 @@ func (s *engineSession) domAssertion(operation protocol.DOMOperation) (engine.As
 		case protocol.DOMDrag:
 			operationErr = s.session.DragWith(ctx, selector, target, mode)
 		case protocol.DOMScrollIntoView:
-			options := engine.ScrollIntoViewOptions{TopOffset: operation.TopOffset, HasTopOffset: operation.HasTopOffset}
+			options := engine.ScrollIntoViewOptions{TopOffset: operation.TopOffset, HasTopOffset: operation.HasTopOffset, Block: operation.Block, Inline: operation.Inline}
 			if operation.Container.Kind != 0 {
 				options.Container = container
 			}
 			operationErr = s.session.ScrollIntoView(ctx, selector, options)
 		case protocol.DOMScrollWheel:
 			operationErr = s.session.ScrollWheel(ctx, selector, operation.DeltaX, operation.DeltaY, mode)
+		case protocol.DOMScrollTo:
+			operationErr = s.session.ScrollTo(ctx, selector, engine.ScrollPosition{Left: operation.ScrollLeft, Top: operation.ScrollTop})
+		case protocol.DOMScrollBy:
+			operationErr = s.session.ScrollBy(ctx, selector, operation.DeltaX, operation.DeltaY)
 		case protocol.DOMSelect:
 			operationErr = s.session.Select(ctx, selector, engine.Selection{Substring: operation.Substring, Occurrence: operation.Occurrence, Start: operation.Start, End: operation.End, Range: operation.Range})
 		case protocol.DOMClearSelection:

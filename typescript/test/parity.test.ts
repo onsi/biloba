@@ -62,6 +62,7 @@ const goFixtures = new Set([
   "/shadow.html",
   "/iframe-content.html",
   "/focus.html",
+  "/scrolling.html",
 ]);
 
 // This is the only test that drives the real daemon against a real Chrome, so it fails loudly when
@@ -1271,6 +1272,91 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
           return await tab.locator("#twin-a").computedStyle("font-size");
         });
       });
+    });
+  });
+
+  describe("scrolling", () => {
+    // fixtures/scrolling.html, the page scrolling_test.go drives: every scroller, the page included, is
+    // scroll-behavior: smooth, so a scroll that honored the CSS would not have arrived by the next read.
+    let tab: Session;
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => { await tab.navigate(`${baseUrl}/scrolling.html`); });
+    const now = {immediate: true} as const;
+    const centerDelta = async (el: string, scroller: string) => await tab.evaluate(`((el, s) => {
+      let e = document.querySelector(el).getBoundingClientRect(), sc = document.querySelector(s)
+      let c = sc === document.documentElement ? {top: 0, left: 0} : sc.getBoundingClientRect()
+      let top = c.top + sc.clientTop, left = c.left + sc.clientLeft
+      return [(e.top + e.bottom) / 2 - (top + sc.clientHeight / 2), (e.left + e.right) / 2 - (left + sc.clientWidth / 2)]
+    })(${JSON.stringify(el)}, ${JSON.stringify(scroller)})`) as [number, number];
+
+    it("aligns scrollIntoView natively through every ancestor, or against one container", async () => {
+      await tab.locator("#bar").scrollIntoView({block: "center"});
+      expect((await tab.locator("#card-body").scrollOffset(now)).top).toBeGreaterThan(0);
+      expect(Math.abs((await centerDelta("#bar", "#card-body"))[0])).toBeLessThan(1);
+      expect(Math.abs((await centerDelta("#bar", ".scroller"))[0])).toBeLessThan(1);
+
+      await tab.locator("html").scrollTo({top: 200});
+      await tab.locator("#thumb-5").scrollIntoView({block: "nearest", inline: "center"});
+      expect(Math.abs((await centerDelta("#thumb-5", ".gallery"))[1])).toBeLessThan(1);
+      expect(await tab.evaluate("window.scrollY")).toBeCloseTo(200, 0);
+
+      await tab.locator("#target").scrollIntoView({within: ".scroller", block: "center", inline: "center"});
+      const [dy, dx] = await centerDelta("#target", ".scroller");
+      expect(Math.abs(dy)).toBeLessThan(1);
+      expect(Math.abs(dx)).toBeLessThan(1);
+      expect(await tab.evaluate("window.scrollY")).toBeCloseTo(200, 0);
+
+      await tab.locator("#target").scrollIntoView({within: ".scroller"});
+      expect((await tab.locator(".scroller").scrollOffset(now)).top).toBeCloseTo(605, 0);
+    });
+
+    it("refuses an alignment with a top offset at once", async () => {
+      const started = Date.now();
+      await expect(tab.locator("#nope").scrollIntoView({block: "center", topOffset: 3})).rejects.toMatchObject({code: "INVALID_ARGUMENT"});
+      await expect(tab.locator("#target").scrollIntoView({block: "middle" as "center"})).rejects.toMatchObject({code: "INVALID_ARGUMENT"});
+      expect(Date.now() - started).toBeLessThan(1_000);
+    });
+
+    it("writes one axis with scrollTo and leaves the other alone, instantly", async () => {
+      const scroller = tab.locator(".scroller");
+      await scroller.scrollTo({left: 30});
+      await scroller.scrollTo({top: 400});
+      expect(await scroller.scrollOffset(now)).toMatchObject({top: 400, left: 30});
+      await scroller.scrollTo({top: "max"});
+      const offset = await scroller.scrollOffset(now);
+      expect(offset.top).toBeCloseTo(offset.maxTop, 0);
+      expect(offset.left).toBe(30);
+      await tab.locator(".gallery").scrollTo({left: "max"});
+      const gallery = await tab.locator(".gallery").scrollOffset(now);
+      expect(gallery.maxLeft).toBeGreaterThan(0);
+      expect(gallery.left).toBeCloseTo(gallery.maxLeft, 0);
+      await scroller.scrollTo({left: 0, top: 0});
+      expect(await scroller.scrollOffset(now)).toMatchObject({top: 0, left: 0});
+    });
+
+    it("moves by an offset with scrollBy, negative included, and treats html as the page", async () => {
+      const scroller = tab.locator(".scroller");
+      await scroller.scrollBy({top: 200});
+      await scroller.scrollBy({left: 40, top: -150});
+      expect(await scroller.scrollOffset(now)).toMatchObject({top: 50, left: 40});
+      await tab.locator("html").scrollTo({top: 400});
+      await tab.locator("html").scrollBy({top: -100});
+      expect(await tab.evaluate("window.scrollY")).toBeCloseTo(300, 0);
+    });
+
+    it("fires the page's scroll event without waiting for it", async () => {
+      expect(await tab.evaluate(`(() => { _biloba.scrollByP("s.scroller", 0, 120); return [window.scrolled.scroller === true, document.querySelector(".scroller").scrollTop] })()`)).toEqual([false, 120]);
+      await tab.expectEvaluation("window.scrolled.scroller === true", true);
+      await tab.locator("html").scrollTo({top: 100});
+      await tab.expectEvaluation("window.scrolled.document === true", true);
+    });
+
+    it("fails fast on a missing element with immediate, and refuses an empty or non-finite position", async () => {
+      await expect(tab.locator("#nope").scrollTo({top: 1, immediate: true})).rejects.toMatchObject({code: "TIMEOUT"});
+      await expect(tab.locator(".scroller").scrollTo({})).rejects.toMatchObject({code: "INVALID_ARGUMENT"});
+      await expect(tab.locator(".scroller").scrollTo({top: Number.NaN})).rejects.toMatchObject({code: "INVALID_ARGUMENT"});
+      await expect(tab.locator("#nope").scrollBy({top: 1, immediate: true})).rejects.toMatchObject({code: "TIMEOUT"});
     });
   });
 

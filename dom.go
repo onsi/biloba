@@ -2086,7 +2086,28 @@ type scrollConfig struct {
 	hasContainer bool
 	offset       float64
 	hasOffset    bool
+	block        ScrollAlignment
+	inline       ScrollAlignment
+	hasAlignment bool
 }
+
+/*
+ScrollAlignment says where [Biloba.ScrollIntoView] puts the element on one axis, as the DOM's scrollIntoView() block/inline options do: [ScrollStart], [ScrollCenter], [ScrollEnd], or [ScrollNearest].  Build one into a [ScrollOption] with [Biloba.Aligned] or [Biloba.Centered].
+
+Read https://onsi.github.io/biloba/#hovering-focusing-and-scrolling to learn more about scrolling
+*/
+type ScrollAlignment string
+
+const (
+	// ScrollStart aligns the element's start edge (its top, or its left) with the scroller's.
+	ScrollStart ScrollAlignment = "start"
+	// ScrollCenter centers the element in the scroller.
+	ScrollCenter ScrollAlignment = "center"
+	// ScrollEnd aligns the element's end edge (its bottom, or its right) with the scroller's.
+	ScrollEnd ScrollAlignment = "end"
+	// ScrollNearest scrolls as little as it takes to bring the element into view, and not at all when it is already in view.
+	ScrollNearest ScrollAlignment = "nearest"
+)
 
 /*
 ScrollOption configures [Biloba.ScrollIntoView].  Build a container override with [Biloba.WithinScroller] and a top offset with [Biloba.AtTopOffset], then pass them after the selector (or, in the matcher form, in place of it):
@@ -2120,13 +2141,38 @@ func (b *Biloba) AtTopOffset(px float64) ScrollOption {
 }
 
 /*
+Aligned(block, inline) is a [ScrollOption] for [Biloba.ScrollIntoView]: it puts the element at block on the vertical axis and at inline on the horizontal one, as the DOM's scrollIntoView({block, inline}) does:
+
+	b.ScrollIntoView("#thumb", b.Aligned(biloba.ScrollNearest, biloba.ScrollCenter))   // center a gallery thumbnail without moving the page vertically
+
+Without [Biloba.WithinScroller] it is the browser's own scrollIntoView, which scrolls every scrollable ancestor.  With one, Biloba aligns the element against that container on both axes.  It cannot be combined with [Biloba.AtTopOffset].
+
+Read https://onsi.github.io/biloba/#hovering-focusing-and-scrolling to learn more about scrolling
+*/
+func (b *Biloba) Aligned(block, inline ScrollAlignment) ScrollOption {
+	return func(c *scrollConfig) { c.block, c.inline, c.hasAlignment = block, inline, true }
+}
+
+/*
+Centered() is a [ScrollOption] for [Biloba.ScrollIntoView] that centers the element vertically: it is [Biloba.Aligned](biloba.ScrollCenter, biloba.ScrollNearest).
+
+	b.ScrollIntoView("#row", b.Centered())
+
+Read https://onsi.github.io/biloba/#hovering-focusing-and-scrolling to learn more about scrolling
+*/
+func (b *Biloba) Centered() ScrollOption {
+	return b.Aligned(ScrollCenter, ScrollNearest)
+}
+
+/*
 ScrollIntoView() scrolls the first element matching selector into view.  With no options it delegates to the element's native scrollIntoView(); pass [ScrollOption]s to take control of the scroll:
 
 	b.ScrollIntoView("#footer")                                       // native scroll-into-view
 	b.ScrollIntoView("#row", b.WithinScroller(".pane"))               // scroll a specific container
 	b.ScrollIntoView("#section", b.AtTopOffset(96))                   // land 96px below the container top
+	b.ScrollIntoView("#row", b.Centered())                            // center it vertically
 
-The scroll is instant and deterministic - no smooth animation, no stability wait - which is the same fast-track tradeoff as Biloba's other interactions; drop to [Biloba.Realistic] (or the realistic click/scroll paths) when you need the animated, occlusion-aware version.
+The scroll is instant and deterministic - no smooth animation (whatever the page's CSS scroll-behavior), no stability wait - which is the same fast-track tradeoff as Biloba's other interactions; drop to [Biloba.Realistic] (or the realistic click/scroll paths) when you need the animated, occlusion-aware version.
 
 When invoked with a selector, ScrollIntoView polls by default until the element (and any [Biloba.WithinScroller] container) is present, then scrolls it - failing the spec if that never happens before the timeout.  Opt out with [Biloba.Immediate], or tune the wait with [Biloba.WithTimeout]/[Biloba.WithPolling]/[Biloba.WithContext].
 
@@ -2150,10 +2196,20 @@ func (b *Biloba) ScrollIntoView(args ...any) types.GomegaMatcher {
 	for _, a := range args[start:] {
 		o, ok := a.(ScrollOption)
 		if !ok {
-			b.gt.Fatalf("ScrollIntoView: expected a selector or a scroll option (b.WithinScroller/b.AtTopOffset), got %T", a)
+			b.gt.Fatalf("ScrollIntoView: expected a selector or a scroll option (b.WithinScroller/b.AtTopOffset/b.Aligned/b.Centered), got %T", a)
 			return nil
 		}
 		o(&cfg)
+	}
+	if cfg.hasAlignment && cfg.hasOffset {
+		b.gt.Fatalf("ScrollIntoView: an alignment (b.Aligned/b.Centered) cannot be combined with b.AtTopOffset")
+		return nil
+	}
+	for _, a := range []ScrollAlignment{cfg.block, cfg.inline} {
+		if cfg.hasAlignment && a != ScrollStart && a != ScrollCenter && a != ScrollEnd && a != ScrollNearest {
+			b.gt.Fatalf("ScrollIntoView: %q is not a ScrollAlignment; use biloba.ScrollStart, ScrollCenter, ScrollEnd, or ScrollNearest", a)
+			return nil
+		}
 	}
 	matcher := gcustom.MakeMatcher(func(selector any) (bool, error) {
 		opts := map[string]any{}
@@ -2167,6 +2223,9 @@ func (b *Biloba) ScrollIntoView(args ...any) types.GomegaMatcher {
 		if cfg.hasOffset {
 			opts["hasOffset"], opts["offset"] = true, cfg.offset
 		}
+		if cfg.hasAlignment {
+			opts["block"], opts["inline"] = string(cfg.block), string(cfg.inline)
+		}
 		return b.runBilobaHandler("scrollIntoViewP", selector, opts).MatcherResult()
 	}).WithMessage("be scrollable into view")
 	if immediate {
@@ -2174,6 +2233,138 @@ func (b *Biloba) ScrollIntoView(args ...any) types.GomegaMatcher {
 		return nil
 	}
 	b.guardBareMatcher("ScrollIntoView")
+	return matcher
+}
+
+// ScrollMax, passed to [Biloba.ScrollTop] or [Biloba.ScrollLeft], scrolls to the end of that axis: the bottom, or the right edge.  It is a large number the browser clamps to the furthest offset it can reach, as it clamps any other target past the end.
+//
+// Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+const ScrollMax float64 = 1<<53 - 1
+
+// scrollPosition accumulates the axes a ScrollTo writes; an axis left nil is not touched.
+type scrollPosition struct {
+	left, top *float64
+}
+
+/*
+ScrollPosition is an axis for [Biloba.ScrollTo] to write, built with [Biloba.ScrollTop] or [Biloba.ScrollLeft].  An axis you don't pass is left where it is.
+
+Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+*/
+type ScrollPosition func(*scrollPosition)
+
+/*
+ScrollTop(y) is a [ScrollPosition] for [Biloba.ScrollTo]: it sets the element's vertical scroll offset to y CSS pixels.  Pass [ScrollMax] to scroll to the bottom.
+
+Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+*/
+func (b *Biloba) ScrollTop(y float64) ScrollPosition {
+	return func(p *scrollPosition) { p.top = &y }
+}
+
+/*
+ScrollLeft(x) is a [ScrollPosition] for [Biloba.ScrollTo]: it sets the element's horizontal scroll offset to x CSS pixels.  Pass [ScrollMax] to scroll to the right edge.
+
+Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+*/
+func (b *Biloba) ScrollLeft(x float64) ScrollPosition {
+	return func(p *scrollPosition) { p.left = &x }
+}
+
+/*
+ScrollTo() sets the scroll position of the first element matching selector, on the axes you name:
+
+	b.ScrollTo(".scroller", b.ScrollTop(400))
+	b.ScrollTo(".gallery", b.ScrollLeft(biloba.ScrollMax))      // all the way to the right
+	b.ScrollTo(".pane", b.ScrollLeft(0), b.ScrollTop(0))
+	b.ScrollTo("html", b.ScrollTop(400))                         // the page: window.scrollTo(0, 400)
+
+An axis you leave out is not touched.  The write is instant whatever the page's CSS scroll-behavior says, and ScrollTo returns as soon as it is done: the page's scroll event fires on its own, a frame later, and ScrollTo does not wait for it.  The "html" element is the page, as it is for [Biloba.GetScrollOffset].
+
+ScrollTo polls by default until the element is present, then writes - failing the spec if that never happens before the timeout.  Only the attempt that finds the element writes, so a poll writes once.  Opt out with [Biloba.Immediate], or tune the wait with [Biloba.WithTimeout]/[Biloba.WithPolling]/[Biloba.WithContext].
+
+When invoked with no selector, ScrollTo returns a Gomega matcher so you can poll until an element is present to scroll:
+
+	Eventually(".scroller").Should(b.ScrollTo(b.ScrollTop(0)))
+
+Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+*/
+func (b *Biloba) ScrollTo(args ...any) types.GomegaMatcher {
+	b.gt.Helper()
+	var selector any
+	immediate, start := false, 0
+	if len(args) > 0 {
+		if _, ok := args[0].(ScrollPosition); !ok {
+			selector, immediate, start = args[0], true, 1
+		}
+	}
+	var pos scrollPosition
+	for _, a := range args[start:] {
+		o, ok := a.(ScrollPosition)
+		if !ok {
+			b.gt.Fatalf("ScrollTo: expected a selector or a scroll position (b.ScrollTop/b.ScrollLeft), got %T", a)
+			return nil
+		}
+		o(&pos)
+	}
+	if len(args) == start {
+		b.gt.Fatalf("ScrollTo requires at least one scroll position (b.ScrollTop/b.ScrollLeft)")
+		return nil
+	}
+	matcher := gcustom.MakeMatcher(func(selector any) (bool, error) {
+		return b.runBilobaHandler("scrollToP", selector, pos.left, pos.top).MatcherResult()
+	}).WithMessage("be scrollable")
+	if immediate {
+		b.pollOrImmediate(selector, matcher)
+		return nil
+	}
+	b.guardBareMatcher("ScrollTo")
+	return matcher
+}
+
+/*
+ScrollBy() scrolls the first element matching selector by dx CSS pixels to the right and dy down (negative values scroll left and up):
+
+	b.ScrollBy(".scroller", 0, 40)      // scrollTop += 40
+	b.ScrollBy(".scroller", 0, -150)
+	b.ScrollBy("html", 0, 200)          // the page: window.scrollBy(0, 200)
+
+Like [Biloba.ScrollTo], the write is instant whatever the page's CSS scroll-behavior says, ScrollBy does not wait for the page's scroll event, and the "html" element is the page.
+
+ScrollBy polls by default until the element is present, then scrolls - failing the spec if that never happens before the timeout.  Only the attempt that finds the element scrolls, so a poll scrolls once.  Opt out with [Biloba.Immediate], or tune the wait with [Biloba.WithTimeout]/[Biloba.WithPolling]/[Biloba.WithContext].
+
+When invoked with just the deltas (no selector), ScrollBy returns a Gomega matcher so you can poll until an element is present to scroll:
+
+	Eventually(".scroller").Should(b.ScrollBy(0, 40))
+
+Read https://onsi.github.io/biloba/#scrolling-an-element to learn more about scrolling
+*/
+func (b *Biloba) ScrollBy(args ...any) types.GomegaMatcher {
+	b.gt.Helper()
+	var selector any
+	immediate := false
+	switch len(args) {
+	case 3:
+		selector, immediate, args = args[0], true, args[1:]
+	case 2:
+	default:
+		b.gt.Fatalf("ScrollBy requires a dx and dy (preceded by a selector when used immediately)")
+		return nil
+	}
+	dx, okX := asFloat64(args[0])
+	dy, okY := asFloat64(args[1])
+	if !okX || !okY {
+		b.gt.Fatalf("ScrollBy requires numeric dx and dy")
+		return nil
+	}
+	matcher := gcustom.MakeMatcher(func(selector any) (bool, error) {
+		return b.runBilobaHandler("scrollByP", selector, dx, dy).MatcherResult()
+	}).WithMessage("be scrollable")
+	if immediate {
+		b.pollOrImmediate(selector, matcher)
+		return nil
+	}
+	b.guardBareMatcher("ScrollBy")
 	return matcher
 }
 

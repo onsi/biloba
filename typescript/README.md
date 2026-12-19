@@ -77,6 +77,12 @@ await session.locator("#title").expectSameComputedStyleAs("#subtitle", ["font-fa
 // expectSameComputedStyleAs); every other method on it is rejected at once with INVALID_ARGUMENT
 await session.locator("#card").pseudoElement("::before").expectComputedColor("color", "var(--accent)");
 
+// scrolling, always instant (whatever CSS scroll-behavior says) and without waiting for the scroll event;
+// an axis scrollTo() is not given is left alone, and "html" is the page
+await session.locator("#row").scrollIntoView({block: "center"});
+await session.locator(".scroller").scrollTo({top: "max"});
+await session.locator(".scroller").scrollBy({top: -150});
+
 // realistic().setValue() on a radio is one trusted click (none if it is already selected); a covered radio
 // is refused rather than clicked through, and a <select> is still set in the page
 await session.locator("#size input").realistic().setValue("large");

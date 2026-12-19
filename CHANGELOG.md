@@ -3,8 +3,12 @@
 ### Features
 
 - Go and TypeScript: blur and check the focused element at the page level. Go's `b.BlurFocused()` and TypeScript's `session.blurFocused()` blur the document's `activeElement` (firing its blur handler), and do nothing when no element is focused or the `<body>` is; a focused `<iframe>` is blurred from the embedding page without reaching into it. Go's `b.HaveNothingFocused()` (`Eventually(b).Should(b.HaveNothingFocused())`) and TypeScript's `session.expectNothingFocused()` pass when the `activeElement` is `null` or the `<body>`, and a failure names the element that holds focus. Both act on a frame handle's own document. The blur does not wait for focus to be gone; assert that separately.
+- Go and TypeScript: align `ScrollIntoView`. Go's `b.Aligned(block, inline)` (with `biloba.ScrollStart`, `ScrollCenter`, `ScrollEnd`, `ScrollNearest`) and `b.Centered()`, and TypeScript's `scrollIntoView({block, inline})`, take the DOM's alignments. Without a container they use the native `scrollIntoView`, which scrolls every scrollable ancestor; with `WithinScroller`/`within` the element is aligned against that container on both axes. An alignment combined with a top offset is refused at once.
+- Go and TypeScript: write scroll positions. Go's `b.ScrollTo(selector, b.ScrollTop(y), b.ScrollLeft(x))` sets the axes you name and `b.ScrollBy(selector, dx, dy)` moves by an offset; `biloba.ScrollMax` scrolls to the end of an axis. TypeScript has `locator.scrollTo({left, top})` (`"max"` for the end) and `locator.scrollBy({left, top})`. They are instant whatever the CSS `scroll-behavior`, don't wait for the page's `scroll` event, poll until the element is present, and treat `html` as the page.
 
 ### Fixes
+
+- Go and TypeScript: `ScrollIntoView`'s scrolls are instant on a page whose CSS sets `scroll-behavior: smooth`. They followed the CSS, so the element was still on its way when the call returned.
 
 ### Maintenance
 

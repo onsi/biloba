@@ -283,6 +283,8 @@ var bareMatchers = map[string]func(b *biloba.Biloba){
 	"RightClick":              func(b *biloba.Biloba) { b.RightClick() },
 	"ScrollIntoView":          func(b *biloba.Biloba) { b.ScrollIntoView() },
 	"ScrollWheel":             func(b *biloba.Biloba) { b.ScrollWheel(0, 10) },
+	"ScrollTo":                func(b *biloba.Biloba) { b.ScrollTo(b.ScrollTop(0)) },
+	"ScrollBy":                func(b *biloba.Biloba) { b.ScrollBy(0, 10) },
 	"SelectRange":             func(b *biloba.Biloba) { b.SelectRange(0, 1) },
 	"SelectText":              func(b *biloba.Biloba) { b.SelectText() },
 	"SetProperty":             func(b *biloba.Biloba) { b.SetProperty("id", "x") },

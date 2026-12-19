@@ -93,6 +93,17 @@ type ScrollIntoViewOptions struct {
 	Container    Selector
 	TopOffset    float64
 	HasTopOffset bool
+	// Block and Inline align the element as the DOM's scrollIntoView({block, inline}) does: "start",
+	// "center", "end", or "nearest".  Empty leaves the axis at its default (start, nearest); setting either
+	// is an alignment, which cannot be combined with a top offset.
+	Block  string
+	Inline string
+}
+
+// ScrollPosition is what ScrollTo writes: an axis left nil is not touched.
+type ScrollPosition struct {
+	Left *float64
+	Top  *float64
 }
 
 type KeyboardOptions struct {
@@ -795,7 +806,36 @@ func (s *Session) ScrollIntoView(ctx context.Context, selector Selector, options
 		}
 		payload["container"] = encoded[0]
 	}
+	for _, a := range [][2]string{{"block", options.Block}, {"inline", options.Inline}} {
+		axis, alignment := a[0], a[1]
+		if alignment == "" {
+			continue
+		}
+		if alignment != "start" && alignment != "center" && alignment != "end" && alignment != "nearest" {
+			return invalidArgument("scroll into view", fmt.Sprintf("%s must be one of start, center, end, or nearest, got %q", axis, alignment))
+		}
+		payload[axis] = alignment
+	}
+	if (options.Block != "" || options.Inline != "") && options.HasTopOffset {
+		return invalidArgument("scroll into view", "an alignment cannot be combined with a top offset")
+	}
 	_, err := s.handler(ctx, "scrollIntoViewP", selector, payload)
+	return err
+}
+
+// ScrollTo writes the first match's scroll position, instantly, on the axes position names.  It does not
+// wait for the scroll event the write queues.
+func (s *Session) ScrollTo(ctx context.Context, selector Selector, position ScrollPosition) error {
+	if position.Left == nil && position.Top == nil {
+		return invalidArgument("scroll to", "at least one of left and top is required")
+	}
+	_, err := s.handler(ctx, "scrollToP", selector, position.Left, position.Top)
+	return err
+}
+
+// ScrollBy scrolls the first match by (deltaX, deltaY), instantly, without waiting for the scroll event.
+func (s *Session) ScrollBy(ctx context.Context, selector Selector, deltaX, deltaY float64) error {
+	_, err := s.handler(ctx, "scrollByP", selector, deltaX, deltaY)
 	return err
 }
 

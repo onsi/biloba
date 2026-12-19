@@ -425,6 +425,8 @@ const (
 	DOMDrag
 	DOMScrollIntoView
 	DOMScrollWheel
+	DOMScrollTo
+	DOMScrollBy
 	DOMSelect
 	DOMClearSelection
 	DOMInvokeMethod
@@ -483,6 +485,10 @@ type DOMOperation struct {
 	Keys          string
 	TopOffset     float64
 	HasTopOffset  bool
+	Block         string
+	Inline        string
+	ScrollLeft    *float64
+	ScrollTop     *float64
 	DeltaX        float64
 	DeltaY        float64
 	Substring     string
@@ -840,6 +846,10 @@ type WireDOMOperation struct {
 	Keys          string         `json:"keys,omitempty"`
 	TopOffset     float64        `json:"topOffset,omitempty"`
 	HasTopOffset  bool           `json:"hasTopOffset,omitempty"`
+	Block         string         `json:"block,omitempty"`
+	Inline        string         `json:"inline,omitempty"`
+	Left          *float64       `json:"left,omitempty"`
+	Top           *float64       `json:"top,omitempty"`
 	DeltaX        float64        `json:"deltaX,omitempty"`
 	DeltaY        float64        `json:"deltaY,omitempty"`
 	Substring     string         `json:"substring,omitempty"`
@@ -1810,7 +1820,7 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 		"PROPERTY_FOR_EACH": DOMPropertyForEach, "VALUES": DOMValues, "STATE": DOMState, "ALL_STATE": DOMAllState,
 		"SET_PROPERTY": DOMSetProperty, "FOCUS": DOMFocus, "BLUR": DOMBlur, "HOVER": DOMHover, "TYPE": DOMType,
 		"SEND_KEYS": DOMSendKeys, "CLICK": DOMClick, "CLICK_EACH": DOMClickEach, "TAP": DOMTap, "DRAG": DOMDrag,
-		"SCROLL_INTO_VIEW": DOMScrollIntoView, "SCROLL_WHEEL": DOMScrollWheel, "SELECT": DOMSelect,
+		"SCROLL_INTO_VIEW": DOMScrollIntoView, "SCROLL_WHEEL": DOMScrollWheel, "SCROLL_TO": DOMScrollTo, "SCROLL_BY": DOMScrollBy, "SELECT": DOMSelect,
 		"CLEAR_SELECTION": DOMClearSelection, "INVOKE_METHOD": DOMInvokeMethod, "INVOKE_FUNCTION": DOMInvokeFunction,
 		"INVOKE_METHOD_FOR_EACH": DOMInvokeMethodForEach, "INVOKE_FUNCTION_FOR_EACH": DOMInvokeFunctionForEach,
 		"BOUNDING_BOX": DOMBoundingBox, "SCROLL_OFFSET": DOMScrollOffset, "OFFSET_WITHIN": DOMOffsetWithin,
@@ -1826,7 +1836,7 @@ func domOperationFromWire(operation *WireDOMOperation) (DOMOperation, *ProtocolE
 	if !ok {
 		return DOMOperation{}, NewError(CodeInvalidArgument, fmt.Sprintf("unsupported DOM operation %q", operation.Kind))
 	}
-	result := DOMOperation{Kind: kind, TextMode: operation.TextMode, Name: operation.Name, ValueJSON: operation.ValueJSON, All: operation.All, Every: operation.Every, ProjectName: operation.ProjectName, State: operation.State, Realistic: operation.Realistic, Button: operation.Button, ClickCount: operation.ClickCount, Modifiers: append([]string(nil), operation.Modifiers...), Keys: operation.Keys, TopOffset: operation.TopOffset, HasTopOffset: operation.HasTopOffset, DeltaX: operation.DeltaX, DeltaY: operation.DeltaY, Substring: operation.Substring, Occurrence: operation.Occurrence, Start: operation.Start, End: operation.End, Range: operation.Range, Method: operation.Method, Expression: operation.Expression, ArgumentsJSON: operation.ArgumentsJSON, Fully: operation.Fully, Relation: operation.Relation, PointerID: operation.PointerID, PointerType: operation.PointerType}
+	result := DOMOperation{Kind: kind, TextMode: operation.TextMode, Name: operation.Name, ValueJSON: operation.ValueJSON, All: operation.All, Every: operation.Every, ProjectName: operation.ProjectName, State: operation.State, Realistic: operation.Realistic, Button: operation.Button, ClickCount: operation.ClickCount, Modifiers: append([]string(nil), operation.Modifiers...), Keys: operation.Keys, TopOffset: operation.TopOffset, HasTopOffset: operation.HasTopOffset, Block: operation.Block, Inline: operation.Inline, ScrollLeft: operation.Left, ScrollTop: operation.Top, DeltaX: operation.DeltaX, DeltaY: operation.DeltaY, Substring: operation.Substring, Occurrence: operation.Occurrence, Start: operation.Start, End: operation.End, Range: operation.Range, Method: operation.Method, Expression: operation.Expression, ArgumentsJSON: operation.ArgumentsJSON, Fully: operation.Fully, Relation: operation.Relation, PointerID: operation.PointerID, PointerType: operation.PointerType}
 	if operation.Offset != nil {
 		result.HasOffset, result.OffsetX, result.OffsetY = true, operation.Offset.X, operation.Offset.Y
 	}

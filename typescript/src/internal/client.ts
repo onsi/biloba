@@ -45,6 +45,8 @@ import {
   type KeyboardOptions,
   type PointerOptions,
   type ScrollIntoViewOptions,
+  type ScrollToOptions,
+  type ScrollByOptions,
   type NameSpec,
   type GeometryRelation,
   type Box,
@@ -1515,10 +1517,31 @@ class ClientLocator implements Locator {
   }
 
   async scrollIntoView(options: ScrollIntoViewOptions = {}): Promise<void> {
-    await this.#domAction({kind: "SCROLL_INTO_VIEW", ...(options.within !== undefined && {container: wireSessionLocator(this.#session, options.within, "scrollIntoView within")}), ...(options.topOffset !== undefined && {topOffset: options.topOffset, hasTopOffset: true})}, options, "scroll into view");
+    await this.#domAction({kind: "SCROLL_INTO_VIEW", ...(options.within !== undefined && {container: wireSessionLocator(this.#session, options.within, "scrollIntoView within")}), ...(options.topOffset !== undefined && {topOffset: options.topOffset, hasTopOffset: true}), ...(options.block !== undefined && {block: options.block}), ...(options.inline !== undefined && {inline: options.inline})}, options, "scroll into view");
   }
 
   async scrollWheel(deltaX: number, deltaY: number, options: WaitOptions = {}): Promise<void> { await this.#domAction({kind: "SCROLL_WHEEL", deltaX, deltaY}, options, "scroll wheel"); }
+
+  async scrollTo(options: ScrollToOptions): Promise<void> {
+    const axis = (name: string, value: number | "max" | undefined): number | undefined => {
+      if (value === undefined) return undefined;
+      if (value === "max") return Number.MAX_SAFE_INTEGER;
+      if (typeof value !== "number" || !Number.isFinite(value)) throw new BilobaError({code: "INVALID_ARGUMENT", message: `scrollTo ${name} must be a finite number or "max", got ${String(value)}`});
+      return value;
+    };
+    const left = axis("left", options?.left), top = axis("top", options?.top);
+    if (left === undefined && top === undefined) throw new BilobaError({code: "INVALID_ARGUMENT", message: "scrollTo needs left, top, or both"});
+    await this.#domAction({kind: "SCROLL_TO", ...(left !== undefined && {left}), ...(top !== undefined && {top})}, options, "scroll to");
+  }
+
+  async scrollBy(options: ScrollByOptions): Promise<void> {
+    const delta = (name: string, value: number | undefined): number => {
+      if (value === undefined) return 0;
+      if (typeof value !== "number" || !Number.isFinite(value)) throw new BilobaError({code: "INVALID_ARGUMENT", message: `scrollBy ${name} must be a finite number, got ${String(value)}`});
+      return value;
+    };
+    await this.#domAction({kind: "SCROLL_BY", deltaX: delta("left", options?.left), deltaY: delta("top", options?.top)}, options, "scroll by");
+  }
 
   async selectText(options: WaitOptions & {substring?: string; occurrence?: number} = {}): Promise<void> {
     await this.#domAction({kind: "SELECT", ...(options.substring !== undefined && {substring: options.substring, occurrence: options.occurrence ?? 1})}, options, "select text");
