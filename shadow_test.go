@@ -64,6 +64,32 @@ var _ = Describe("Piercing shadow DOM and same-origin iframes with >>>", func() 
 		Entry("a same-origin iframe", "#inner"),
 	)
 
+	DescribeTable("combining and scoping locators across the boundary >>> crosses",
+		func(host string, textScope string) {
+			Eventually(host + " >>> .tag").Should(b.HaveCount(2))
+			tags := b.ByCSS(host + " >>> .tag")
+
+			// And/Or combine what each operand found, wherever it lives, in document order
+			Expect(b.CurrentInnerTextForEach(tags.Or("#hello"))).To(Equal([]string{"Shadow Testpage", "P", "Q"}))
+			Expect(tags.And(host + " >>> [data-kind=q]")).To(b.HaveCount(1))
+			Expect(tags.And(host + " >>> [data-kind=q]")).To(b.HaveProperty("dataset.kind", "q"))
+			Expect(tags.And("#hello")).To(b.HaveCount(0))
+
+			// a scope holds what is inside its shadow root or its iframe
+			Expect(tags.Within(host)).To(b.HaveCount(2))
+			Expect(tags.NotWithin(host)).To(b.HaveCount(0))
+			Expect(tags.NotWithin("#hello")).To(b.HaveCount(2))
+			Expect(b.ByCSS(host).Containing(tags.Visible())).To(b.HaveCount(1))
+			Expect(b.ByCSS(host).NotContaining(tags)).To(b.HaveCount(0))
+
+			// and a semantic locator searches inside a scope across the boundary
+			Expect(b.ByText("P").Within(textScope)).To(b.HaveCount(1))
+			Expect(b.ByText("P").Within(textScope)).To(b.HaveProperty("dataset.kind", "p"))
+		},
+		Entry("an open shadow root", "my-widget", "my-widget"),
+		Entry("a same-origin iframe", "#inner", "#inner >>> body"),
+	)
+
 	Describe("same-origin iframes", func() {
 		It("finds and acts on elements inside the iframe document", func() {
 			Eventually("#inner >>> #iframe-btn").Should(b.Exist())

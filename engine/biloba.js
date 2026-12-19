@@ -142,22 +142,49 @@ if (!window["_biloba"]) {
         if (state === "selected") return el.selected === true || el.getAttribute("aria-selected") === "true"
         return false
     }
+    // deepParent is a node's parent in the tree ">>>" walks: a shadow root's host, and a same-origin iframe
+    // document's <iframe>.  deepContains is Node.contains across both boundaries (composedContains with
+    // frame owners), so a scope holds what ">>>" found inside it.
+    let deepParent = (node) => node.parentNode || (node.nodeType === 11 ? node.host : node.nodeType === 9 && node.defaultView ? node.defaultView.frameElement : null)
+    let deepContains = (scope, el) => {
+        for (let node = el; node; node = deepParent(node)) if (node === scope) return true
+        return false
+    }
+    // deepOrder sorts elements from the document, its open shadow roots, and its same-origin iframes into
+    // one document order: what is inside a shadow root or an iframe sorts as its host or <iframe> does, just
+    // after it, which is the order collectElements walks.
+    let deepOrder = (els) => {
+        let chains = new Map(els.map(el => {
+            let chain = [el]
+            for (let up = el; (up = deepParent(up.getRootNode()));) chain.unshift(up)
+            return [el, chain]
+        }))
+        return els.sort((a, b) => {
+            let ca = chains.get(a), cb = chains.get(b), i = 0
+            while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++
+            if (i == ca.length || i == cb.length) return ca.length - cb.length
+            let p = ca[i].compareDocumentPosition(cb[i]) // the same tree: the chains agree up to its host
+            return p & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : p & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0
+        })
+    }
     let locate = (q) => {
-        // 1. candidate pool, piercing open shadow roots. `within` scopes to descendants of the
-        // scope element(s); an unresolved scope matches nothing.
+        // 1. candidate pool, piercing open shadow roots. `within` scopes to the descendants of the scope
+        // element(s), across shadow roots and, for a scope ">>>" reached, inside its iframe; an unresolved
+        // scope matches nothing.
         let scopes = q.within ? selEach(q.within) : null
         if (scopes && !scopes.length) return []
-        let inScope = (el) => !scopes || scopes.some(s => s !== el && s.contains(el))
-        let pool = collectElements(document).filter(inScope)
-        // 2. base match set. and/or intersect/union operand sets (preserving pool's document order);
-        // the leaf kinds filter the pool by their predicate.
+        let inScope = (el) => !scopes || scopes.some(s => s !== el && deepContains(s, el))
+        let pool = scopes ? scopes.flatMap(collectElements) : collectElements(document)
+        if (scopes && scopes.length > 1) pool = deepOrder([...new Set(pool)])
+        pool = pool.filter(inScope)
+        // 2. base match set. and/or intersect/union what their operands resolved to, wherever ">>>" found it,
+        // in document order; the leaf kinds filter the pool by their predicate.
         let matched
-        if (q.by === "and") {
-            let sets = q.operands.map(op => new Set(selEach(op)))
-            matched = pool.filter(el => sets.every(s => s.has(el)))
-        } else if (q.by === "or") {
-            let sets = q.operands.map(op => new Set(selEach(op)))
-            matched = pool.filter(el => sets.some(s => s.has(el)))
+        if (q.by === "and" || q.by === "or") {
+            let sets = q.operands.map(op => selEach(op))
+            let all = sets.map(ns => new Set(ns))
+            matched = q.by === "and" ? sets[0].filter(el => all.every(s => s.has(el))) : [...new Set(sets.flat())]
+            matched = deepOrder(matched.filter(inScope))
         } else if (q.by === "css") {
             // a ">>>" selector crosses into a shadow root or a same-origin iframe, which Element.matches cannot
             // express: resolve it the way a plain selector would, then narrow what it found like any other leaf
@@ -189,14 +216,14 @@ if (!window["_biloba"]) {
                 matched = matched.filter(el => matchText(normText(el.textContent), f.value, f.mode) !== f.negate)
             } else if (f.kind === "contains") {
                 let targets = selEach(f.selector)
-                matched = matched.filter(el => targets.some(t => t !== el && el.contains(t)) !== f.negate)
+                matched = matched.filter(el => targets.some(t => t !== el && deepContains(el, t)) !== f.negate)
             } else if (f.kind === "hasAttribute") {
                 matched = matched.filter(el => (el.hasAttribute(f.name) && (!f.valueSet || el.getAttribute(f.name) === f.value)) !== f.negate)
             } else if (f.kind === "visible") {
                 matched = matched.filter(el => b.isVisible(el).success !== f.negate)
             } else if (f.kind === "within") {
                 let scopes = selEach(f.selector)
-                matched = matched.filter(el => scopes.some(s => s !== el && s.contains(el)) !== f.negate)
+                matched = matched.filter(el => scopes.some(s => s !== el && deepContains(s, el)) !== f.negate)
             }
         }
         // 4. heading level, 5. ARIA states, 6. ordinal.

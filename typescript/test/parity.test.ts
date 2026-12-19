@@ -1747,6 +1747,28 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     }
   });
 
+  it("combines and scopes locators across the boundary >>> crosses, through a shadow root and a same-origin iframe", async () => {
+    await session.prepare();
+    await session.navigate(`${baseUrl}/shadow.html`);
+    for (const [host, textScope] of [["my-widget", "my-widget"], ["#inner", "#inner >>> body"]]) {
+      const tags = session.locator(`${host} >>> .tag`);
+      await tags.expectCount(2);
+      // and/or combine what each operand found, wherever it lives, in document order
+      expect(await tags.or("#hello").currentInnerTexts()).toEqual(["Shadow Testpage", "P", "Q"]);
+      await tags.and(`${host} >>> [data-kind=q]`).expectCount(1);
+      await tags.and("#hello").expectCount(0);
+      // a scope holds what is inside its shadow root or its iframe
+      await tags.within(host).expectCount(2);
+      await tags.notWithin(host).expectCount(0);
+      await tags.notWithin("#hello").expectCount(2);
+      await session.locator(host).filter({has: tags.filter({visible: true})}).expectCount(1);
+      await session.locator(host).filter({notHas: tags}).expectCount(0);
+      // and a semantic locator searches inside a scope across the boundary
+      await session.getByText("P").within(textScope).expectCount(1);
+      expect(await session.getByText("P").within(textScope).getAttribute("data-kind")).toBe("p");
+    }
+  });
+
   it("refuses a locator from another session in expectSameComputedStyleAs, even with identical selectors", async () => {
     await session.prepare();
     await session.navigate(`${baseUrl}/pseudo_elements.html`);
