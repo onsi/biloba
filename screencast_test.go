@@ -119,8 +119,18 @@ var _ = Describe("Screencasts", func() {
 	It("sends a static page's current frame and then nothing until it changes", func() {
 		pauseSpinner()
 		rec := b.StartScreencast(biloba.ScreencastOptions{Format: "png"})
-		waitForFrames(rec, 1)
-		Consistently(func() int { return len(rec.FramesSoFarForTest()) }, 200*time.Millisecond).Should(Equal(1))
+		// A rAF after pausing proves the style committed, not that the compositor drew it, so the first
+		// frame may still be a moving one and the paused frame the second.
+		var n int
+		var since time.Time
+		Eventually(func() bool {
+			if count := len(rec.FramesSoFarForTest()); count != n || since.IsZero() {
+				n, since = count, time.Now()
+			}
+			return n >= 1 && time.Since(since) >= 300*time.Millisecond
+		}).WithTimeout(5*time.Second).Should(BeTrue(), func() string { return fmt.Sprintf("a frame arrives and then the count holds still (count %d)", n) })
+		Ω(n).Should(BeNumerically("<=", 2), "at most the moving frame and the paused one")
+		Consistently(func() int { return len(rec.FramesSoFarForTest()) }, 200*time.Millisecond).Should(Equal(n))
 
 		b.Click("#repaint")
 		Eventually(func() color.Color {
