@@ -321,23 +321,9 @@ func (b *Biloba) realisticTap(selector any, cfg pointerConfig) (bool, error) {
 	return true, nil
 }
 
-// dragEndpointStatus describes an endpoint the way the two-endpoint failure needs to read it: why a
-// real pointer press would not land on it, or that it is fine and the other one is the problem.
-// clipper is the scrolling ancestor holding the endpoint outside its own visible band, when there is
-// one - it takes precedence over the hit-test reading, which reports that case as an occlusion and
-// sends the reader looking for an overlay that does not exist.
+// dragEndpointStatus describes an endpoint for the two-endpoint failure; see engine.DragEndpointStatus.
 func dragEndpointStatus(pt clickPoint, clipper string) string {
-	switch {
-	case !pt.enabled:
-		return "disabled"
-	case clipper != "":
-		return "scrolled out of view inside " + clipper
-	case !pt.inViewport:
-		return "off-screen"
-	case !pt.hittable:
-		return "obscured by another element"
-	}
-	return "in view"
+	return engine.DragEndpointStatus(pt.enabled, pt.inViewport, pt.hittable, clipper)
 }
 
 // scrollToStableDragPoints measures both endpoints of a realistic drag at one scroll position - see

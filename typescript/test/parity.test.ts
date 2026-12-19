@@ -50,6 +50,7 @@ const goFixtures = new Set([
   "/geometry.html",
   "/geometry_moving.html",
   "/realistic.html",
+  "/realistic_dragging.html",
   "/pseudo_elements.html",
   "/realistic_frame_overlay.html",
   "/realistic_frame_overlay_child.html",
@@ -609,6 +610,40 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       await p.down();
       await p.up();
       expect(await pointerLog(tab)).toEqual([event("pointerdown", "mouse", 1, 0, 0), event("pointerup", "mouse", 0, 0, 0)]);
+    });
+  });
+
+  // realistic_test.go's "realistic DragTo inside a scroll container": both endpoints are measured at one
+  // scroll position, so a drag lands where it was aimed, and one whose endpoints never share the pane
+  // fails naming both rather than pressing and releasing at one point (a click on the target).
+  describe("realistic dragTo inside a scroll container", () => {
+    let tab: Session;
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => {
+      await tab.setWindowSize(800, 600); // pins the pane's band, so which rows can share it is the same everywhere
+      await tab.navigate(`${baseUrl}/realistic_dragging.html`);
+    });
+
+    it("drags between rows already in the pane's band, to a row the pane has to scroll to, and across two panes", async () => {
+      for (const [source, target] of [["#row-4", "#row-7"], ["#row-4", "#row-9"], ["#row-4", "#other-10"]]) {
+        await tab.navigate(`${baseUrl}/realistic_dragging.html`);
+        await tab.locator(source).realistic().dragTo(target);
+        await tab.locator("#drag-result").expectText(`${source.slice(1)} -> ${target.slice(1)}`);
+      }
+    });
+
+    it("fails, naming both endpoints, when no scroll position can show them together", async () => {
+      const failure = await tab.locator("#row-1").realistic().dragTo("#row-20", {timeoutMs: 300, intervalMs: 150}).catch((error: unknown) => error);
+      expect(failure).toMatchObject({code: "TIMEOUT"});
+      const reasons = JSON.stringify((failure as BilobaError).trajectory);
+      expect(reasons).toContain("could not put both drag endpoints on screen at the same time");
+      expect(reasons).toContain("#row-1");
+      expect(reasons).toContain("#row-20");
+      expect(reasons).toContain("scrolled out of view inside div#list");
+      expect(await tab.locator("#drag-result").textContent()).toBe("none");
+      expect(await tab.locator("#press-count").textContent()).toBe("0");
     });
   });
 

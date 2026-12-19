@@ -626,26 +626,73 @@ func (s *Session) RealisticClick(ctx context.Context, selector Selector) error {
 	})
 }
 
-// DragTo resolves stable, actionable centers for both endpoints and dispatches trusted pointer
-// input through Chrome. It is intended for pointer-driven drag libraries rather than native HTML5
-// draggable elements.
+// DragTo dispatches trusted pointer input from source to target, for pointer-driven drag libraries
+// rather than native HTML5 draggable elements.  Both endpoints are measured at one scroll position
+// (scrollToStableDragPoints in biloba.js): measured one at a time, scrolling the target into view can
+// move the source, and the press lands on whatever slid into its place.  When no scroll position shows
+// both, it fails naming both rather than pressing and releasing in one place, which the page would
+// receive as a click on the target.
 func (s *Session) DragTo(ctx context.Context, source, target Selector) error {
 	return s.serial(ctx, "drag to", func(opCtx context.Context) error {
-		// The target is resolved only once the source has been, so check it first: a target that can
-		// never work fails at once whether or not the source is there yet.
-		if _, err := s.runHandler(opCtx, "validate", target); err != nil {
-			return err
-		}
-		sourcePoint, err := s.actionablePoint(opCtx, source)
+		encoded, err := encodedArguments("drag to", target)
 		if err != nil {
 			return err
 		}
-		targetPoint, err := s.actionablePoint(opCtx, target)
+		response, err := s.runHandlerAsync(opCtx, "scrollToStableDragPoints", source, encoded[0])
 		if err != nil {
 			return err
 		}
-		return DragContext(opCtx, sourcePoint.x, sourcePoint.y, targetPoint.x, targetPoint.y, 15)
+		result, _ := response.Result.(map[string]any)
+		points := make([]stablePointerPoint, 2)
+		for index, key := range []string{"source", "target"} {
+			point, ok := result[key].(map[string]any)
+			x, xOK := number(point["x"])
+			y, yOK := number(point["y"])
+			if !ok || !xOK || !yOK {
+				return malformed("drag to", response.Result)
+			}
+			translated, reachable, err := s.translatePointerPoint(opCtx, actionPoint{x: x, y: y})
+			if err != nil {
+				return err
+			}
+			points[index] = stablePointerPoint{x: translated.x, y: translated.y, enabled: point["enabled"] == true, inViewport: point["inViewport"] == true, hittable: point["hittable"] == true && reachable}
+		}
+		src, tgt := points[0], points[1]
+		if result["ok"] != true {
+			sourceClipper, _ := result["sourceClipper"].(string)
+			targetClipper, _ := result["targetClipper"].(string)
+			return &Error{Code: CodeActionFailed, Operation: "drag to", Message: fmt.Sprintf("could not put both drag endpoints on screen at the same time: the source (%s) is %s and the target (%s) is %s.  "+
+				"A realistic drag presses at the source and releases at the target, so both have to be live at one scroll position; none that Biloba tried showed both.  "+
+				"Drag between endpoints that fit a viewport together, or give them more room with setWindowSize",
+				source.Description(), DragEndpointStatus(src.enabled, src.inViewport, src.hittable, sourceClipper),
+				target.Description(), DragEndpointStatus(tgt.enabled, tgt.inViewport, tgt.hittable, targetClipper))}
+		}
+		if !src.hittable || !tgt.hittable {
+			return &Error{Code: CodeActionFailed, Operation: "drag to", Message: fmt.Sprintf("the embedding page covers this frame where the drag would land: the source (%s) is %s and the target (%s) is %s",
+				source.Description(), DragEndpointStatus(src.enabled, src.inViewport, src.hittable, ""),
+				target.Description(), DragEndpointStatus(tgt.enabled, tgt.inViewport, tgt.hittable, ""))}
+		}
+		return DragContext(opCtx, src.x, src.y, tgt.x, tgt.y, 15)
 	})
+}
+
+// DragEndpointStatus describes one endpoint of a realistic drag the way the two-endpoint failure needs
+// to read it: why a real pointer press would not land on it, or that it is fine and the other one is
+// the problem.  clipper is the scrolling ancestor holding the endpoint outside its own visible band,
+// when there is one; it takes precedence over the hit test, which reports that case as an occlusion and
+// sends the reader looking for an overlay that does not exist.
+func DragEndpointStatus(enabled, inViewport, hittable bool, clipper string) string {
+	switch {
+	case !enabled:
+		return "disabled"
+	case clipper != "":
+		return "scrolled out of view inside " + clipper
+	case !inViewport:
+		return "off-screen"
+	case !hittable:
+		return "obscured by another element"
+	}
+	return "in view"
 }
 
 // RealisticSetValue sets a value with trusted input; see RealisticSetValue for what each kind of
