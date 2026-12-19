@@ -67,7 +67,7 @@ jobs:
     - run: BILOBA_CHROME_HEADLESS_SHELL=/nonexistent make test-no-browser
     # default (pragmatic) mode: the suite auto-installs chrome-headless-shell via Chrome for Testing.
     # --poll-progress-after dumps the running spec's goroutine stack if a spec ever wedges, and
-    # --timeout bounds the suite so a hang fails fast instead of burning the 1h default.
+    # --timeout bounds the whole run (compile and every suite) so a hang fails fast instead of burning the 1h default.
     - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=8m
 
   high-fidelity:
@@ -97,7 +97,8 @@ jobs:
     # Runs in parallel like the default lane. Concurrent remote-allocator attaches are handled by
     # ConnectToChrome's retry/backoff; the one-time full google-chrome launch gets a roomier
     # WSURLReadTimeout (see SpinUpChrome) since a cold runner can take >20s to expose DevTools.
-    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=8m
+    # --timeout under -r is one budget for the whole run (compile and every suite), and this lane needs ~8m of it, so 15m.
+    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=15m
 
   driver:
     runs-on: ubuntu-latest
