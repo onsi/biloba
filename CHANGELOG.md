@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Features
+
+### Fixes
+
+## 0.27.0
+
 ### Breaking Changes
 
 - Go: configuring a call that returns a bare matcher now fails the spec instead of silently ignoring the knob. `b.WithTimeout(d).HaveValue("x")`, `b.Immediate().BeVisible()`, and the like were accepted and did nothing; every method that returns a matcher (`Have*`, `Be*`, `Each*`, `Exist`, `MatchColor`, `EvaluateTo`, the cookie, storage, network, download, frame, and tab queries, ...) now rejects `WithTimeout`, `WithPolling`, `WithContext`, and `Immediate`, as the under-applied form of a dual method and `HaveScreenshot` already did. Configure the `Eventually` instead: `Eventually(sel).WithTimeout(d).Should(b.HaveValue("x"))`.
