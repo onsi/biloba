@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Realistic clicks the pointer arriving changes</title>
+  <style>
+    .spot { position: absolute; left: 20px; }
+    #move-cover { position: absolute; left: 20px; top: 180px; width: 120px; height: 40px; background: rgba(0, 0, 0, 0.2); display: none }
+  </style>
+</head>
+<body>
+  <!-- a checkbox and a radio that the page selects the moment the pointer arrives -->
+  <input id="enter-box" class="spot" style="top: 20px" type="checkbox">
+  <div id="enter-radios" class="spot" style="top: 60px">
+    <input id="enter-a" type="radio" name="enter" value="a">
+    <input id="enter-b" type="radio" name="enter" value="b">
+  </div>
+
+  <!-- a button the page covers when the pointer moves over it -->
+  <button id="cover-btn" class="spot" style="top: 180px; width: 120px; height: 40px">Covered on move</button>
+  <div id="move-cover"></div>
+
+  <!-- a button the page moves away the first time the pointer moves over it -->
+  <button id="shift-btn" class="spot" style="top: 260px; width: 120px; height: 40px">Moves once</button>
+
+  <!-- a button the page disables when the pointer arrives -->
+  <button id="disable-btn" class="spot" style="top: 340px; width: 120px; height: 40px">Disabled on move</button>
+
+  <script>
+    // every click Chrome itself sent (isTrusted), by the id of the element it landed on
+    window.trustedClicks = [];
+    document.addEventListener('click', (e) => { if (e.isTrusted) window.trustedClicks.push(e.composedPath()[0].id); }, true);
+
+    const box = document.getElementById('enter-box');
+    box.addEventListener('pointerenter', () => { box.checked = true; box.dispatchEvent(new Event('change', {bubbles: true})); });
+    const radioB = document.getElementById('enter-b');
+    radioB.addEventListener('pointerenter', () => { radioB.checked = true; });
+
+    document.getElementById('cover-btn').addEventListener('mousemove', () => { document.getElementById('move-cover').style.display = 'block'; });
+    document.getElementById('shift-btn').addEventListener('mousemove', (e) => { e.currentTarget.style.left = '200px'; }, {once: true});
+    document.getElementById('disable-btn').addEventListener('pointerenter', (e) => { e.currentTarget.disabled = true; });
+  </script>
+</body>
+</html>

@@ -81,10 +81,20 @@ func keyEvents(r rune, opts ...chromedp.KeyOption) []*input.DispatchKeyEventPara
 	return events
 }
 
-// MouseClickContext dispatches a press/release pair at a point, with modifiers held, repeated for
-// each click count so a double click reports detail=1 then detail=2 the way a real one does.
+// MouseClickContext moves the pointer to a point and presses and releases there; see MousePressContext.
 func MouseClickContext(ctx context.Context, x, y float64, button input.MouseButton, clickCount int, modifiers chromedp.Modifier) error {
-	actions := []chromedp.Action[chromedp.Void]{chromedp.MouseEvent(input.DispatchMouseEventTypeMouseMoved, x, y)}
+	if err := MouseMoveContext(ctx, x, y); err != nil {
+		return err
+	}
+	return MousePressContext(ctx, x, y, button, clickCount, modifiers)
+}
+
+// MousePressContext dispatches a press/release pair at a point, with modifiers held, repeated for
+// each click count so a double click reports detail=1 then detail=2 the way a real one does.  It does
+// not move the pointer first: a realistic click moves it, looks at the page again (moving runs the page's
+// handlers) and only then presses.
+func MousePressContext(ctx context.Context, x, y float64, button input.MouseButton, clickCount int, modifiers chromedp.Modifier) error {
+	var actions []chromedp.Action[chromedp.Void]
 	for count := int64(1); count <= int64(clickCount); count++ {
 		for _, kind := range []input.DispatchMouseEventType{input.DispatchMouseEventTypeMousePressed, input.DispatchMouseEventTypeMouseReleased} {
 			actions = append(actions, dispatchMouse(input.DispatchMouseEventParams{Type: kind, X: x, Y: y, Button: button, ClickCount: count, Modifiers: int64(modifiers)}))
@@ -202,6 +212,11 @@ func DispatchPointerContext(ctx context.Context, kind input.DispatchMouseEventTy
 		}
 	}
 	return chromedp.Do(ctx, dispatchMouse(event))
+}
+
+// PressXYContext presses and releases the left button at a point without moving there first.
+func PressXYContext(ctx context.Context, x, y float64) error {
+	return chromedp.Do(ctx, chromedp.MouseClickXY(x, y))
 }
 
 // ClickXYContext moves to a point and clicks it - the simple case, no modifiers or repeat counts.

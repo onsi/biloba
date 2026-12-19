@@ -53,6 +53,7 @@ const goFixtures = new Set([
   "/pseudo_elements.html",
   "/realistic_frame_overlay.html",
   "/realistic_frame_overlay_child.html",
+  "/realistic_pointer_races.html",
   "/realistic_frame_scaled.html",
   "/realistic_frame_scaled_child.html",
   "/realistic_radio_races.html",
@@ -825,6 +826,54 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
       expectTimedOutAction(failure, {locator: `locator("#rotated >>> #near")`, operation: "click"});
       expect(JSON.stringify((failure as BilobaError).trajectory)).toContain("the frame is rotated or skewed; realistic clicks can't map points through it");
       expect(await trustedClicks()).toEqual([]);
+    });
+  });
+
+  describe("realistic clicks the page changes when the pointer arrives", () => {
+    let tab: Session;
+    const fast = {timeoutMs: 300, intervalMs: 5};
+
+    beforeAll(async () => { tab = await browser.openSession(); });
+    afterAll(async () => { await tab.close(); });
+    beforeEach(async () => {
+      await tab.navigate(`${baseUrl}/realistic_pointer_races.html`);
+      await tab.locator("#enter-box").expectVisible();
+    });
+
+    const trustedClicks = async () => await tab.evaluate<string[]>("window.trustedClicks");
+    const reasons = (failure: unknown) => (failure as BilobaError).trajectory.map((entry) => entry.retryReason ?? "").join("\n");
+
+    it("leaves a checkbox alone that the page checks when the pointer arrives", async () => {
+      await tab.locator("#enter-box").realistic().setValue(true);
+      await tab.locator("#enter-box").expectChecked();
+      expect(await trustedClicks()).toEqual([]); // a click now would have unchecked it
+    });
+
+    it("leaves a radio alone that the page selects when the pointer arrives", async () => {
+      await tab.locator("#enter-radios input").realistic().setValue("b");
+      await tab.locator("#enter-b").expectChecked();
+      expect(await trustedClicks()).toEqual([]);
+    });
+
+    it("refuses a click on a button the page covers when the pointer arrives, and says so", async () => {
+      const failure = await tab.locator("#cover-btn").realistic().click(fast).catch((error: unknown) => error);
+      expectTimedOutAction(failure, {locator: `locator("#cover-btn")`, operation: "click"});
+      expect(reasons(failure)).toContain("the page changed the target when the pointer moved onto it: ");
+      expect(reasons(failure)).toContain("landed on div#move-cover, not the target");
+      expect(await trustedClicks()).toEqual([]);
+    });
+
+    it("refuses a click on a button the page disables when the pointer arrives", async () => {
+      const failure = await tab.locator("#disable-btn").realistic().click(fast).catch((error: unknown) => error);
+      expectTimedOutAction(failure, {locator: `locator("#disable-btn")`, operation: "click"});
+      expect(reasons(failure)).toContain("the page changed the target when the pointer moved onto it: ");
+      expect(reasons(failure)).toContain("the target is disabled");
+      expect(await trustedClicks()).toEqual([]);
+    });
+
+    it("starts again when the page moves the button away, and clicks it where it went", async () => {
+      await tab.locator("#shift-btn").realistic().click();
+      expect(await trustedClicks()).toEqual(["shift-btn"]);
     });
   });
 

@@ -24,7 +24,10 @@ type RealisticSetValueOps struct {
 	// Point reads the point a scroll handler returned and moves it into the tab's viewport.  ready is
 	// false, with a nil error, when the element is there but a real click would not land on it yet.
 	Point func(handler string, response HandlerResponse) (point Point, ready bool, err error)
-	// Click dispatches a real left click at a point Point returned.
+	// Move moves the real pointer onto a point Point returned, which runs the page's own handlers.
+	Move func(point Point) error
+	// Click presses and releases the left button at a point Point returned.  The pointer is already
+	// there: RealisticSetValue moved it with Move and looked again before it asks for the press.
 	Click func(point Point) error
 	// Keys types text with real key events into the focused element.
 	Keys func(text string) error
@@ -41,12 +44,33 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	clickAt := func(handler string, response HandlerResponse) (bool, error) {
+	// clickAt moves the pointer onto the point, decides again where the page is now (settle runs the same
+	// handler with its "after the pointer moved" arguments, so the page's handlers have had their say), and
+	// only then presses.  A control the page put in the desired state meanwhile is left alone, and one it
+	// moved, covered, replaced or disabled sends the caller back to start.
+	clickAt := func(handler string, response HandlerResponse, settle func() (HandlerResponse, error)) (bool, error) {
 		point, ready, err := ops.Point(handler, response)
 		if err != nil || !ready {
 			return false, err
 		}
-		if err := ops.Click(point); err != nil {
+		if err := ops.Move(point); err != nil {
+			return false, err
+		}
+		again, err := settle()
+		if err != nil {
+			return false, err
+		}
+		if m, ok := again.Result.(map[string]any); ok && (m["satisfied"] == true || m["checked"] == true) {
+			return true, nil // the page's own handler got there first - nothing to click
+		}
+		settled, ready, pointErr := ops.Point(handler, again)
+		if pointErr == nil && !ready {
+			pointErr = fmt.Errorf("a real click would not land on it")
+		}
+		if message := PointerMoveChange(point, settled, pointErr); message != "" {
+			return false, &Error{Code: CodeActionFailed, Operation: ops.Operation, Message: message}
+		}
+		if err := ops.Click(settled); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -56,7 +80,7 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		return clickAt("scrollToStablePoint", response)
+		return clickAt("scrollToStablePoint", response, func() (HandlerResponse, error) { return ops.Handler("measurePointNow") })
 	}
 	typed, err := decodeValue(value)
 	if err != nil {
@@ -81,7 +105,9 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 		if m, ok := response.Result.(map[string]any); ok && m["satisfied"] == true {
 			return true, nil // already in the desired state - nothing to click
 		}
-		return clickAt("scrollToStableCheckboxPoint", response)
+		return clickAt("scrollToStableCheckboxPoint", response, func() (HandlerResponse, error) {
+			return ops.HandlerAsync("scrollToStableCheckboxPoint", desired, true)
+		})
 	case "text":
 		if ok, err := click(); err != nil || !ok { // a real click to focus
 			return ok, err
@@ -104,7 +130,9 @@ func RealisticSetValue(value any, ops RealisticSetValueOps) (bool, error) {
 		if m, ok := response.Result.(map[string]any); ok && m["checked"] == true {
 			return true, nil // already selected - nothing to click
 		}
-		return clickAt("scrollToStableRadioPoint", response)
+		return clickAt("scrollToStableRadioPoint", response, func() (HandlerResponse, error) {
+			return ops.HandlerAsync("scrollToStableRadioPoint", value, true)
+		})
 	default: // select, multi-select
 		response, err := ops.Handler("setValue", value)
 		return response.Success && err == nil, err

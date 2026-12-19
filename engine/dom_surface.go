@@ -509,7 +509,15 @@ func (s *Session) ClickWith(ctx context.Context, selector Selector, options Clic
 		if err != nil {
 			return err
 		}
-		return MouseClickContext(opCtx, point.x, point.y, cdpButton(options.Button), options.Count, cdpModifiers(options.Modifiers))
+		// moving the pointer runs the page's handlers, so look at the target again before pressing
+		if err := MouseMoveContext(opCtx, point.x, point.y); err != nil {
+			return err
+		}
+		point, err = s.settledPointerTarget(opCtx, selector, options.Offset, point)
+		if err != nil {
+			return err
+		}
+		return MousePressContext(opCtx, point.x, point.y, cdpButton(options.Button), options.Count, cdpModifiers(options.Modifiers))
 	})
 }
 
@@ -548,7 +556,27 @@ func (s *Session) ClickEach(ctx context.Context, selector Selector, mode Interac
 			if !reachable {
 				continue
 			}
-			if clickErr := MouseClickContext(opCtx, point.x, point.y, input.MouseButtonLeft, 1, 0); clickErr != nil {
+			if moveErr := MouseMoveContext(opCtx, point.x, point.y); moveErr != nil {
+				return moveErr
+			}
+			// the move ran the page's handlers: measure again, and skip the match if it has moved off,
+			// been covered or been disabled, as for any unreachable match
+			againResponse, againErr := s.runHandler(opCtx, "scrollToAndPointAt", selector, index, true)
+			if againErr != nil {
+				return againErr
+			}
+			againMap, ok := againResponse.Result.(map[string]any)
+			if !ok || againMap["enabled"] != true || againMap["inViewport"] != true || againMap["hittable"] != true {
+				continue
+			}
+			settled, reachable, translateErr := s.translatePointerPoint(opCtx, actionPoint{x: numeric(againMap["x"]), y: numeric(againMap["y"])})
+			if translateErr != nil {
+				return translateErr
+			}
+			if !reachable || PointerMoveChange(Point{X: point.x, Y: point.y}, Point{X: settled.x, Y: settled.y}, nil) != "" {
+				continue
+			}
+			if clickErr := MousePressContext(opCtx, settled.x, settled.y, input.MouseButtonLeft, 1, 0); clickErr != nil {
 				return clickErr
 			}
 		}
@@ -571,6 +599,25 @@ func (s *Session) Tap(ctx context.Context, selector Selector, options PointerOpt
 		}
 		return TouchTapContext(opCtx, point.x, point.y)
 	})
+}
+
+// settledPointerTarget measures the target again once the pointer has moved onto before, without
+// scrolling or waiting, and says whether the click can still go ahead (see PointerMoveChange).  The
+// point it returns is where the target is now.
+func (s *Session) settledPointerTarget(ctx context.Context, selector Selector, offset *Point, before actionPoint) (actionPoint, error) {
+	args := []any{}
+	if offset != nil {
+		args = append(args, offset.X, offset.Y)
+	}
+	var after actionPoint
+	response, err := s.runHandler(ctx, "measurePointNow", selector, args...)
+	if err == nil {
+		after, err = s.actionablePointIn(ctx, response)
+	}
+	if message := PointerMoveChange(Point{X: before.x, Y: before.y}, Point{X: after.x, Y: after.y}, err); message != "" {
+		return actionPoint{}, &Error{Code: CodeActionFailed, Operation: "resolve pointer target", Message: message}
+	}
+	return after, nil
 }
 
 func (s *Session) resolvePointerTarget(ctx context.Context, selector Selector, offset *Point) (actionPoint, error) {

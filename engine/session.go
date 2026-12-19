@@ -664,7 +664,8 @@ func (s *Session) RealisticSetValue(ctx context.Context, selector Selector, valu
 				point, err := s.actionablePointIn(opCtx, response)
 				return Point{X: point.x, Y: point.y}, err == nil, err
 			},
-			Click: func(point Point) error { return ClickXYContext(opCtx, point.X, point.Y) },
+			Move:  func(point Point) error { return MouseMoveContext(opCtx, point.X, point.Y) },
+			Click: func(point Point) error { return PressXYContext(opCtx, point.X, point.Y) },
 			Keys:  func(text string) error { return KeyEventContext(opCtx, text) },
 		})
 		if err == nil && !done {
@@ -924,7 +925,15 @@ func (s *Session) realisticClick(ctx context.Context, selector Selector) error {
 	if err != nil {
 		return err
 	}
-	return ClickXYContext(ctx, point.x, point.y)
+	// moving the pointer runs the page's handlers, so look at the target again before pressing
+	if err := MouseMoveContext(ctx, point.x, point.y); err != nil {
+		return err
+	}
+	point, err = s.settledPointerTarget(ctx, selector, nil, point)
+	if err != nil {
+		return err
+	}
+	return PressXYContext(ctx, point.x, point.y)
 }
 
 type actionPoint struct{ x, y float64 }

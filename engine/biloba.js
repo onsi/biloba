@@ -1038,12 +1038,18 @@ if (!window["_biloba"]) {
         bringIntoView(n)
         return whenStable([n]).then(() => rRes(measurePoint(n, { x: ox, y: oy })))
     }
+    // measurePointNow is measurePoint where the element is, with no scroll and no wait.  A realistic click
+    // measures it again after the pointer has moved onto it: moving runs the page's own handlers, which
+    // can move or cover or replace the target, and a second scroll would only hide that.  An offset
+    // (ox, oy) is measured the way scrollToStableOffsetPoint measures it.
+    b.measurePointNow = one(b.isVisible, (n, ox, oy) => rRes(measurePoint(n, ox == null ? undefined : { x: ox, y: oy })))
     // scrollToAndPointAt backs realistic ClickEach: scroll+measure the index-th match (no stability
-    // wait), or null when it is missing/hidden so the caller can skip it.
-    b.scrollToAndPointAt = each((ns, i) => {
+    // wait), or null when it is missing/hidden so the caller can skip it.  With settle it only measures, as
+    // measurePointNow does, for the look after the pointer has moved.
+    b.scrollToAndPointAt = each((ns, i, settle) => {
         let n = ns[i]
         if (!n || !b.isVisible(n).success) return rRes(null)
-        bringIntoView(n)
+        if (!settle) bringIntoView(n)
         return rRes(measurePoint(n))
     })
     // pointerTarget backs Pointer.MoveToElement: the element's center, or (o.ox, o.oy) from its top-left
@@ -1135,7 +1141,7 @@ if (!window["_biloba"]) {
     // when the click is sent: {checked: true} when the radio is already selected (nothing to click), an
     // error the caller retries when the target went away or was replaced, or measurePoint of the radio
     // (so the click lands on it, and is refused when something covers it) with checked: false.  Async.
-    b.scrollToStableRadioPoint = (s, v) => {
+    b.scrollToStableRadioPoint = (s, v, settle) => {
         let resolve = () => {
             let n = sel(s)
             if (!n) return notFound(s)
@@ -1151,6 +1157,9 @@ if (!window["_biloba"]) {
         let t = resolve()
         if (t.error) return Promise.resolve(t)
         if (t.result.checked) return Promise.resolve(rRes({ checked: true }))
+        // settle is the look after the pointer has moved onto the radio, which can have run the page's handlers:
+        // decide again where things are now, without scrolling or waiting
+        if (settle) return Promise.resolve(rRes({ ...measurePoint(t.result), checked: false }))
         bringIntoView(t.result)
         return whenStable([t.result]).then(() => {
             let u = resolve()
@@ -1167,7 +1176,7 @@ if (!window["_biloba"]) {
     // the desired state (nothing to click - a click now would toggle it back), an error the caller retries
     // when the subject stopped being a checkbox, went away or was replaced, or measurePoint of the checkbox
     // (so the click lands on it, and is refused when something covers it).  Async.
-    b.scrollToStableCheckboxPoint = (s, desired) => {
+    b.scrollToStableCheckboxPoint = (s, desired, settle) => {
         let resolve = () => {
             let n = sel(s)
             if (!n) return notFound(s)
@@ -1181,6 +1190,7 @@ if (!window["_biloba"]) {
         let t = resolve()
         if (t.error) return Promise.resolve(t)
         if (t.result.checked === desired) return Promise.resolve(rRes({ satisfied: true }))
+        if (settle) return Promise.resolve(rRes(measurePoint(t.result))) // the look after the pointer moved, as for a radio
         bringIntoView(t.result)
         return whenStable([t.result]).then(() => {
             let u = resolve()

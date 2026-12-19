@@ -616,6 +616,63 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 		})
 	})
 
+	Describe("realistic clicks the page changes when the pointer arrives", func() {
+		trustedClicks := func() string { return b.Run("window.trustedClicks.join(',')").(string) }
+
+		BeforeEach(func() {
+			b.Navigate(fixtureServer + "/realistic_pointer_races.html")
+			Eventually("#enter-box").Should(b.Exist())
+		})
+
+		It("leaves a checkbox alone that the page checks when the pointer arrives", func() {
+			b.Realistic().SetValue("#enter-box", true)
+			Expect("#enter-box").To(b.BeChecked())
+			Expect(trustedClicks()).To(BeEmpty()) // a click now would have unchecked it
+		})
+
+		It("leaves a radio alone that the page selects when the pointer arrives", func() {
+			b.Realistic().SetValue("#enter-radios input", "b")
+			Expect("#enter-b").To(b.BeChecked())
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+
+		It("refuses a click on a button the page covers when the pointer arrives, and says so", func() {
+			b.Realistic().WithTimeout(time.Millisecond * 200).Click("#cover-btn")
+			ExpectFailures(SatisfyAll(
+				ContainSubstring("Timed out after"),
+				ContainSubstring("hit-test at its centre"),
+				ContainSubstring("landed on div#move-cover, not the target"),
+			))
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+
+		It("says the page changed the target when the pointer moved onto it, under Immediate", func() {
+			b.Realistic().Immediate().Click("#cover-btn")
+			ExpectFailures(ContainSubstring("the page changed the target when the pointer moved onto it: #cover-btn is not actionable: hit-test at its centre"))
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+
+		It("refuses a click on a button the page disables when the pointer arrives", func() {
+			b.Realistic().Immediate().Click("#disable-btn")
+			ExpectFailures(ContainSubstring("the page changed the target when the pointer moved onto it: #disable-btn is not actionable: the target is disabled"))
+			Expect(trustedClicks()).To(BeEmpty())
+		})
+
+		It("starts again when the page moves the button away, and clicks it where it went", func() {
+			b.Realistic().Immediate().Click("#shift-btn")
+			ExpectFailures(ContainSubstring("the page changed the target when the pointer moved onto it: the point moved from ("))
+			Expect(trustedClicks()).To(BeEmpty())
+
+			b.Realistic().Click("#shift-btn") // the page only moves it once
+			Expect(trustedClicks()).To(Equal("shift-btn"))
+		})
+
+		It("skips the matches of a click-each that the page covers or moves when the pointer arrives", func() {
+			b.Realistic().ClickEachImmediately("#shift-btn, #cover-btn")
+			Expect(trustedClicks()).To(BeEmpty()) // the cover went up over one, and the other moved off the point
+		})
+	})
+
 	Describe("realistic radios the page changes while they scroll into view", func() {
 		BeforeEach(func() {
 			b.Navigate(fixtureServer + "/realistic_radio_races.html")

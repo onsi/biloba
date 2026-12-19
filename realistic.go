@@ -2,6 +2,7 @@ package biloba
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/onsi/biloba/engine"
 
@@ -157,8 +158,29 @@ func (b *Biloba) realisticClickEach(selector any) error {
 		if !pt.hittable {
 			continue
 		}
+		if err := b.runEngine("dispatch realistic mouse movement", func(ctx context.Context) error {
+			return engine.MouseMoveContext(ctx, pt.x, pt.y)
+		}); err != nil {
+			return err
+		}
+		// the move ran the page's handlers: measure again, and click where the match is now (skipping it
+		// when it has moved off, been covered or been disabled, as for any unreachable match)
+		again := b.runBilobaHandler("scrollToAndPointAt", selector, i, true)
+		if again.Error() != nil {
+			return again.Error()
+		}
+		settled, ok := pointFromResult(again.Result)
+		if !ok || !settled.enabled || !settled.inViewport || !settled.hittable {
+			continue
+		}
+		if settled, err = b.tabClickPoint(settled); err != nil {
+			return err
+		}
+		if !settled.hittable || engine.PointerMoveChange(engine.Point{X: pt.x, Y: pt.y}, engine.Point{X: settled.x, Y: settled.y}, nil) != "" {
+			continue
+		}
 		if err := b.runEngine("dispatch realistic click input", func(ctx context.Context) error {
-			return engine.ClickXYContext(ctx, pt.x, pt.y)
+			return engine.PressXYContext(ctx, settled.x, settled.y)
 		}); err != nil {
 			return err
 		}
@@ -221,12 +243,46 @@ func (b *Biloba) realisticMouseClick(selector any, cfg pointerConfig, button inp
 	if err != nil || !ok {
 		return ok, err
 	}
+	x, y, err = b.moveOntoTarget(selector, cfg, x, y)
+	if err != nil {
+		return false, err
+	}
 	if err := b.runEngine("dispatch realistic mouse input", func(ctx context.Context) error {
-		return engine.MouseClickContext(ctx, x, y, button, clickCount, modifierMask(cfg.modifiers))
+		return engine.MousePressContext(ctx, x, y, button, clickCount, modifierMask(cfg.modifiers))
 	}); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// moveOntoTarget moves the real pointer to (x, y), where resolvePointerTarget put the target, and looks
+// at the target again before anything is pressed.  Moving runs the page's own handlers (pointerenter,
+// mousemove, :hover rules), and they can move the target, cover it, replace it or disable it, so the press
+// goes where the target is after the move.  When it is somewhere else the error says so and the caller
+// tries again from the start (a polling caller does; the pointer is already there by then).  The second
+// look is measurePointNow: no scroll and no wait, one round trip.
+func (b *Biloba) moveOntoTarget(selector any, cfg pointerConfig, x, y float64) (float64, float64, error) {
+	if err := b.runEngine("dispatch realistic mouse movement", func(ctx context.Context) error {
+		return engine.MouseMoveContext(ctx, x, y)
+	}); err != nil {
+		return 0, 0, err
+	}
+	args := []any{}
+	if cfg.hasOffset {
+		args = append(args, cfg.offsetX, cfg.offsetY)
+	}
+	r := b.runBilobaHandler("measurePointNow", selector, args...)
+	var again clickPoint
+	err := r.Error()
+	if err == nil {
+		if again, err = b.clickPointFrom("measurePointNow", r.Result); err == nil {
+			err = again.refusal(selector)
+		}
+	}
+	if message := engine.PointerMoveChange(engine.Point{X: x, Y: y}, engine.Point{X: again.x, Y: again.y}, err); message != "" {
+		return 0, 0, errors.New(message)
+	}
+	return again.x, again.y, nil
 }
 
 func (b *Biloba) realisticClick(selector any, cfg pointerConfig) (bool, error) {
@@ -383,9 +439,14 @@ func (b *Biloba) realisticSetValue(selector any, value any) (bool, error) {
 			}
 			return engine.Point{X: pt.x, Y: pt.y}, err == nil, err
 		},
+		Move: func(pt engine.Point) error {
+			return b.runEngine("dispatch realistic mouse movement", func(ctx context.Context) error {
+				return engine.MouseMoveContext(ctx, pt.X, pt.Y)
+			})
+		},
 		Click: func(pt engine.Point) error {
 			return b.runEngine("dispatch realistic mouse input", func(ctx context.Context) error {
-				return engine.MouseClickContext(ctx, pt.X, pt.Y, input.MouseButtonLeft, 1, chromedp.ModifierNone)
+				return engine.MousePressContext(ctx, pt.X, pt.Y, input.MouseButtonLeft, 1, chromedp.ModifierNone)
 			})
 		},
 		Keys: func(text string) error {

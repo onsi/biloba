@@ -17,14 +17,24 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 	var ready bool
 	var steps []string
 	var ops engine.RealisticSetValueOps
+	// what the page looks like once the pointer has moved onto the control: the handler answers (by name,
+	// when the handler is asked a second time), and where Point puts the control then
+	var settled map[string]engine.HandlerResponse
+	var settledAt engine.Point
+	var settledErr error
+	var pointCalls int
 
 	BeforeEach(func() {
 		kind, ready, steps = "text", true, nil
 		results = map[string]engine.HandlerResponse{}
+		settled, settledAt, settledErr, pointCalls = map[string]engine.HandlerResponse{}, engine.Point{X: 1, Y: 2}, nil, 0
 		handler := func(name string, args ...any) (engine.HandlerResponse, error) {
 			steps = append(steps, fmt.Sprint(append([]any{name}, args...)))
 			if name == "inputKind" {
 				return engine.HandlerResponse{Success: true, Result: kind}, nil
+			}
+			if r, ok := settled[name]; ok && (name == "measurePointNow" || (len(args) == 2 && args[1] == true)) {
+				return r, nil
 			}
 			if r, ok := results[name]; ok {
 				return r, nil
@@ -37,7 +47,15 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 			HandlerAsync: handler,
 			Point: func(name string, _ engine.HandlerResponse) (engine.Point, bool, error) {
 				steps = append(steps, "point "+name)
+				pointCalls++
+				if pointCalls > 1 {
+					return settledAt, settledErr == nil, settledErr
+				}
 				return engine.Point{X: 1, Y: 2}, ready, nil
+			},
+			Move: func(p engine.Point) error {
+				steps = append(steps, fmt.Sprintf("move %v,%v", p.X, p.Y))
+				return nil
 			},
 			Click: func(p engine.Point) error {
 				steps = append(steps, fmt.Sprintf("click %v,%v", p.X, p.Y))
@@ -52,7 +70,7 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 
 	It("clicks a text input to focus it, clears it, types and blurs", func() {
 		Expect(engine.RealisticSetValue(42, ops)).To(BeTrue())
-		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStablePoint]", "point scrollToStablePoint", "click 1,2", "[setProperty value ]", "keys 42", "[blur]"}))
+		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStablePoint]", "point scrollToStablePoint", "move 1,2", "[measurePointNow]", "point scrollToStablePoint", "click 1,2", "[setProperty value ]", "keys 42", "[blur]"}))
 	})
 
 	It("reports a text input that is not actionable yet without typing", func() {
@@ -70,7 +88,48 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 		steps = nil
 		results["scrollToStableCheckboxPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"x": 1.0, "y": 2.0}}
 		Expect(engine.RealisticSetValue(false, ops)).To(BeTrue())
-		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint false]", "point scrollToStableCheckboxPoint", "click 1,2"}))
+		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint false]", "point scrollToStableCheckboxPoint", "move 1,2", "[scrollToStableCheckboxPoint false true]", "point scrollToStableCheckboxPoint", "click 1,2"}))
+	})
+
+	Describe("when the pointer moving onto the control changes the page", func() {
+		It("leaves a checkbox alone that the page checked on the way", func() {
+			kind = "checkbox"
+			results["scrollToStableCheckboxPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"x": 1.0, "y": 2.0}}
+			settled["scrollToStableCheckboxPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"satisfied": true}}
+			Expect(engine.RealisticSetValue(true, ops)).To(BeTrue())
+			Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint true]", "point scrollToStableCheckboxPoint", "move 1,2", "[scrollToStableCheckboxPoint true true]"}))
+		})
+
+		It("leaves a radio alone that the page selected on the way", func() {
+			kind = "radio"
+			results["scrollToStableRadioPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"checked": false}}
+			settled["scrollToStableRadioPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"checked": true}}
+			Expect(engine.RealisticSetValue("b", ops)).To(BeTrue())
+			Expect(steps).NotTo(ContainElement(HavePrefix("click")))
+		})
+
+		It("does not press when the page covered or disabled the control, and says so", func() {
+			settledErr = errors.New("hit-test at its centre landed on div#cover")
+			done, err := engine.RealisticSetValue("hi", ops)
+			Expect(done).To(BeFalse())
+			Expect(err).To(MatchError(ContainSubstring("the page changed the target when the pointer moved onto it: hit-test at its centre landed on div#cover")))
+			Expect(steps).NotTo(ContainElement(HavePrefix("click")))
+			Expect(steps).NotTo(ContainElement(HavePrefix("keys")))
+		})
+
+		It("does not press when the page moved the control, and presses where it is once it has settled", func() {
+			settledAt = engine.Point{X: 40, Y: 50}
+			done, err := engine.RealisticSetValue("hi", ops)
+			Expect(done).To(BeFalse())
+			Expect(err).To(MatchError(ContainSubstring("the point moved from (1.0,2.0) to (40.0,50.0)")))
+			Expect(steps).NotTo(ContainElement(HavePrefix("click")))
+		})
+
+		It("presses at the settled point when the page only nudged the control", func() {
+			settledAt = engine.Point{X: 1.4, Y: 2.5}
+			Expect(engine.RealisticSetValue("hi", ops)).To(BeTrue())
+			Expect(steps).To(ContainElement("click 1.4,2.5"))
+		})
 	})
 
 	It("takes a named bool type as the boolean it is", func() {
@@ -78,7 +137,7 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 		kind = "checkbox"
 		results["scrollToStableCheckboxPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"x": 1.0, "y": 2.0}}
 		Expect(engine.RealisticSetValue(checked(true), ops)).To(BeTrue())
-		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint true]", "point scrollToStableCheckboxPoint", "click 1,2"}))
+		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableCheckboxPoint true]", "point scrollToStableCheckboxPoint", "move 1,2", "[scrollToStableCheckboxPoint true true]", "point scrollToStableCheckboxPoint", "click 1,2"}))
 	})
 
 	It("does not click a checkbox that is not actionable yet", func() {
@@ -147,7 +206,7 @@ var _ = Describe("RealisticSetValue", Label("no-browser"), func() {
 		steps = nil
 		results["scrollToStableRadioPoint"] = engine.HandlerResponse{Success: true, Result: map[string]any{"checked": false}}
 		Expect(engine.RealisticSetValue("b", ops)).To(BeTrue())
-		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableRadioPoint b]", "point scrollToStableRadioPoint", "click 1,2"}))
+		Expect(steps).To(Equal([]string{"[inputKind]", "[scrollToStableRadioPoint b]", "point scrollToStableRadioPoint", "move 1,2", "[scrollToStableRadioPoint b true]", "point scrollToStableRadioPoint", "click 1,2"}))
 	})
 
 	It("sets a select through the JS path", func() {
