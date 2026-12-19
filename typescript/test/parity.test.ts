@@ -930,7 +930,11 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         const error = await tab.expectBoundingBoxes(["#col-1", "#col-late"], anything(), fast).then(() => undefined, (rejected: unknown) => rejected);
         expect(error).toMatchObject({code: "TIMEOUT"});
         expect((error as BilobaError).trajectory.length).toBeGreaterThan(1);
-        expect(retryReasons(error).every((reason) => reason.includes("operation did not succeed"))).toBe(true);
+        // The deadline can land in the middle of the last read, which then reports the cut rather than
+        // the page; every read that finished must have found no layout box.
+        const reasons = retryReasons(error);
+        const finished = reasons.at(-1)?.includes("context deadline exceeded") ? reasons.slice(0, -1) : reasons;
+        expect(finished.filter((reason) => !reason.includes("operation did not succeed"))).toEqual([]);
         await expect(tab.locator("#late").expectBoundingBox(anything(), fast)).rejects.toMatchObject({code: "TIMEOUT"});
       });
 
@@ -1328,7 +1332,12 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     await session.prepare();
     await session.navigate(baseUrl);
     await session.getByRole("heading", {name: "Biloba parity"}).level(1).expectVisible();
-    const delayed = await session.locator("#delayed").expectText("ready", {timeoutMs: 1_000, intervalMs: 5});
+    await session.locator("#delayed").expectText("ready", {timeoutMs: 5_000});
+    // The fixture's own 80ms timer can fire before a loaded machine finishes the navigation, so to
+    // see the wait retry, put the text back and change it again from a timer started here.
+    await session.evaluate(`document.querySelector('#delayed').textContent = 'loading';
+      setTimeout(() => document.querySelector('#delayed').textContent = 'ready', 250)`);
+    const delayed = await session.locator("#delayed").expectText("ready", {timeoutMs: 5_000, intervalMs: 5});
     expect(delayed.attemptCount).toBeGreaterThan(1);
 
     await session.getByLabel("Name", {exact: true}).setValue("Ada");
