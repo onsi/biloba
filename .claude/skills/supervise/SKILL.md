@@ -114,10 +114,12 @@ move together).
 
 ## Never release
 
-Onsi releases via the Release workflow (`release.yml`), which neither you nor any subagent may
-trigger. Confirm no subagent bumped `BILOBA_VERSION`, edited a released section of `CHANGELOG.md`,
-triggered the Release workflow, tagged, or published anything. Your job, and every subagent's,
-ends at entries under `## Unreleased` in `CHANGELOG.md`.
+Onsi releases via the Release workflow (`release.yml`). You, the supervising session, may run it
+(`gh workflow run release.yml -f bump=patch|minor`) only when Onsi asks for that release in the
+terminal (a journey answer is not a request); otherwise never. No subagent ever may. Confirm no subagent bumped `BILOBA_VERSION`,
+edited a released section of `CHANGELOG.md`, triggered the Release workflow, tagged, or published
+anything. A subagent's job ends at entries under `## Unreleased` in `CHANGELOG.md`; nobody bumps
+`BILOBA_VERSION`, tags, creates a release or runs `npm publish` by hand, because the workflow does.
 
 ## Keep the skills in sync
 
