@@ -66,9 +66,10 @@ jobs:
     # It comes after the sysctl: the sandbox specs assume the host this lane sets up.
     - run: BILOBA_CHROME_HEADLESS_SHELL=/nonexistent make test-no-browser
     # default (pragmatic) mode: the suite auto-installs chrome-headless-shell via Chrome for Testing.
-    # --poll-progress-after dumps the running spec's goroutine stack if a spec ever wedges, and
-    # --timeout bounds the whole run (compile and every suite) so a hang fails fast instead of burning the 1h default.
-    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=8m
+    # The ci plan (.ginkgo/plans.jsonc) carries the flags: --poll-progress-after dumps the running spec's
+    # goroutine stack if a spec ever wedges, and --timeout bounds the whole plan so a hang fails fast.
+    # A built binary rather than `go run`, so a cancelled job's SIGTERM reaches ginkgo.
+    - run: go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan=ci -plan-proc-scale=fit
 
   high-fidelity:
     runs-on: ubuntu-latest
@@ -97,10 +98,10 @@ jobs:
     # Runs in parallel like the default lane. Concurrent remote-allocator attaches are handled by
     # ConnectToChrome's retry/backoff; the one-time full google-chrome launch gets a roomier
     # WSURLReadTimeout (see SpinUpChrome) since a cold runner can take >20s to expose DevTools.
-    # --timeout under -r is one budget for the whole run (compile and every suite), and this lane needs ~8m of it, so 15m.
+    # The ci-high-fidelity plan's --timeout is one budget for the whole plan, and this lane needs ~8m of it, so 15m.
     # The engine and bilobad suites always run chrome-headless-shell whatever BILOBA_TEST_HIGH_FIDELITY
     # says, so the default lane covers them and this one skips the shell download they would trigger.
-    - run: go run github.com/onsi/ginkgo/v2/ginkgo -r --skip-package=engine,cmd/bilobad --randomize-all --randomize-suites --fail-on-pending --keep-going --race -procs=2 --poll-progress-after=30s --timeout=15m
+    - run: go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan=ci-high-fidelity -plan-proc-scale=fit
 
   driver:
     runs-on: ubuntu-latest

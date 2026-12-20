@@ -1,9 +1,16 @@
 # Biloba test targets. See the biloba-testing skill (.claude/skills/biloba-testing/SKILL.md) for
 # details and guidance on when to reach for each.
 #
-# `go run` is used so no global ginkgo install is needed (matches how CI invokes it).
+# The Ginkgo runs are named plans in .ginkgo/plans.jsonc. `$(PLAN)NAME` builds the ginkgo CLI at
+# go.mod's version into .bin (no global install needed; a built binary rather than `go run`, so a
+# signal reaches ginkgo itself) and runs the plan, scaled to this machine. CI runs the same plans.
 
-GINKGO := go run github.com/onsi/ginkgo/v2/ginkgo
+# The plans are sized for 40 cores. TEST_PROCS scales them to that many procs instead
+# (`make test TEST_PROCS=8`); unset, -plan-proc-scale=fit shrinks them to this machine's cores.
+PLAN_SCALE = $(if $(TEST_PROCS),$(shell awk 'BEGIN { print $(TEST_PROCS) / 40 }'),fit)
+PLAN = go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan-proc-scale=$(PLAN_SCALE) -plan=
+# For plans whose procs are part of what they test (stress): fit only, never TEST_PROCS.
+PLAN_FIT = go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan-proc-scale=fit -plan=
 BILOBA_VERSION := $(shell sed -n 's/^const BILOBA_VERSION = "\([^"]*\)"/\1/p' biloba.go)
 
 .PHONY: test test-no-browser test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions deps deps-check deps-update deps-audit
@@ -41,25 +48,22 @@ npm-pack: check-release
 packaging-check: npm-pack
 	./scripts/packaging-check.sh "$(or $(VITEST),vitest@latest)"
 
-# Total procs for the two lanes; defaults to what suits a 36-core machine, capped at this machine's cores. Lower it with `make test TEST_PROCS=8`.
-TEST_PROCS ?= $(shell n=$$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4); echo $$(( n < 40 ? n : 40 )))
-
-## test: standard headless (chrome-headless-shell) suite - parallel + randomized, as two concurrent
-## ginkgo lanes (the browser suite at 9/10 of TEST_PROCS, every other suite at the rest, at least 4). Your default.
+## test: standard headless (chrome-headless-shell) suite - parallel + randomized. The `test` plan runs
+## the browser suite at 9/10 of the procs and every other suite beside it at the rest. Your default.
 test:
-	LANE_B_MIN=4 ./scripts/test-lanes.sh $(TEST_PROCS) 9/10 "." -- --randomize-all --randomize-suites
+	@$(PLAN)test
 
 ## test-no-browser: the root and engine specs that never touch a browser. Starts no Chrome (and
 ## installs none), so it is the fast loop and works without Chrome; CI runs it with Chrome unreachable.
 test-no-browser:
-	$(GINKGO) -p --randomize-all --label-filter=no-browser . ./engine
+	@$(PLAN)no-browser
 
 ## test-all: both fidelity lanes CI runs - the default headless-shell lane, then the full ("new")
 ## headless google-chrome lane. Run before changes that touch tab/Chrome lifecycle. The second lane skips the
 ## engine and bilobad suites: they run chrome-headless-shell whatever BILOBA_TEST_HIGH_FIDELITY says.
 test-all:
-	$(GINKGO) -r -p --randomize-all --randomize-suites
-	BILOBA_TEST_HIGH_FIDELITY=true $(GINKGO) -r --skip-package=engine,cmd/bilobad -p --randomize-all --randomize-suites
+	@$(PLAN)test
+	@$(PLAN)high-fidelity
 
 ## driver-test: Go driver packages and TypeScript unit coverage.
 ## Deliberately does NOT regenerate anything: `go generate ./engine` here would silently repair the
@@ -70,7 +74,7 @@ test-all:
 ## biloba.js or the protocol wire structs.
 driver-test: check-release
 	cd typescript && pnpm install --frozen-lockfile && pnpm test && pnpm typecheck && pnpm build
-	$(GINKGO) --randomize-all ./engine ./protocol ./cmd/bilobad
+	@$(PLAN)driver
 
 ## driver-parity: run the shared Go/TypeScript behavior contract against the same fixture.
 ## bilobad resolves Chrome itself (same search as the Go suite), so this needs no browser env var.
@@ -78,7 +82,7 @@ driver-test: check-release
 driver-parity:
 	mkdir -p .bin
 	go build -o .bin/bilobad ./cmd/bilobad
-	$(GINKGO) --randomize-all --focus="TypeScript driver parity contract" .
+	@$(PLAN)parity
 	cd typescript && pnpm install --frozen-lockfile && BILOBA_DAEMON_EXECUTABLE="$(CURDIR)/.bin/bilobad" pnpm test:parity
 
 ## driver-e2e: the topology itself - three vitest worker processes, one bilobad each, dealt across two
@@ -110,7 +114,7 @@ stress-test:
 	@command -v stress >/dev/null || { echo "stress not found - install with: brew install stress"; exit 1; }
 	stress --cpu 4 --io 1 --timeout 2700s & \
 	stress_pid=$$!; \
-	$(GINKGO) -procs=6 --randomize-all --repeat 40 --timeout=2400s --poll-progress-after=45s ./... ; \
+	$(PLAN_FIT)stress ; \
 	status=$$?; \
 	pkill -P $$stress_pid 2>/dev/null; kill $$stress_pid 2>/dev/null; \
 	exit $$status

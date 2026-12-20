@@ -1,0 +1,65 @@
+// Biloba's Ginkgo runs, by name: `ginkgo -plan=NAME -plan-proc-scale=fit`.
+// The Makefile and .github/workflows/test.yml run these; see the biloba-testing skill.
+{
+  "$schema": "https://raw.githubusercontent.com/onsi/ginkgo/master/docs/schema/plans.v1.json",
+  "plans": {
+    // make test: the root browser suite gets most of the machine, every other suite
+    // (engine, protocol, cmd/bilobad, the release tool) runs beside it at 4 procs.
+    // Sized for 40 cores; -plan-proc-scale=fit shrinks it on a smaller machine.
+    // The rest can't be "./...": its root is ".", which the first entry already runs.
+    // A new top-level directory with suites needs adding here.
+    "test": {
+      "max-procs": 40,
+      "flags": "--randomize-all --randomize-suites",
+      "run": [
+        {"packages": ["."], "procs": 36},
+        {"packages": ["./cmd/...", "./engine/...", "./protocol/...", "./scripts/..."], "procs": 4},
+      ],
+    },
+    // make test-all's second lane: full ("new") headless google-chrome.  engine and
+    // cmd/bilobad always run chrome-headless-shell, so the default lane covers them.
+    "high-fidelity": {
+      "extends": "test",
+      "flags": "--skip-package=engine,cmd/bilobad",
+      "env": {"BILOBA_TEST_HIGH_FIDELITY": "true"},
+    },
+    // make test-no-browser: the root and engine specs that never touch a browser.
+    "no-browser": {
+      "max-procs": 40,
+      "flags": "--randomize-all --label-filter=no-browser",
+      "run": [{"packages": [".", "./engine"], "procs": 20}],
+    },
+    // CI's default job (.github/workflows/test.yml): every suite at 2 procs, one after another.
+    "ci": {
+      "extends": "test",
+      "max-procs": 2,
+      "run": [{"packages": ["./..."], "procs": 2}],
+      "flags": "--fail-on-pending --keep-going --race --poll-progress-after=30s --timeout=8m",
+    },
+    // CI's high-fidelity job.  ~8m of runtime, so a 15m budget.
+    "ci-high-fidelity": {
+      "extends": "ci",
+      "flags": "--skip-package=engine,cmd/bilobad --timeout=15m",
+      "env": {"BILOBA_TEST_HIGH_FIDELITY": "true"},
+    },
+    // make stress-test (which starts `stress` around it): 6 procs, 41 runs; --timeout is the
+    // budget for all of them, so a wedge surfaces as a progress report rather than a timeout.
+    "stress": {
+      "max-procs": 6,
+      "flags": "--randomize-all --repeat 40 --timeout=2400s --poll-progress-after=45s",
+      "run": [{"packages": ["./..."], "procs": 6}],
+    },
+    // make driver-test's Go half: the driver packages, in series.
+    "driver": {
+      "max-procs": 1,
+      "flags": "--randomize-all",
+      "run": [{"packages": ["./engine", "./protocol", "./cmd/bilobad"], "procs": 1}],
+    },
+    // make driver-parity's Go half.
+    "parity": {
+      "max-procs": 1,
+      "flags": ["--randomize-all", "--focus=TypeScript driver parity contract"],
+      "run": [{"packages": ["."], "procs": 1}],
+    },
+  },
+}
