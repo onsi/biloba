@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chromedp/chromedp"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -111,6 +113,62 @@ var _ = Describe("launching Chrome", func() {
 		Expect(processesNaming(profiles[0])).To(BeEmpty(), "the failed attempt left a process behind")
 		Expect(profiles[0]).NotTo(BeADirectory())
 		Expect(profiles[1]).To(BeADirectory())
+	})
+
+	It("hands Track each attempt's kill before Chrome starts, and the kill ends a launch still waiting for the DevTools line", func() {
+		script, attempts := silentChromeScript(GinkgoT().TempDir(), "")
+		kills := make(chan func(), 2)
+		launched := make(chan error, 1)
+		go func() {
+			defer GinkgoRecover()
+			_, err := engine.LaunchChrome(context.Background(), engine.LaunchOptions{
+				ProfilePrefix:  "biloba-engine-profile-",
+				Allocator:      append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(script)),
+				AttemptTimeout: 20 * time.Second,
+				Start:          engine.PingContext,
+				Track:          func(kill func()) { kills <- kill },
+			})
+			launched <- err
+		}()
+		var kill func()
+		Eventually(kills).Should(Receive(&kill))
+		Eventually(func() []string { contents, _ := os.ReadFile(attempts); return strings.Fields(string(contents)) }).Should(HaveLen(1))
+		profile := launchedProfiles(attempts)[0]
+		DeferCleanup(func() { _ = exec.Command("pkill", "-9", "-f", profile).Run() })
+		Eventually(func() []string { return processesNaming(profile) }).Should(ContainElement(ContainSubstring("biloba-silent-child")))
+		Expect(launched).NotTo(Receive())
+
+		kill()
+
+		Expect(processesNaming(profile)).To(BeEmpty())
+		Expect(profile).NotTo(BeADirectory())
+		Eventually(launched).Should(Receive(HaveOccurred()))
+		Expect(kills).NotTo(Receive(), "the launch is not retried")
+		kill() // a second call does nothing
+	})
+
+	It("ends a launch whose context is cancelled while Chrome prints no DevTools line, and kills what is left", func() {
+		DeferCleanup(engine.SetLaunchAttemptTimeoutForTest(20 * time.Second))
+		script, attempts := silentChromeScript(GinkgoT().TempDir(), "")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		started := make(chan error, 1)
+		go func() {
+			defer GinkgoRecover()
+			_, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: script})
+			started <- err
+		}()
+		Eventually(func() []string { contents, _ := os.ReadFile(attempts); return strings.Fields(string(contents)) }).Should(HaveLen(1))
+		profile := launchedProfiles(attempts)[0]
+		DeferCleanup(func() { _ = exec.Command("pkill", "-9", "-f", profile).Run() })
+		Eventually(func() []string { return processesNaming(profile) }).Should(ContainElement(ContainSubstring("biloba-silent-child")))
+
+		cancel()
+
+		Eventually(started, 5*time.Second).Should(Receive(HaveOccurred()))
+		Expect(processesNaming(profile)).To(BeEmpty())
+		Expect(profile).NotTo(BeADirectory())
+		Expect(launchedProfiles(attempts)).To(HaveLen(1), "the launch is not retried")
 	})
 
 	It("does not retry a launch that fails for another reason", func(ctx SpecContext) {

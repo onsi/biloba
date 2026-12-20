@@ -466,29 +466,58 @@ func SpinUpChrome(ginkgoT GinkgoTInterface, options ...SpinUpOption) ChromeConne
 		chromePath = shellPath
 	}
 
+	// Every Chrome's kill is registered before it starts, not once the launch returns: an interrupt
+	// that arrives while we wait for the DevTools line abandons this node and runs its cleanup, and a
+	// Chrome with no cleanup yet would outlive the suite.  A launch attempt that starts after the
+	// cleanup ran is killed straight away.
+	var killsLock sync.Mutex
+	var kills []func()
+	cleanedUp := false
+	track := func(kill func()) {
+		killsLock.Lock()
+		done := cleanedUp
+		if !done {
+			kills = append(kills, kill)
+		}
+		killsLock.Unlock()
+		if done {
+			kill()
+		}
+	}
+	ginkgoT.DeferCleanup(func() {
+		killsLock.Lock()
+		cleanedUp = true
+		toKill := kills
+		killsLock.Unlock()
+		for _, kill := range toKill {
+			kill()
+		}
+	})
+
 	// Each Chrome gets the same allocator options and its own profile directory.  Launching several
 	// at once is a start-up saving; launchChrome makes no Ginkgo calls beyond Logf, so failures still
 	// reach ginkgoT.Fatalf below, on this goroutine.
 	launches := make([]launchedChrome, instances)
 	if instances == 1 {
-		launches[0] = launchChrome(ginkgoT, cfg, mode, opts, chromePath)
+		launches[0] = launchChrome(ginkgoT, cfg, mode, opts, chromePath, track)
 	} else {
 		var wg sync.WaitGroup
 		for i := range launches {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				launches[i] = launchChrome(ginkgoT, cfg, mode, opts, chromePath)
+				launches[i] = launchChrome(ginkgoT, cfg, mode, opts, chromePath, track)
 			}()
 		}
 		wg.Wait()
 	}
 
-	// Whatever launched is cancelled at teardown, even when a sibling failed.
-	for _, launch := range launches {
-		if launch.launched != nil {
-			ginkgoT.DeferCleanup(launch.launched.Cancel)
-		}
+	// The cleanup ran while we waited: Ginkgo abandoned this node, and there is nothing left to report.
+	killsLock.Lock()
+	abandoned := cleanedUp
+	killsLock.Unlock()
+	if abandoned {
+		return ChromeConnection{}
 	}
 
 	// We're connected; warn (once, here on the spin-up process) if this Chrome is too old.  Every
@@ -563,7 +592,7 @@ func chromeInstanceCount(cfg *spinUpConfig, parallelTotal int) (int, error) {
 }
 
 // launchedChrome is one Chrome SpinUpChrome started.  launched is set whenever the process started,
-// even when err says something after that went wrong, so the caller can still cancel it.
+// even when err says something after that went wrong; SpinUpChrome's cleanup kills it either way.
 type launchedChrome struct {
 	launched *engine.LaunchedChrome
 	cc       ChromeConnection
@@ -571,9 +600,9 @@ type launchedChrome struct {
 }
 
 // launchChrome starts one Chrome with the given allocator options and connects to it once.  It makes
-// no Ginkgo calls beyond Logf and so is safe to run concurrently; the caller registers cleanup and
-// reports the error.
-func launchChrome(ginkgoT GinkgoTInterface, cfg *spinUpConfig, mode engine.ChromeMode, opts []chromedp.ExecAllocatorOption, chromePath string) launchedChrome {
+// no Ginkgo calls beyond Logf and so is safe to run concurrently; it hands each attempt's kill to
+// track before that attempt starts Chrome, and the caller reports the error.
+func launchChrome(ginkgoT GinkgoTInterface, cfg *spinUpConfig, mode engine.ChromeMode, opts []chromedp.ExecAllocatorOption, chromePath string, track func(kill func())) launchedChrome {
 	result := launchedChrome{cc: ChromeConnection{HighFidelity: cfg.highFidelity, ChromePath: chromePath}}
 	cc := &result.cc
 
@@ -609,6 +638,7 @@ func launchChrome(ginkgoT GinkgoTInterface, cfg *spinUpConfig, mode engine.Chrom
 		AttemptTimeout: launchAttemptTimeout,
 		Logf:           func(format string, args ...any) { ginkgoT.Printf("Biloba: "+format+"\n", args...) },
 		Start:          firstContact,
+		Track:          track,
 	})
 	if err != nil {
 		result.err = err

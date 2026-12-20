@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/chromedp/chromedp"
@@ -36,6 +38,10 @@ type LaunchOptions struct {
 	AttemptTimeout time.Duration
 	// Start runs the first chromedp command on the browser context, which is what starts Chrome.
 	Start func(context.Context) error
+	// Track, when not nil, is handed each attempt's kill before Start runs, so a caller that stops
+	// waiting (an interrupted Ginkgo node) can still end Chrome from its cleanup.  The kill may be
+	// called while Start is still waiting, and more than once.
+	Track func(kill func())
 }
 
 // LaunchedChrome is a Chrome process LaunchChrome started.
@@ -95,19 +101,24 @@ func launchAttempt(parent context.Context, opts LaunchOptions, timeout time.Dura
 	}, opts.Allocator...)
 	allocCtx, cancelAllocator := NewExecAllocator(parent, opts.Slowf, allocator...)
 	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, opts.Browser...)
-	cancel := func() {
+	var started atomic.Bool
+	cancel := sync.OnceFunc(func() {
 		cancelBrowser()
 		cancelAllocator()
+		if !started.Load() {
+			// The main process is gone now, but a child it forked before the DevTools line can outlive it.
+			killProcessesNaming(profile)
+		}
 		_ = os.RemoveAll(profile)
+	})
+	if opts.Track != nil {
+		opts.Track(cancel)
 	}
 	if err := opts.Start(browserCtx); err != nil {
-		cancelBrowser()
-		cancelAllocator()
-		// The main process is gone now, but a child it forked can outlive it.
-		killProcessesNaming(profile)
-		_ = os.RemoveAll(profile)
+		cancel()
 		return nil, err
 	}
+	started.Store(true)
 	return &LaunchedChrome{Context: browserCtx, Profile: profile, cancel: cancel}, nil
 }
 

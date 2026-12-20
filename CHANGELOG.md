@@ -4,6 +4,8 @@
 
 ### Fixes
 
+- Go: `SpinUpChrome` no longer leaves Chrome running when an interrupt, or the suite's `--timeout`, arrives while it waits for Chrome to start. It now registers the cleanup that kills Chrome (and any process naming its profile) before it starts Chrome, so the cleanup Ginkgo runs for the abandoned node ends the launch too.
+
 ### Maintenance
 
 - Go: Biloba requires cdproto v0.162.3 or later, Ginkgo v2.39.1 or later and Gomega v1.47.1 or later, and its `go` directive is `go 1.26.7`, a patch release of the oldest supported Go.
