@@ -5,12 +5,13 @@
 # go.mod's version into .bin (no global install needed; a built binary rather than `go run`, so a
 # signal reaches ginkgo itself) and runs the plan, scaled to this machine. CI runs the same plans.
 
-# The plans are sized for 40 cores. TEST_PROCS scales them to that many procs instead
-# (`make test TEST_PROCS=8`); unset, -plan-proc-scale=fit shrinks them to this machine's cores.
-PLAN_SCALE = $(if $(TEST_PROCS),$(shell awk 'BEGIN { print $(TEST_PROCS) / 40 }'),fit)
-PLAN = go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan-proc-scale=$(PLAN_SCALE) -plan=
+# The plans are sized for 40 cores. TEST_PROCS sets the total procs instead (`make test
+# TEST_PROCS=8`); unset, -plan-proc-scale=fit shrinks them to this machine's cores.
+# GINKGO_FLAGS narrows a run: `make test GINKGO_FLAGS='--focus=billing'`.
+PLAN_SCALE = $(if $(TEST_PROCS),max-procs:$(TEST_PROCS),fit)
+PLAN = go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan-proc-scale=$(PLAN_SCALE) $(GINKGO_FLAGS) -plan=
 # For plans whose procs are part of what they test (stress): fit only, never TEST_PROCS.
-PLAN_FIT = go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan-proc-scale=fit -plan=
+PLAN_FIT = go build -o .bin/ginkgo github.com/onsi/ginkgo/v2/ginkgo && .bin/ginkgo -plan-proc-scale=fit $(GINKGO_FLAGS) -plan=
 BILOBA_VERSION := $(shell sed -n 's/^const BILOBA_VERSION = "\([^"]*\)"/\1/p' biloba.go)
 
 .PHONY: test test-no-browser test-all stress-test update-chrome driver-test driver-parity driver-e2e check-plugins check-release npm-pack packaging-check sync-plugin-versions deps deps-check deps-update deps-audit
