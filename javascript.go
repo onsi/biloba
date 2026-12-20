@@ -286,7 +286,7 @@ func (b *Biloba) AddInitScript(script string) {
 		b.gt.Fatalf("Failed to add init script:\n%s\n\n%s", script, err.Error())
 		return
 	}
-	b.gt.DeferCleanup(func() {
+	b.deferCleanup(func() {
 		if b.tabClosed() {
 			return // the tab is closed, and its init scripts with it
 		}

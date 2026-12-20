@@ -833,7 +833,7 @@ func (b *Biloba) HoldResponse(url any) *ResponseHold {
 	b.state.responseHandlers = append(b.state.responseHandlers, mod)
 	b.lock.Unlock()
 	b.ensureFetchEnabled()
-	b.gt.DeferCleanup(h.forceRelease)
+	b.deferCleanup(h.forceRelease)
 	return h
 }
 

@@ -81,7 +81,7 @@ func (b *Biloba) SetWindowSize(width, height int, opts ...DeviceOption) {
 		b.gt.Fatalf("failed to set window size: %s", err.Error())
 	}
 
-	b.gt.DeferCleanup(func() {
+	b.deferCleanup(func() {
 		if b.tabClosed() {
 			return // the tab is closed, and its window size with it
 		}

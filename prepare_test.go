@@ -20,6 +20,36 @@ var _ = Describe("Prepare resets per-spec state so it does not leak between spec
 	// directly rather than relying on cross-spec ordering, which -p --randomize-all does not
 	// guarantee.
 
+	Describe("a method called where Ginkgo takes no DeferCleanup", func() {
+		It("does not register one, which would make Ginkgo exit the process", func() {
+			b.Navigate(fixtureServer + "/dom.html")
+			Eventually("#hello").Should(b.Exist())
+			DeferCleanup(func() {
+				// Ginkgo refuses a DeferCleanup from a cleanup node and exits the process, as it does for
+				// one from a goroutine still running after an interrupt abandoned its node.
+				b.SetUserAgent("biloba-refused-cleanup")
+				b.Navigate(fixtureServer + "/dom.html")
+				Ω(`navigator.userAgent`).Should(b.EvaluateTo("biloba-refused-cleanup"))
+				Ω(gt.failures).Should(BeEmpty())
+			})
+		})
+
+		It("leaves its cleanup to the next Prepare", func() {
+			b.Navigate(fixtureServer + "/dom.html")
+			Eventually("#hello").Should(b.Exist())
+			original := b.Run(`navigator.userAgent`)
+			restore := biloba.SetGinkgoTakesCleanupForTest(func() bool { return false })
+			b.SetUserAgent("biloba-refused-cleanup")
+			restore()
+			b.Navigate(fixtureServer + "/dom.html")
+			Ω(`navigator.userAgent`).Should(b.EvaluateTo("biloba-refused-cleanup"))
+
+			b.Prepare()
+			b.Navigate(fixtureServer + "/dom.html")
+			Ω(`navigator.userAgent`).Should(b.EvaluateTo(original), "Prepare does not reset the user agent itself")
+		})
+	})
+
 	It("clears cookies, localStorage, and sessionStorage", func() {
 		// Cookies and web storage live on the browser context / origin and survive an about:blank
 		// navigation, so Prepare() must clear them explicitly.

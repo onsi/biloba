@@ -81,7 +81,7 @@ func (b *Biloba) InstallClock(t0 time.Time) *Clock {
 	b.lock.Lock()
 	b.state.clock = installed
 	b.lock.Unlock()
-	b.gt.DeferCleanup(func() {
+	b.deferCleanup(func() {
 		if err := b.uninstallClock(installed); err != nil {
 			b.gt.Fatalf("failed to remove the page clock:\n%s", err.Error())
 		}

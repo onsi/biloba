@@ -146,7 +146,7 @@ func (p *Pointer) Down() {
 		return
 	}
 	p.pressed = true
-	p.b.gt.DeferCleanup(p.releaseAtSpecEnd)
+	p.b.deferCleanup(p.releaseAtSpecEnd)
 }
 
 /*

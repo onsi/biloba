@@ -1242,6 +1242,9 @@ type Biloba struct {
 	// tabsWentAway, on the root, records that one of its tabs closed since the last Prepare, which then
 	// sets the download behaviour again (see Prepare).
 	tabsWentAway *atomic.Bool
+	// pendingCleanups, on the root, holds the cleanups Ginkgo could not take when they were registered;
+	// the next Prepare runs them (see deferCleanup).
+	pendingCleanups []func()
 
 	// realistic routes DOM interactions (Click/Hover) through real CDP input instead of the
 	// fast atomic JS simulations.  Set on the lightweight view returned by Realistic().
@@ -1368,6 +1371,50 @@ func (b *Biloba) BrowserContextID() cdp.BrowserContextID {
 	return b.browserContextID
 }
 
+// nodesRefusingCleanup are the nodes Ginkgo refuses a DeferCleanup in.
+const nodesRefusingCleanup = types.NodeTypeCleanupInvalid | types.NodeTypeCleanupAfterEach | types.NodeTypeCleanupAfterAll | types.NodeTypeCleanupAfterSuite |
+	types.NodeTypeReportBeforeEach | types.NodeTypeReportAfterEach | types.NodeTypeReportBeforeSuite | types.NodeTypeReportAfterSuite
+
+// ginkgoTakesCleanup reports whether Ginkgo would take a DeferCleanup now: it is running a node that
+// accepts one.  Ginkgo exposes the running node only through the spec's events, so it is read there.
+var ginkgoTakesCleanup = func() bool {
+	events := ginkgo.CurrentSpecReport().SpecEvents
+	for i := len(events) - 1; i >= 0; i-- {
+		switch events[i].SpecEventType {
+		case types.SpecEventNodeEnd:
+			return false
+		case types.SpecEventNodeStart:
+			return !events[i].NodeType.Is(nodesRefusingCleanup | types.NodeTypesForOnFailure)
+		}
+	}
+	return false
+}
+
+// deferCleanup registers cleanup with DeferCleanup when Ginkgo takes one, and otherwise leaves it for
+// the next Prepare() to run.  Ginkgo exits the process on a DeferCleanup it refuses, and it refuses
+// the one a method registers when the method runs in a cleanup or reporting node, or on a goroutine
+// still running after an interrupt or a timeout abandoned its node.
+func (b *Biloba) deferCleanup(cleanup func()) {
+	if ginkgoTakesCleanup() {
+		b.gt.DeferCleanup(cleanup)
+		return
+	}
+	b.root.lock.Lock()
+	b.root.pendingCleanups = append(b.root.pendingCleanups, cleanup)
+	b.root.lock.Unlock()
+}
+
+// runPendingCleanups runs, newest first, the cleanups deferCleanup could not hand to Ginkgo.
+func (b *Biloba) runPendingCleanups() {
+	b.root.lock.Lock()
+	cleanups := b.root.pendingCleanups
+	b.root.pendingCleanups = nil
+	b.root.lock.Unlock()
+	for i := len(cleanups) - 1; i >= 0; i-- {
+		cleanups[i]()
+	}
+}
+
 /*
 Prepare() should be called before every spec.  It prepares the reusable Biloba tab for reuse.
 
@@ -1383,6 +1430,8 @@ func (b *Biloba) Prepare() {
 	if !b.isRootTab() {
 		return
 	}
+	// before the tabs they act on are closed
+	b.runPendingCleanups()
 	// From here on, whatever the previous spec's page does - a fetch the about:blank navigation below
 	// aborts, the console output and request failures that follow - belongs to the previous spec, and
 	// the listener drops it instead of attributing it to the next one.  See engine.DocumentBoundary.

@@ -146,7 +146,7 @@ func (b *Biloba) StartScreencast(options ScreencastOptions) *ScreencastRecording
 		b.gt.Fatalf("failed to start the screencast: %s", err.Error())
 		return nil
 	}
-	b.gt.DeferCleanup(func() { rec.Stop() })
+	b.deferCleanup(func() { rec.Stop() })
 	return rec
 }
 

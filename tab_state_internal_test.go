@@ -83,6 +83,8 @@ var copiedBilobaFields = map[string]string{
 
 	"realistic": reasonViewFlag,
 	"immediate": reasonViewFlag,
+
+	"pendingCleanups": reasonRootOwned,
 }
 
 // sharedWithEveryView reports whether a field of this type is reached, rather than copied, through a

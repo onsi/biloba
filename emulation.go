@@ -73,7 +73,7 @@ func (b *Biloba) SetMedia(media Media) {
 		b.gt.Fatalf("failed to set the emulated media: %s", err.Error())
 		return
 	}
-	b.gt.DeferCleanup(func() {
+	b.deferCleanup(func() {
 		if b.tabClosed() {
 			return // the tab is closed, and its emulation with it
 		}
@@ -161,7 +161,7 @@ func (b *Biloba) SetUserAgent(userAgent string) {
 		b.gt.Fatalf("failed to set the user agent: %s", err.Error())
 		return
 	}
-	b.gt.DeferCleanup(func() {
+	b.deferCleanup(func() {
 		if b.tabClosed() {
 			return // the tab is closed, and its user agent with it
 		}
@@ -354,7 +354,7 @@ func (b *Biloba) SetPermissions(origin string, permissions map[Permission]Permis
 	maps.Copy(grants[origin], permissions)
 	record.grants = grants
 	b.root.lock.Unlock()
-	b.gt.DeferCleanup(func() { b.restorePermissionsAtSpecEnd(previous) })
+	b.deferCleanup(func() { b.restorePermissionsAtSpecEnd(previous) })
 }
 
 // restorePermissionsAtSpecEnd is the cleanup SetPermissions and ResetPermissions defer.  Permissions
@@ -411,7 +411,7 @@ func (b *Biloba) ResetPermissions() {
 		b.gt.Fatalf("failed to reset permissions: %s", err.Error())
 		return
 	}
-	b.gt.DeferCleanup(func() { b.restorePermissionsAtSpecEnd(previous) })
+	b.deferCleanup(func() { b.restorePermissionsAtSpecEnd(previous) })
 }
 
 // permissionRecord is what SetPermissions has set in one browser context since its last reset.  Like
@@ -651,7 +651,7 @@ func emulate[T comparable](b *Biloba, method, noun string, setting func(*emulati
 		b.gt.Fatalf("%s failed: %s", method, err.Error())
 		return
 	}
-	b.gt.DeferCleanup(func() {
+	b.deferCleanup(func() {
 		if b.tabClosed() {
 			return // the tab is closed, and its emulation with it
 		}

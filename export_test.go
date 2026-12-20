@@ -397,3 +397,12 @@ func SetSpinUpServesEveryProcessForTest(serves bool) func() {
 	spinUpServesEveryProcess = func() bool { return serves }
 	return func() { spinUpServesEveryProcess = original }
 }
+
+// SetGinkgoTakesCleanupForTest replaces the check for whether Ginkgo takes a DeferCleanup now, so a
+// spec can drive the path a refused cleanup takes from a node that does take one.  Returns a restore
+// func.
+func SetGinkgoTakesCleanupForTest(takes func() bool) func() {
+	previous := ginkgoTakesCleanup
+	ginkgoTakesCleanup = takes
+	return func() { ginkgoTakesCleanup = previous }
+}
