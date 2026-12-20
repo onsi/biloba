@@ -3,14 +3,15 @@
 {
   "$schema": "https://raw.githubusercontent.com/onsi/ginkgo/master/docs/schema/plans.v1.json",
   "plans": {
-    // make test: the root browser suite gets most of the machine, every other suite
-    // (engine, protocol, cmd/bilobad, the release tool) runs beside it at 4 procs.
+    // make test: the root browser suite and the engine suite, the two long ones, side by side;
+    // the small suites (protocol, cmd/bilobad, the release tool) after engine.
     // Sized for 40 cores; -plan-proc-scale=fit shrinks it on a smaller machine.
     "test": {
       "max-procs": 40,
       "flags": ["--randomize-all", "--randomize-suites"],
       "run": [
-        {"packages": ["."], "procs": 36},
+        {"packages": ["."], "procs": 32},
+        {"packages": ["./engine"], "procs": 8},
         {"packages": ["./..."], "procs": 4},
       ],
     },
