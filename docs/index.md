@@ -134,7 +134,7 @@ var _ = BeforeEach(func() {
 
 `b.Prepare()` instructs Biloba to get ready for the next test.  This closes all the browser tabs (but one - more on that below), cleans up some internal state, and registers some Ginkgo hooks to get Biloba ready for the next spec.  We use the `OncePerOrdered` decorator to make sure that Biloba doesn't clean up between each `It` in an [`Ordered` Ginkgo container](https://onsi.github.io/ginkgo/#setup-around-ordered-containers-the-onceperordered-decorator).
 
-Several Biloba methods undo themselves when the spec ends - `b.SetWindowSize`, the emulation methods, `b.InstallClock`, and others - by registering a Ginkgo `DeferCleanup`.  Ginkgo takes no `DeferCleanup` in a cleanup or reporting node, or from a goroutine an interrupt or timeout left running after its node ended.  A method called there leaves its cleanup to the next `b.Prepare()` instead.
+Several Biloba methods undo themselves when the spec ends - `b.SetWindowSize`, the emulation methods, `b.InstallClock`, and others - by registering a Ginkgo `DeferCleanup`.  Ginkgo takes no `DeferCleanup` in a cleanup, reporting or `DeferOnFailure` node.  A method called there leaves its cleanup to the next `b.Prepare()` instead, or to the end of the suite when no `b.Prepare()` follows.  What that cleanup puts back is what the spec started with, whatever a cleanup of the spec's own changed it to since.
 
 With the boilerplate out of the way we can now write some specs.  For our `"The Ginkgo Github Page"` specs we start by navigating to Ginkgo's GitHub page and waiting for the DOM to render:
 

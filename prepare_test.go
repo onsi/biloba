@@ -50,6 +50,55 @@ var _ = Describe("Prepare resets per-spec state so it does not leak between spec
 		})
 	})
 
+	Describe("a method called in a cleanup node", Ordered, func() {
+		var originalAgent string
+		var originalWidth, originalHeight int
+
+		BeforeAll(func() {
+			originalAgent = b.Run(`navigator.userAgent`).(string)
+			originalWidth, originalHeight = b.WindowSize()
+		})
+
+		It("changes the user agent and window size in the spec and again in a cleanup", func() {
+			b.SetUserAgent("ua-from-spec")
+			b.SetWindowSize(800, 600)
+			DeferCleanup(func() {
+				b.SetUserAgent("ua-from-cleanup")
+				b.SetWindowSize(400, 300)
+			})
+		})
+
+		It("starts the next spec from where the first one started", func() {
+			b.Prepare()
+			Ω(`navigator.userAgent`).Should(b.EvaluateTo(originalAgent))
+			width, height := b.WindowSize()
+			Ω([]int{width, height}).Should(Equal([]int{originalWidth, originalHeight}))
+		})
+	})
+
+	It("runs every queued cleanup before it reports the first failure", func() {
+		b.Navigate(fixtureServer + "/dom.html")
+		var ran []string
+		for _, name := range []string{"oldest", "middle", "newest"} {
+			biloba.QueueCleanupForTest(b, func() {
+				ran = append(ran, name)
+				if name != "oldest" {
+					panic(name + " failed")
+				}
+			})
+		}
+		Ω(b.Prepare).Should(PanicWith("newest failed"))
+		Ω(ran).Should(Equal([]string{"newest", "middle", "oldest"}))
+		Ω(`location.href`).Should(b.EvaluateTo("about:blank"), "Prepare's own reset still ran")
+	})
+
+	It("runs the cleanups still queued when the suite ends", func() {
+		ran := false
+		DeferCleanup(func() { Ω(ran).Should(BeTrue()) })
+		tab := biloba.ConnectToChrome(gt, biloba.BilobaConfigWithChromeConnection(b.ChromeConnection))
+		biloba.QueueCleanupForTest(tab, func() { ran = true })
+	})
+
 	It("clears cookies, localStorage, and sessionStorage", func() {
 		// Cookies and web storage live on the browser context / origin and survive an about:blank
 		// navigation, so Prepare() must clear them explicitly.

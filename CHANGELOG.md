@@ -5,7 +5,7 @@
 ### Fixes
 
 - Go: `SpinUpChrome` no longer leaves Chrome running when an interrupt, or the suite's `--timeout`, arrives while it waits for Chrome to start. It now registers the cleanup that kills Chrome (and any process naming its profile) before it starts Chrome, so the cleanup Ginkgo runs for the abandoned node ends the launch too.
-- Go: a method that registers its own `DeferCleanup` (`SetOffline`, `SetWindowSize`, `SetUserAgent`, `InstallClock`, `StartScreencast`, ...) no longer makes Ginkgo exit the process when it runs where Ginkgo takes no `DeferCleanup`: in a cleanup or reporting node, or on a goroutine an interrupt or timeout left running after its node ended. The next `Prepare()` runs its cleanup instead.
+- Go: a method that registers its own `DeferCleanup` (`SetOffline`, `SetWindowSize`, `SetUserAgent`, `InstallClock`, `StartScreencast`, ...) no longer makes Ginkgo exit the process when it runs in a cleanup, reporting or `DeferOnFailure` node, where Ginkgo takes no `DeferCleanup`. The next `Prepare()` runs its cleanup instead, or the end of the suite when no `Prepare()` follows. A `SetUserAgent` or `SetWindowSize` cleanup left that way puts back the value the spec started with, not the one it replaced; every queued cleanup runs even if one fails, and the first failure is reported once `Prepare()` is done.
 
 ### Maintenance
 

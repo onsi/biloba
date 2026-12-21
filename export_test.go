@@ -406,3 +406,10 @@ func SetGinkgoTakesCleanupForTest(takes func() bool) func() {
 	ginkgoTakesCleanup = takes
 	return func() { ginkgoTakesCleanup = previous }
 }
+
+// QueueCleanupForTest leaves cleanup to the next Prepare, as a cleanup Ginkgo refused is left.
+func QueueCleanupForTest(b *Biloba, cleanup func()) {
+	b.root.lock.Lock()
+	b.root.pendingCleanups = append(b.root.pendingCleanups, cleanup)
+	b.root.lock.Unlock()
+}

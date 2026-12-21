@@ -73,14 +73,14 @@ func (b *Biloba) SetMedia(media Media) {
 		b.gt.Fatalf("failed to set the emulated media: %s", err.Error())
 		return
 	}
-	b.deferCleanup(func() {
+	b.deferRestore(func() {
 		if b.tabClosed() {
 			return // the tab is closed, and its emulation with it
 		}
 		if err := b.setMedia(previous); err != nil {
 			b.gt.Fatalf("failed to reset the emulated media: %s", err.Error())
 		}
-	})
+	}, nil)
 }
 
 // setMedia makes media the tab's own emulated media - the media a HaveScreenshot colour scheme is
@@ -157,18 +157,22 @@ func (b *Biloba) SetUserAgent(userAgent string) {
 	b.lock.Lock()
 	previous := b.state.userAgent
 	b.lock.Unlock()
+	atStart := atSpecStart(b, &b.state.userAgentAtSpecStart, previous)
 	if err := b.setUserAgent(userAgent); err != nil {
 		b.gt.Fatalf("failed to set the user agent: %s", err.Error())
 		return
 	}
-	b.deferCleanup(func() {
-		if b.tabClosed() {
-			return // the tab is closed, and its user agent with it
+	restore := func(to string) func() {
+		return func() {
+			if b.tabClosed() {
+				return // the tab is closed, and its user agent with it
+			}
+			if err := b.setUserAgent(to); err != nil {
+				b.gt.Fatalf("failed to reset the user agent: %s", err.Error())
+			}
 		}
-		if err := b.setUserAgent(previous); err != nil {
-			b.gt.Fatalf("failed to reset the user agent: %s", err.Error())
-		}
-	})
+	}
+	b.deferRestore(restore(previous), restore(atStart))
 }
 
 func (b *Biloba) setUserAgent(userAgent string) error {
@@ -354,7 +358,7 @@ func (b *Biloba) SetPermissions(origin string, permissions map[Permission]Permis
 	maps.Copy(grants[origin], permissions)
 	record.grants = grants
 	b.root.lock.Unlock()
-	b.deferCleanup(func() { b.restorePermissionsAtSpecEnd(previous) })
+	b.deferRestore(func() { b.restorePermissionsAtSpecEnd(previous) }, nil)
 }
 
 // restorePermissionsAtSpecEnd is the cleanup SetPermissions and ResetPermissions defer.  Permissions
@@ -411,7 +415,7 @@ func (b *Biloba) ResetPermissions() {
 		b.gt.Fatalf("failed to reset permissions: %s", err.Error())
 		return
 	}
-	b.deferCleanup(func() { b.restorePermissionsAtSpecEnd(previous) })
+	b.deferRestore(func() { b.restorePermissionsAtSpecEnd(previous) }, nil)
 }
 
 // permissionRecord is what SetPermissions has set in one browser context since its last reset.  Like
@@ -651,14 +655,14 @@ func emulate[T comparable](b *Biloba, method, noun string, setting func(*emulati
 		b.gt.Fatalf("%s failed: %s", method, err.Error())
 		return
 	}
-	b.deferCleanup(func() {
+	b.deferRestore(func() {
 		if b.tabClosed() {
 			return // the tab is closed, and its emulation with it
 		}
 		if err := applyEmulation(b, noun, setting, previous, send); err != nil {
 			b.gt.Fatalf("failed to restore the %s %s changed: %s", noun, method, err.Error())
 		}
-	})
+	}, nil)
 }
 
 func applyEmulation[T comparable](b *Biloba, noun string, setting func(*emulationState) *override[T], value T, send func(context.Context, T) error) error {

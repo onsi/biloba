@@ -987,6 +987,12 @@ func ConnectToChrome(ginkgoT GinkgoTInterface, options ...BilobaConfigOption) *B
 	b.tabs[chromedp.FromContext(b.Context).Target.TargetID] = b
 	b.lock.Unlock()
 
+	b.gt.DeferCleanup(func() {
+		if failure := b.runPendingCleanups(); failure != nil {
+			panic(failure)
+		}
+	})
+
 	return b
 }
 
@@ -1155,6 +1161,11 @@ type tabState struct {
 	// userAgent is the user-agent override SetUserAgent last applied ("" for none), so the
 	// DeferCleanup of a later call can restore it.
 	userAgent string
+
+	// userAgentAtSpecStart and windowAtSpecStart are the user agent and window size in effect when the
+	// first call of this spec changed them: what a cleanup left to the next Prepare puts back.
+	userAgentAtSpecStart *string
+	windowAtSpecStart    *[2]int
 
 	// emulation is the tab's environment emulation (SetGeolocation, SetLocale, SetTimezone,
 	// SetNetworkState, SetCacheEnabled).  Prepare carries it over the reset so it can clear what a
@@ -1392,27 +1403,55 @@ var ginkgoTakesCleanup = func() bool {
 
 // deferCleanup registers cleanup with DeferCleanup when Ginkgo takes one, and otherwise leaves it for
 // the next Prepare() to run.  Ginkgo exits the process on a DeferCleanup it refuses, and it refuses
-// the one a method registers when the method runs in a cleanup or reporting node, or on a goroutine
-// still running after an interrupt or a timeout abandoned its node.
+// the one a method registers when the method runs in a cleanup, reporting or DeferOnFailure node.
 func (b *Biloba) deferCleanup(cleanup func()) {
+	b.deferRestore(cleanup, cleanup)
+}
+
+// deferRestore is deferCleanup for a cleanup that puts a value back.  What it puts back when it runs
+// at the next Prepare, long after the spec's other cleanups, is queued: the value in effect when the
+// spec began, not the one the call replaced.  A nil queued leaves the setting to Prepare, which resets it.
+func (b *Biloba) deferRestore(cleanup, queued func()) {
 	if ginkgoTakesCleanup() {
 		b.gt.DeferCleanup(cleanup)
 		return
 	}
+	if queued == nil {
+		return
+	}
 	b.root.lock.Lock()
-	b.root.pendingCleanups = append(b.root.pendingCleanups, cleanup)
+	b.root.pendingCleanups = append(b.root.pendingCleanups, queued)
 	b.root.lock.Unlock()
 }
 
-// runPendingCleanups runs, newest first, the cleanups deferCleanup could not hand to Ginkgo.
-func (b *Biloba) runPendingCleanups() {
+// atSpecStart returns what slot holds, after filling it with current when this is the spec's first call.
+func atSpecStart[T any](b *Biloba, slot **T, current T) T {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	if *slot == nil {
+		*slot = &current
+	}
+	return **slot
+}
+
+// runPendingCleanups runs, newest first, every cleanup deferCleanup could not hand to Ginkgo, and
+// returns what the first one to fail panicked with, for the caller to raise once its own work is done.
+func (b *Biloba) runPendingCleanups() (failure any) {
 	b.root.lock.Lock()
 	cleanups := b.root.pendingCleanups
 	b.root.pendingCleanups = nil
 	b.root.lock.Unlock()
 	for i := len(cleanups) - 1; i >= 0; i-- {
-		cleanups[i]()
+		func() {
+			defer func() {
+				if r := recover(); r != nil && failure == nil {
+					failure = r
+				}
+			}()
+			cleanups[i]()
+		}()
 	}
+	return failure
 }
 
 /*
@@ -1431,7 +1470,9 @@ func (b *Biloba) Prepare() {
 		return
 	}
 	// before the tabs they act on are closed
-	b.runPendingCleanups()
+	if failure := b.runPendingCleanups(); failure != nil {
+		defer panic(failure)
+	}
 	// From here on, whatever the previous spec's page does - a fetch the about:blank navigation below
 	// aborts, the console output and request failures that follow - belongs to the previous spec, and
 	// the listener drops it instead of attributing it to the next one.  See engine.DocumentBoundary.
@@ -1480,7 +1521,9 @@ func (b *Biloba) Prepare() {
 	// biloba.js for nothing.
 	installed, autoInstalled := b.state.bilobaIsInstalled, b.state.bilobaAutoInstalled
 	emulation, permissions, clock := b.state.emulation, b.state.permissions, b.state.clock
+	userAgent := b.state.userAgent
 	*b.state = *newTabState()
+	b.state.userAgent = userAgent // Chrome keeps it, so the next spec's cleanup restores it and not ""
 	b.state.bilobaIsInstalled, b.state.bilobaAutoInstalled = installed, autoInstalled
 	// carried over so resetBrowsingState can clear whatever emulation the previous spec leaked
 	b.state.emulation, b.state.permissions = emulation, permissions

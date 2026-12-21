@@ -66,6 +66,7 @@ func (b *Biloba) SetWindowSize(width, height int, opts ...DeviceOption) {
 	}
 	b.guardConfig("SetWindowSize")
 	originalWidth, originalHeight := b.windowSize()
+	atStart := atSpecStart(b, &b.state.windowAtSpecStart, [2]int{originalWidth, originalHeight})
 	// In high-fidelity mode the compositor's real input surface is clamped to a small virtual screen,
 	// so we grow the emulated screen to match the viewport (see emulateViewportMatchingScreen) - this
 	// keeps realistic-mode wheel/scroll input working all the way to the bottom of the resized
@@ -81,21 +82,24 @@ func (b *Biloba) SetWindowSize(width, height int, opts ...DeviceOption) {
 		b.gt.Fatalf("failed to set window size: %s", err.Error())
 	}
 
-	b.deferCleanup(func() {
-		if b.tabClosed() {
-			return // the tab is closed, and its window size with it
+	restore := func(width, height int) func() {
+		return func() {
+			if b.tabClosed() {
+				return // the tab is closed, and its window size with it
+			}
+			resetOpts := []chromedp.EmulateViewportOption{}
+			if b.ChromeConnection.HighFidelity {
+				resetOpts = append(resetOpts, emulateViewportMatchingScreen)
+			}
+			err := b.runEngine("reset the window size", func(ctx context.Context) error {
+				return engine.EmulateViewportContext(ctx, width, height, resetOpts...)
+			})
+			if err != nil {
+				b.gt.Fatalf("failed to reset window size: %s", err.Error())
+			}
 		}
-		resetOpts := []chromedp.EmulateViewportOption{}
-		if b.ChromeConnection.HighFidelity {
-			resetOpts = append(resetOpts, emulateViewportMatchingScreen)
-		}
-		err := b.runEngine("reset the window size", func(ctx context.Context) error {
-			return engine.EmulateViewportContext(ctx, originalWidth, originalHeight, resetOpts...)
-		})
-		if err != nil {
-			b.gt.Fatalf("failed to reset window size: %s", err.Error())
-		}
-	})
+	}
+	b.deferRestore(restore(originalWidth, originalHeight), restore(atStart[0], atStart[1]))
 }
 
 /*
