@@ -9,7 +9,8 @@
 
 ### Maintenance
 
-- Go: Biloba requires cdproto v0.162.3 or later, Ginkgo v2.39.1 or later and Gomega v1.47.1 or later, and its `go` directive is `go 1.26.7`, a patch release of the oldest supported Go.
+- Go: Biloba requires cdproto v0.162.3 or later, Ginkgo v2.40.0 or later and Gomega v1.47.2 or later, and its `go` directive is `go 1.26.7`, a patch release of the oldest supported Go.
+- Biloba's own tests now run as Ginkgo plans (`.ginkgo/plans.jsonc`, `make test`), on Ginkgo v2.40.0.
 
 ## 0.28.0
 

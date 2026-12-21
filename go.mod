@@ -7,8 +7,8 @@ require (
 	github.com/chromedp/cdproto v0.162.3
 	github.com/chromedp/chromedp v0.24.8
 	github.com/jehiah/agentdetection v0.0.0-20260504180809-d55902bec14c
-	github.com/onsi/ginkgo/v2 v2.39.1
-	github.com/onsi/gomega v1.47.1
+	github.com/onsi/ginkgo/v2 v2.40.0
+	github.com/onsi/gomega v1.47.2
 	golang.org/x/sys v0.51.0
 )
 
