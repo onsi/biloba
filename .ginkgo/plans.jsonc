@@ -6,9 +6,10 @@
     // make test: the root browser suite and the engine suite, the two long ones, side by side;
     // the small suites (protocol, cmd/bilobad, the release tool) after engine.
     // Sized for 40 cores; -plan-proc-scale=fit shrinks it on a smaller machine.
+    // --keep-going: a failing suite must not leave the suites queued behind it NOT RUN.
     "test": {
       "max-procs": 40,
-      "flags": ["--randomize-all", "--randomize-suites"],
+      "flags": ["--randomize-all", "--randomize-suites", "--keep-going"],
       "run": [
         {"packages": ["."], "procs": 32},
         {"packages": ["./engine"], "procs": 8},
