@@ -29,12 +29,13 @@
       "flags": ["--randomize-all", "--label-filter=no-browser"],
       "run": [{"packages": [".", "./engine"], "procs": 20}],
     },
-    // CI's default job (.github/workflows/test.yml): every suite at 2 procs, one after another.
+    // CI's default job (.github/workflows/test.yml): every suite at 4 procs, one after another.
+    // 4 is the cores of GitHub's ubuntu-latest runner: measured ~25% faster than 2 procs there.
     // Its own max-procs and run keep that shape; `fit` would reshape test's split on a 4-core runner.
     "ci": {
       "extends": "test",
-      "max-procs": 2,
-      "run": [{"packages": ["./..."], "procs": 2}],
+      "max-procs": 4,
+      "run": [{"packages": ["./..."], "procs": 4}],
       "flags": ["--fail-on-pending", "--keep-going", "--race", "--poll-progress-after=30s", "--timeout=8m"],
     },
     // CI's high-fidelity job.  ~8m of runtime, so a 15m budget.
