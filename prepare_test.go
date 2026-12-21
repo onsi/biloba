@@ -92,7 +92,7 @@ var _ = Describe("Prepare resets per-spec state so it does not leak between spec
 		Ω(`location.href`).Should(b.EvaluateTo("about:blank"), "Prepare's own reset still ran")
 	})
 
-	It("runs the cleanups still queued when the suite ends", func() {
+	It("runs the cleanups still queued when ConnectToChrome's own cleanup runs, as at the end of the suite", func() {
 		ran := false
 		DeferCleanup(func() { Ω(ran).Should(BeTrue()) })
 		tab := biloba.ConnectToChrome(gt, biloba.BilobaConfigWithChromeConnection(b.ChromeConnection))
