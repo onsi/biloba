@@ -138,6 +138,8 @@ jobs:
     # The real daemon, driving a real shared Chrome, reaching the same observable outcome as the
     # Go API.  Fails (not skips) if it is not configured.
     - run: make driver-parity
+    # The same contract in full headless Chrome, which treats focus, among other things, differently.
+    - run: BILOBA_TEST_HIGH_FIDELITY=true make driver-parity
     # The shipping topology: three worker processes, one daemon each, one shared Chrome.
     - run: make driver-e2e
 

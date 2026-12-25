@@ -493,6 +493,10 @@ func (b *Browser) openTabLocked(ctx, opCtx context.Context, browserContextID cdp
 		cancelTab()
 		return nil, contextError("apply initial viewport", err)
 	}
+	if err := SetFocusEmulationContext(tabCtx); err != nil {
+		cancelTab()
+		return nil, contextError("enable focus emulation", err)
+	}
 	if ownsContext {
 		session.root = session
 	}

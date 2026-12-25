@@ -80,6 +80,7 @@ driver-test: check-release
 ## driver-parity: run the shared Go/TypeScript behavior contract against the same fixture.
 ## bilobad resolves Chrome itself (same search as the Go suite), so this needs no browser env var.
 ## The TypeScript half fails rather than skips when it is misconfigured - see parity.test.ts.
+## BILOBA_TEST_HIGH_FIDELITY=true runs both halves in full headless Chrome; CI runs it both ways.
 driver-parity:
 	mkdir -p .bin
 	go build -o .bin/bilobad ./cmd/bilobad

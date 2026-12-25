@@ -180,6 +180,13 @@ func (b *Browser) sessionForTarget(ctx context.Context, targetID, openerID targe
 		cancelTab()
 		return nil, contextError("apply initial viewport", err)
 	}
+	if err := SetFocusEmulationContext(setupCtx); err != nil {
+		if isGone() {
+			return skipGone()
+		}
+		cancelTab()
+		return nil, contextError("enable focus emulation", err)
+	}
 	session.eventsEnabled.Store(true)
 	if err := b.listenToSession(session); err != nil {
 		cancelTab()

@@ -8,6 +8,7 @@
 
 - Go and TypeScript: on Windows, Chrome no longer outlives the process that launched it. Chrome runs in a job object, so Windows ends it and everything it started when that process exits or is killed, and a Chrome that hangs during launch is ended before the retry. The TypeScript client lets `bilobad` shut down by itself rather than killing it, so the temporary profile directory is removed too, also when the process that called `startSharedBrowser` or `connect` exits or is killed.
 - Go and TypeScript: on Windows, launching full Chrome (`HighFidelityHeadless()`, `mode: "headless"`, or a headful run) no longer makes a failed sign-in to the current user's account. Chrome tries a blank password the first time it uses a profile, and Biloba gives it a new one for every launch, so ten launches in ten minutes could lock the user out.
+- TypeScript: focus and blur events now fire in full Chrome (`mode: "headless"` or `"headful"`), as they already did in the Go client and in `chrome-headless-shell`. Full Chrome only sends them to a page it takes to have the system focus, so `focus()`, `blur()` and `blurFocused()` moved the focus but `onFocus` and `onBlur` handlers never ran.
 - TypeScript: closing a session just after a download began no longer leaves an empty `biloba-engine-downloads-*` directory behind in the temporary directory, which happened mostly on Windows.
 
 ## 0.28.1
