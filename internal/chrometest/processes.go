@@ -34,6 +34,21 @@ func ProcessesNaming(text string) ([]string, error) {
 	return naming, nil
 }
 
+// PIDsNaming is the process ids of the processes ProcessesNaming lists.
+func PIDsNaming(text string) ([]int, error) {
+	processes, err := running()
+	if err != nil {
+		return nil, err
+	}
+	var pids []int
+	for _, process := range processes {
+		if strings.Contains(process.CommandLine, text) {
+			pids = append(pids, process.PID)
+		}
+	}
+	return pids, nil
+}
+
 // KillNaming kills the processes ProcessesNaming lists: a cleanup for a spec that failed.
 func KillNaming(text string) {
 	processes, _ := running()

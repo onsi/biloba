@@ -38,7 +38,9 @@ func init() {
 	if os.Getenv(launcherModifiesCmdVar) != "" {
 		allocator = append(allocator, chromedp.ModifyCmdFunc(func(*exec.Cmd) {}))
 	}
-	launched, err := engine.LaunchChrome(context.Background(), engine.LaunchOptions{ProfilePrefix: "biloba-engine-profile-", Allocator: allocator, Start: engine.PingContext})
+	launched, err := engine.LaunchChrome(context.Background(), engine.LaunchOptions{ProfilePrefix: "biloba-engine-profile-", Allocator: allocator, Start: engine.PingContext, Logf: func(format string, args ...any) {
+		fmt.Fprintf(os.Stderr, "launcher: "+format+"\n", args...)
+	}})
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -54,6 +56,7 @@ var _ = Describe("a launcher that is killed on Windows", func() {
 		Expect(err).NotTo(HaveOccurred())
 		launcher := exec.CommandContext(ctx, self)
 		launcher.Env = append(append(os.Environ(), launcherVar+"="+chromePath()), environment...)
+		launcher.Stderr = GinkgoWriter
 		stdout, err := launcher.StdoutPipe()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(launcher.Start()).To(Succeed())
@@ -67,11 +70,32 @@ var _ = Describe("a launcher that is killed on Windows", func() {
 			// Nothing is left to remove the profile of a launcher that was killed.
 			Eventually(os.RemoveAll).WithArguments(profile).WithTimeout(5 * time.Second).Should(Succeed())
 		})
-		Expect(processesNaming(profile)).NotTo(BeEmpty())
+		chrome, err := chrometest.PIDsNaming(profile)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(chrome).NotTo(BeEmpty())
+		// Windows says when a process has ended through a handle to it.  Listing the processes again
+		// instead would take PowerShell seconds on a busy machine, longer than Chrome takes to end.
+		handles := map[int]windows.Handle{}
+		for _, pid := range chrome {
+			handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+			if err == windows.ERROR_INVALID_PARAMETER {
+				continue // it has ended since it was listed
+			}
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() { _ = windows.CloseHandle(handle) })
+			handles[pid] = handle
+		}
+		Expect(handles).NotTo(BeEmpty())
 
 		Expect(launcher.Process.Kill()).To(Succeed()) // TerminateProcess: the launcher gets to clean up nothing
 
-		Eventually(processesNaming).WithArguments(profile).WithTimeout(5 * time.Second).Should(BeEmpty())
+		killed := time.Now()
+		for pid, handle := range handles {
+			event, err := windows.WaitForSingleObject(handle, uint32(max(0, 5*time.Second-time.Since(killed)).Milliseconds()))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(event).To(BeEquivalentTo(windows.WAIT_OBJECT_0), "Chrome process %d is still running %s after its launcher was killed", pid, time.Since(killed))
+		}
+		GinkgoWriter.Printf("%d Chrome processes ended within %s of the kill\n", len(handles), time.Since(killed))
 	},
 		Entry("when Biloba starts Chrome in its job"),
 		Entry("when the caller's own ModifyCmdFunc replaces Biloba's", launcherModifiesCmdVar+"=1"),
