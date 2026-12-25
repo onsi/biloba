@@ -60,13 +60,15 @@ func (l *LaunchedChrome) Cancel() { l.cancel() }
 LaunchChrome starts one Chrome process with a fresh temporary profile and runs opts.Start on it.
 
 Chrome occasionally hangs before it prints its DevTools line (on macOS a forked child deadlocks before
-it execs, which leaves an orphan behind).  When that happens LaunchChrome kills every process whose
-command line names that attempt's profile, removes the profile, and tries once more with a new one.
-Each attempt gets half of the 60s budget.  Other launch errors are returned straight away.
+it execs, which leaves an orphan behind).  When that happens LaunchChrome kills every process the
+attempt left behind, removes its profile, and tries once more with a new one.  Each attempt gets half
+of the 60s budget.  Other launch errors are returned straight away.
 
-The kill matches only the profile directory LaunchChrome made for the attempt, so it never reaches a
-Chrome it did not start.  A user-data-dir passed in opts.Allocator replaces that profile on Chrome's
-command line, so nothing matches and nothing is killed.
+On macOS and Linux the kill matches processes whose command line names the profile directory
+LaunchChrome made for the attempt, so it never reaches a Chrome it did not start.  A user-data-dir
+passed in opts.Allocator replaces that profile on Chrome's command line, so nothing matches and
+nothing is killed.  On Windows each attempt has a job object that holds the processes it starts (see
+launch_windows.go), and Windows also ends those when this process goes away.
 */
 func LaunchChrome(parent context.Context, opts LaunchOptions) (*LaunchedChrome, error) {
 	timeout := opts.AttemptTimeout
@@ -95,21 +97,21 @@ func launchAttempt(parent context.Context, opts LaunchOptions, timeout time.Dura
 	if err != nil {
 		return nil, err
 	}
+	processes := newChromeProcesses(profile, opts.Logf)
 	allocator := append([]chromedp.ExecAllocatorOption{
 		chromedp.UserDataDir(profile),
 		chromedp.WSURLReadTimeout(timeout),
-	}, opts.Allocator...)
+	}, processes.allocatorOptions()...)
+	allocator = append(allocator, opts.Allocator...)
 	allocCtx, cancelAllocator := NewExecAllocator(parent, opts.Slowf, allocator...)
 	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx, opts.Browser...)
 	var started atomic.Bool
 	cancel := sync.OnceFunc(func() {
 		cancelBrowser()
 		cancelAllocator()
-		if !started.Load() {
-			// The main process is gone now, but a child it forked before the DevTools line can outlive it.
-			killProcessesNaming(profile)
-		}
-		_ = os.RemoveAll(profile)
+		// The main process is gone now, but a process it started can outlive it.
+		processes.end(started.Load())
+		removeProfile(profile)
 	})
 	if opts.Track != nil {
 		opts.Track(cancel)
@@ -119,6 +121,9 @@ func launchAttempt(parent context.Context, opts LaunchOptions, timeout time.Dura
 		return nil, err
 	}
 	started.Store(true)
+	if browser := chromedp.FromContext(browserCtx).Browser; browser != nil {
+		processes.started(browser.Process())
+	}
 	return &LaunchedChrome{Context: browserCtx, Profile: profile, cancel: cancel}, nil
 }
 
@@ -126,33 +131,4 @@ func launchAttempt(parent context.Context, opts LaunchOptions, timeout time.Dura
 // chromedp has no sentinel for it.
 func printedNoDevToolsLine(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "websocket url timeout reached")
-}
-
-// killProcessesNaming kills the processes whose command line has --user-data-dir=profile as a whole
-// argument, until a few passes in a row find none (a child can fork just as its parent dies).  It is
-// how chromedp cleans up after the temporary profiles it makes itself.
-func killProcessesNaming(profile string) {
-	if profile == "" {
-		return
-	}
-	const (
-		quietPasses = 3
-		pause       = 10 * time.Millisecond
-		limit       = 2 * time.Second
-	)
-	want := "--user-data-dir=" + profile
-	deadline := time.Now().Add(limit)
-	for quiet := 0; quiet < quietPasses && time.Now().Before(deadline); time.Sleep(pause) {
-		if killCommandLinesContaining(want) == 0 {
-			quiet++
-		} else {
-			quiet = 0
-		}
-	}
-}
-
-// namesArgument reports whether a command line (arguments joined by spaces) has want as a whole
-// argument, so that /tmp/profile-1 never matches /tmp/profile-12.
-func namesArgument(commandLine string, want string) bool {
-	return strings.Contains(" "+commandLine+" ", " "+want+" ")
 }

@@ -12,9 +12,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/onsi/biloba/engine"
+	"github.com/onsi/biloba/internal/chrometest"
 
 	"github.com/onsi/biloba/protocol"
 	. "github.com/onsi/ginkgo/v2"
@@ -385,6 +387,37 @@ var _ = Describe("bilobad", func() {
 
 		stdinWriter.Close()
 		Eventually(done).WithTimeout(30 * time.Second).Should(Receive(BeNil()))
+	})
+
+	It("ends a launch that is still waiting for Chrome when stdin closes, where that is the only stop signal", func() {
+		previous := stdinIsOnlyStopSignal
+		stdinIsOnlyStopSignal = true
+		DeferCleanup(func() { stdinIsOnlyStopSignal = previous })
+		GinkgoT().Setenv("BILOBA_CHROME_INSTANCES", "")
+		chrome, err := chrometest.Silent(GinkgoT().TempDir(), GinkgoT().Setenv, "")
+		Expect(err).NotTo(HaveOccurred())
+		stdinReader, stdinWriter := io.Pipe()
+		done := make(chan error, 1)
+		go func() {
+			done <- runBrowserHost(context.Background(), []string{"-chrome-path=" + chrome.Path}, io.Discard, stdinReader)
+		}()
+		Eventually(chrome.Profiles).WithTimeout(10 * time.Second).Should(HaveLen(1))
+		profile := chrome.Profiles()[0]
+		DeferCleanup(func() { chrometest.KillNaming(profile) })
+		Eventually(chrometest.ProcessesNaming).WithArguments(profile).WithTimeout(10 * time.Second).Should(ContainElement(ContainSubstring(chrometest.SilentChild)))
+
+		stdinWriter.Close()
+
+		Eventually(done).WithTimeout(10 * time.Second).Should(Receive(HaveOccurred()))
+		Expect(chrometest.ProcessesNaming(profile)).To(BeEmpty())
+		Expect(profile).NotTo(BeADirectory())
+	})
+
+	It("reads everything a client sent before it closed stdin", func() {
+		ended := make(chan struct{})
+		reader := readAhead(iotest.OneByteReader(strings.NewReader("everything")), func() { close(ended) })
+		Eventually(ended).Should(BeClosed())
+		Expect(io.ReadAll(reader)).To(BeEquivalentTo("everything"))
 	})
 
 	DescribeTable("rejects invalid launch configuration",

@@ -67,9 +67,9 @@ export async function startSharedBrowser(options: StartSharedBrowserOptions): Pr
     ...(options.chromeSwiftShader !== undefined ? [`--chrome-swiftshader=${String(options.chromeSwiftShader)}`] : []),
     ...(options.chromeGPU !== undefined ? [`--chrome-gpu=${String(options.chromeGPU)}`] : []),
     ...(options.windowSize ? [`--window-width=${options.windowSize.width}`, `--window-height=${options.windowSize.height}`] : []),
-  ], {stdio: ["pipe", "pipe", "pipe"], detached: platform() !== "win32"});
+  ], {stdio: ["pipe", "pipe", "pipe"], detached: true}); // on every platform: see daemon-manager.ts
   const stop = createStop(child);
-  const killOnExit = () => killProcessGroup(child, "SIGTERM");
+  const killOnExit = () => askToStop(child);
   process.once("exit", killOnExit);
   try {
     const ready = await waitForReady(child, options.readyTimeoutMs ?? 60_000);
@@ -190,8 +190,13 @@ function createStop(child: BrowserChild): () => Promise<void> {
     // Same ordering as the daemon's stop (daemon-manager.ts): end stdin, then signal the group in
     // the same turn, while the leader is still alive and the pgid cannot have been recycled.
     child.stdin.end();
-    killProcessGroup(child, "SIGTERM");
+    askToStop(child);
   });
+}
+
+// askToStop is daemon-manager.ts's: Windows has no SIGTERM, so there the host goes by its stdin closing.
+function askToStop(child: BrowserChild): void {
+  if (platform() !== "win32") killProcessGroup(child, "SIGTERM");
 }
 
 function killProcessGroup(child: BrowserChild, signal: NodeJS.Signals): void {

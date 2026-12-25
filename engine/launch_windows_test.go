@@ -1,0 +1,76 @@
+//go:build windows
+
+package engine_test
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/chromedp/chromedp"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/onsi/biloba/engine"
+	"github.com/onsi/biloba/internal/chrometest"
+)
+
+// launcherVar turns this test binary into a program that launches the Chrome it names, prints its
+// profile directory, and waits to be killed.  launcherModifiesCmdVar has it pass a ModifyCmdFunc.
+const (
+	launcherVar            = "BILOBA_TEST_LAUNCHER_CHROME"
+	launcherModifiesCmdVar = "BILOBA_TEST_LAUNCHER_MODIFIES_CMD"
+)
+
+func init() {
+	path := os.Getenv(launcherVar)
+	if path == "" {
+		return
+	}
+	allocator := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path))
+	if os.Getenv(launcherModifiesCmdVar) != "" {
+		allocator = append(allocator, chromedp.ModifyCmdFunc(func(*exec.Cmd) {}))
+	}
+	launched, err := engine.LaunchChrome(context.Background(), engine.LaunchOptions{ProfilePrefix: "biloba-engine-profile-", Allocator: allocator, Start: engine.PingContext})
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	fmt.Println(launched.Profile)
+	time.Sleep(2 * time.Minute) // rather than forever, in case a failing spec leaves it behind
+	os.Exit(0)
+}
+
+var _ = Describe("a launcher that is killed on Windows", func() {
+	DescribeTable("takes its Chrome with it", func(ctx SpecContext, environment ...string) {
+		self, err := os.Executable()
+		Expect(err).NotTo(HaveOccurred())
+		launcher := exec.CommandContext(ctx, self)
+		launcher.Env = append(append(os.Environ(), launcherVar+"="+chromePath()), environment...)
+		stdout, err := launcher.StdoutPipe()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(launcher.Start()).To(Succeed())
+		DeferCleanup(func() { _ = launcher.Process.Kill() })
+		profile, err := bufio.NewReader(stdout).ReadString('\n')
+		Expect(err).NotTo(HaveOccurred())
+		profile = strings.TrimSpace(profile)
+		Expect(profile).To(BeADirectory())
+		DeferCleanup(func() {
+			chrometest.KillNaming(profile)
+			// Nothing is left to remove the profile of a launcher that was killed.
+			Eventually(os.RemoveAll).WithArguments(profile).WithTimeout(5 * time.Second).Should(Succeed())
+		})
+		Expect(processesNaming(profile)).NotTo(BeEmpty())
+
+		Expect(launcher.Process.Kill()).To(Succeed()) // TerminateProcess: the launcher gets to clean up nothing
+
+		Eventually(processesNaming).WithArguments(profile).WithTimeout(5 * time.Second).Should(BeEmpty())
+	},
+		Entry("when Biloba starts Chrome in its job"),
+		Entry("when the caller's own ModifyCmdFunc replaces Biloba's", launcherModifiesCmdVar+"=1"),
+	)
+})

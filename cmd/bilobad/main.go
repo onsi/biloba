@@ -117,10 +117,12 @@ func run(ctx context.Context, args []string, stdout io.Writer, stdin io.Reader) 
 		debug = newDebugHub()
 		browserConfig.DebugSink = debug.publish
 	}
+	ctx, stdin, started := cancelStartupWhenClientLeaves(ctx, stdin)
 	browser, err := engine.StartBrowser(ctx, browserConfig)
 	if err != nil {
 		return augmentChromeNotFoundError(err)
 	}
+	started()
 	backend := &engineBackend{browser: browser, debug: debug, daemonVersion: resolveVersion(), visual: engine.VisualOptions{
 		BaselineDir: config.screenshotBaselinesDir, ArtifactDir: config.artifactDir, Update: config.updateScreenshots,
 		Tolerance: engine.ScreenshotTolerance{PixelFraction: config.screenshotPixelTolerance, ChannelDelta: config.screenshotChannelTolerance}, MaxBytes: config.maxScreenshotBytes,
@@ -295,10 +297,12 @@ func runBrowserHost(ctx context.Context, args []string, stdout io.Writer, stdin 
 	if err != nil {
 		return err
 	}
+	ctx, stdin, started := cancelStartupWhenClientLeaves(ctx, stdin)
 	browsers, err := engine.StartBrowsers(ctx, engine.BrowserConfig{ExecutablePath: config.chromePath, Mode: config.chromeMode, Arguments: config.chromeArgs, WindowWidth: config.windowWidth, WindowHeight: config.windowHeight, AutoInstall: config.autoInstall, Sandbox: config.chromeSandbox, SwiftShader: config.chromeSwiftShader, GPU: config.chromeGPU}, instances)
 	if err != nil {
 		return augmentChromeNotFoundError(err)
 	}
+	started()
 	defer func() {
 		for _, browser := range browsers {
 			_ = browser.Close()

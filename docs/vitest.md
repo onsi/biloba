@@ -119,6 +119,8 @@ export async function teardown(): Promise<void> {
 }
 ```
 
+`stop()` ends Chrome and removes its temporary profile directory.  If Vitest's main process exits, or is killed, before `teardown` runs, the daemon notices and does both itself.
+
 The `declare module "vitest"` block augments Vitest's `ProvidedContext` type; without it, `project.provide` and `inject` below don't type-check. Declare it once, in the global setup file - Vitest picks it up for every test file in the run.
 
 Then, in each test file, connect a daemon of your own and open a session:

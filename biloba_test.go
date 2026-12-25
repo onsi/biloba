@@ -3,15 +3,11 @@ package biloba_test
 import (
 	"fmt"
 	"net/url"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/onsi/biloba"
+	"github.com/onsi/biloba/internal/chrometest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -30,35 +26,19 @@ var _ = Describe("ConnectToChrome", func() {
 	})
 })
 
-// silentChrome writes a stand-in for Chrome that records each launch's profile in attempts, then
-// starts a child holding stdout that never prints, with every one of Chrome's arguments on its command
-// line: the shape of Chrome's fork child deadlocking before it execs.
-func silentChrome() (script string, profiles func() []string) {
+// silentChrome is a stand-in for Chrome that never prints a DevTools line and leaves a child behind.
+func silentChrome() chrometest.StandIn {
 	GinkgoHelper()
-	dir := GinkgoT().TempDir()
-	attempts := filepath.Join(dir, "attempts")
-	script = filepath.Join(dir, "silent-chrome")
-	Ω(os.WriteFile(script, []byte("#!/bin/sh\n"+
-		"for a in \"$@\"; do case \"$a\" in --user-data-dir=*) printf '%s\\n' \"${a#--user-data-dir=}\" >> '"+attempts+"';; esac; done\n"+
-		"sh -c 'while :; do sleep 1 >/dev/null 2>&1; done' biloba-silent-child \"$@\" &\n"+
-		"wait\n"), 0o755)).Should(Succeed())
-	return script, func() []string {
-		contents, _ := os.ReadFile(attempts)
-		return strings.Fields(string(contents))
-	}
+	chrome, err := chrometest.Silent(GinkgoT().TempDir(), GinkgoT().Setenv, "")
+	Ω(err).ShouldNot(HaveOccurred())
+	return chrome
 }
 
 // processesNaming lists the running processes whose command line names path.
 func processesNaming(path string) []string {
 	GinkgoHelper()
-	out, err := exec.Command("ps", "-ax", "-o", "pid=,command=").Output()
+	matches, err := chrometest.ProcessesNaming(path)
 	Ω(err).ShouldNot(HaveOccurred())
-	var matches []string
-	for _, line := range strings.Split(string(out), "\n") {
-		if strings.Contains(line, path) {
-			matches = append(matches, strings.TrimSpace(line))
-		}
-	}
 	return matches
 }
 
@@ -94,19 +74,13 @@ func (t *cleanupHoldingT) runCleanups() {
 }
 
 var _ = Describe("SpinUpChrome", Label("no-browser"), func() {
-	BeforeEach(func() {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-			Skip("leftover processes are only reaped on macOS and Linux")
-		}
-	})
-
 	It("retries once when Chrome prints no DevTools line, then fails and kills what is left", func() {
 		DeferCleanup(biloba.SetLaunchAttemptTimeoutForTest(time.Second))
-		script, profiles := silentChrome()
+		chrome := silentChrome()
 
 		// Its own bilobaT, so nothing this launch does can reach the suite's shared gt.
 		spinUpT := newBilobaT(GinkgoT())
-		connection := biloba.SpinUpChrome(spinUpT, biloba.HeadlessShellPath(script))
+		connection := biloba.SpinUpChrome(spinUpT, biloba.HeadlessShellPath(chrome.Path))
 
 		Ω(connection.WebSocketURL).Should(BeEmpty())
 		Ω(spinUpT.failures).Should(ConsistOf(SatisfyAll(
@@ -114,8 +88,8 @@ var _ = Describe("SpinUpChrome", Label("no-browser"), func() {
 			ContainSubstring("two attempts, each with a fresh profile"),
 			ContainSubstring("websocket url timeout reached after 1s"),
 		)))
-		Ω(profiles()).Should(HaveLen(2))
-		for _, profile := range profiles() {
+		Ω(chrome.Profiles()).Should(HaveLen(2))
+		for _, profile := range chrome.Profiles() {
 			Ω(processesNaming(profile)).Should(BeEmpty())
 			Ω(profile).ShouldNot(BeADirectory())
 		}
@@ -123,10 +97,10 @@ var _ = Describe("SpinUpChrome", Label("no-browser"), func() {
 
 	It("registers its cleanup before Chrome starts, so an interrupt during spin-up leaves no Chrome behind", func() {
 		DeferCleanup(biloba.SetLaunchAttemptTimeoutForTest(20 * time.Second))
-		script, profiles := silentChrome()
+		chrome := silentChrome()
 		DeferCleanup(func() {
-			for _, profile := range profiles() {
-				_ = exec.Command("pkill", "-9", "-f", profile).Run()
+			for _, profile := range chrome.Profiles() {
+				chrometest.KillNaming(profile)
 			}
 		})
 
@@ -134,11 +108,11 @@ var _ = Describe("SpinUpChrome", Label("no-browser"), func() {
 		spunUp := make(chan biloba.ChromeConnection, 1)
 		go func() {
 			defer GinkgoRecover()
-			spunUp <- biloba.SpinUpChrome(spinUpT, biloba.HeadlessShellPath(script))
+			spunUp <- biloba.SpinUpChrome(spinUpT, biloba.HeadlessShellPath(chrome.Path))
 		}()
-		Eventually(profiles).Should(HaveLen(1))
-		profile := profiles()[0]
-		Eventually(func() []string { return processesNaming(profile) }).Should(ContainElement(ContainSubstring("biloba-silent-child")))
+		Eventually(chrome.Profiles).WithTimeout(10 * time.Second).Should(HaveLen(1))
+		profile := chrome.Profiles()[0]
+		Eventually(processesNaming).WithArguments(profile).WithTimeout(10 * time.Second).Should(ContainElement(ContainSubstring(chrometest.SilentChild)))
 		Ω(spunUp).ShouldNot(Receive(), "Chrome printed no DevTools line, so SpinUpChrome is still waiting")
 
 		// An interrupt abandons the node SpinUpChrome is waiting in and runs the cleanups it registered.
@@ -150,6 +124,6 @@ var _ = Describe("SpinUpChrome", Label("no-browser"), func() {
 		Eventually(spunUp).Should(Receive(&connection))
 		Ω(connection.WebSocketURL).Should(BeEmpty())
 		Ω(spinUpT.failures).Should(BeEmpty(), "Ginkgo has moved on from the abandoned node, so SpinUpChrome reports nothing to it")
-		Ω(profiles()).Should(HaveLen(1), "the launch is not retried")
+		Ω(chrome.Profiles()).Should(HaveLen(1), "the launch is not retried")
 	})
 })

@@ -60,6 +60,7 @@ Repo-specific testing conventions (see `biloba_suite_test.go`):
 | Concern | Go | Test |
 |---|---|---|
 | Setup, config, Chrome lifecycle; how many Chromes a run launches (`ChromeInstances`, `BILOBA_CHROME_INSTANCES`; shared by both clients) | `biloba.go`; engine: `engine/instances.go`; TypeScript: `typescript/src/internal/browser-manager.ts` | `biloba_suite_test.go`, `chrome_instances_test.go`; `engine/instances_test.go`; `typescript/test/chrome-instances.test.ts` |
+| Launching one Chrome, its retry, and ending what it leaves behind (by profile name on macOS/Linux, by job object on Windows); used by both clients | engine: `engine/launch.go`, `launch_unix.go`, `launch_windows.go`; TypeScript: `daemon-manager.ts`, `browser-manager.ts`; `cmd/bilobad/stdin.go` | `engine/launch_test.go`, `launch_windows_test.go`; `typescript/test/e2e/cleanup.e2e.test.ts` |
 | CDP dispatch, the `runCDP` deadline backstop | `cdp.go` | `cdp_test.go`, `cdp_internal_test.go` |
 | Poll config (`WithTimeout`/`WithPolling`/`WithContext`/`Immediate`) and `pollOrImmediate`; the four-bucket guards | `polling.go` | `polling_guards_test.go` |
 | DOM query/interaction methods & matchers | `dom.go` | `dom_test.go` |

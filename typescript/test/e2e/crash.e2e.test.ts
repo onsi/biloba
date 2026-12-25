@@ -1,11 +1,12 @@
-import {execSync, spawn} from "node:child_process";
-import {mkdtemp, writeFile} from "node:fs/promises";
+import {spawn} from "node:child_process";
+import {mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {afterAll, beforeAll, expect, inject, it} from "vitest";
+import {afterAll, beforeAll, expect, inject, it, onTestFinished} from "vitest";
 
 import {BilobaError, connect} from "../../src/index.js";
 import {connectWorker, type Worker} from "./harness.js";
+import {chromeBrowserProcessesOf, chromeProcessesOf, processTable} from "./processes.js";
 
 // The crash scenarios, in one file and in a deliberate order: the recoverable ones first, the
 // terminal one last, because it destroys the Chrome the others need.  vitest runs `it`s in source
@@ -54,10 +55,11 @@ it("recovers a crashed page on the next navigation", async () => {
 it("reaps a worker's daemon when the worker dies without closing, leaving the others alone", async () => {
   // A vitest worker that is killed - or crashes - never runs its teardown.  Its daemon has to notice
   // the pipe close on its own, and taking Chrome or anyone else's session with it is not an option.
-  // The helper spawns bilobad the way the client does - piped stdio, its own process group - rather
+  // The helper spawns bilobad the way the client does - piped stdio, detached - rather
   // than importing the client, because it runs under plain node with no transpiler.  The mechanism
   // under test is the daemon noticing its stdin close, and this exercises exactly that.
   const directory = await mkdtemp(join(tmpdir(), "biloba-crash-"));
+  onTestFinished(async () => { await rm(directory, {recursive: true, force: true}); });
   const script = join(directory, "worker.mjs");
   await writeFile(script, [
     `import {spawn} from "node:child_process";`,
@@ -125,53 +127,14 @@ async function codeOf(operation: Promise<unknown>): Promise<string> {
   }
 }
 
-/**
- * Every process on the machine, as (pgid, pid, command line).
- *
- * `ps -A` rather than `-e`: BSD ps (macOS) reads `-e` as "also show the environment".  `-ww` keeps
- * the command line from being truncated, which the matching below depends on.
- */
-function processTable(): {pgid: number; pid: number; args: string}[] {
-  return execSync("ps -A -ww -o pgid=,pid=,args=").toString().split("\n").flatMap((line) => {
-    const fields = /^\s*(\d+)\s+(\d+)\s+(\S.*?)\s*$/.exec(line);
-    if (!fields?.[3]) return [];
-    return [{pgid: Number(fields[1]), pid: Number(fields[2]), args: fields[3]}];
-  });
-}
-
-/**
- * The shared Chrome's processes - and only those.
- *
- * The scoping is the whole point of this helper, because everything below SIGKILLs what it finds.
- * A `pgrep -f chrome-headless-shell` would sweep the entire machine and take out a developer's own
- * browser, a concurrent `make test`, or another checkout's suite.  globalSetup spawns the browser
- * host detached (browser-manager.ts), so the host leads a process group of its own and every
- * process Chrome forks beneath it inherits that group id - which turns the pid vitest handed us
- * into an exact, per-run boundary.  It is the same boundary the harness already uses to stop the
- * browser (`process.kill(-pid)`), and unlike a parent-walk it still holds for a renderer that has
- * been reparented away from its zygote.  The host itself is excluded: these tests kill Chrome, not
- * the daemon that is supposed to notice.
- */
-function chromeProcesses(): {pid: number; args: string}[] {
-  const host = inject("chromePid");
-  return processTable()
-    .filter((entry) => entry.pgid === host && entry.pid !== host)
-    .map((entry) => ({pid: entry.pid, args: entry.args}));
-}
-
-/** Chrome's browser process: the group member that is neither the host nor a `--type=` helper. */
-function chromeBrowserProcesses(): {pid: number; args: string}[] {
-  return chromeProcesses().filter((entry) => !entry.args.includes("--type="));
-}
-
 function chromeIsRunning(): boolean {
-  return chromeBrowserProcesses().length > 0;
+  return chromeBrowserProcessesOf(inject("chromePid")).length > 0;
 }
 
 /**
  * How many bilobads are attached to *this run's* Chrome.
  *
- * Daemons cannot be scoped by process group the way Chrome is - the one this test cares about is
+ * Daemons cannot be scoped the way Chrome is (processes.ts) - the one this test cares about is
  * deliberately orphaned when its worker is killed - so they are matched on a marker instead, and
  * the websocket URL already is one: it carries the port and the per-launch browser guid, so no
  * other run on the machine can share it.  Counting a bare `--chrome-ws-url` would make the
@@ -184,7 +147,7 @@ function daemonCount(): number {
 
 /** Kills the renderer processes, leaving the browser process alive - Chrome's "Aw, Snap". */
 function killRenderers(): void {
-  const renderers = chromeProcesses().filter((entry) => entry.args.includes("--type=renderer"));
+  const renderers = chromeProcessesOf(inject("chromePid")).filter((entry) => entry.args.includes("--type=renderer"));
   expect(renderers.length, "expected a renderer to be running").toBeGreaterThan(0);
   sigkill(renderers);
 }
@@ -192,8 +155,8 @@ function killRenderers(): void {
 /** SIGKILL, so there is no orderly CDP shutdown - the daemon finds out the way it would if Chrome
  *  had crashed or been OOM-killed, which is the case worth testing. */
 function killSharedChrome(): void {
-  const chrome = chromeProcesses();
-  expect(chromeBrowserProcesses().length, "expected a shared Chrome to be running").toBeGreaterThan(0);
+  const chrome = chromeProcessesOf(inject("chromePid"));
+  expect(chrome.filter((entry) => !entry.args.includes("--type=")).length, "expected a shared Chrome to be running").toBeGreaterThan(0);
   sigkill(chrome);
 }
 

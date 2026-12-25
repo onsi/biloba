@@ -60,12 +60,12 @@ export async function startDaemon(options: StartDaemonOptions): Promise<ManagedD
     ...(options.screenshotChannelTolerance !== undefined ? [`--screenshot-channel-tolerance=${String(options.screenshotChannelTolerance)}`] : []),
     ...(options.maxScreenshotBytes !== undefined ? [`--max-screenshot-bytes=${String(options.maxScreenshotBytes)}`] : []),
   ];
-  const child = spawn(options.executable, args, {
-    stdio: ["pipe", "pipe", "pipe"],
-    detached: platform() !== "win32",
-  });
+  // detached gives the daemon a process group of its own to signal on macOS and Linux.  On Windows it
+  // keeps the daemon out of the job object Node ends its children with, so that a daemon whose parent
+  // exits, or is killed, sees stdin close and cleans up instead of being killed along with it.
+  const child = spawn(options.executable, args, {stdio: ["pipe", "pipe", "pipe"], detached: true});
   const stop = createStop(child);
-  const killOnExit = () => killProcessGroup(child, "SIGTERM");
+  const killOnExit = () => askToStop(child);
   process.once("exit", killOnExit);
   const stderr = new StderrBuffer();
   child.stderr.on("data", (chunk: Buffer | string) => stderr.append(chunk.toString()));
@@ -161,10 +161,17 @@ function createStop(child: DaemonChild): () => Promise<void> {
       // (cmd/bilobad/main.go's signal.NotifyContext), and any Chrome it spawned shares the group,
       // so the one signal both stops the daemon and reaps its descendants.
       child.stdin.end();
-      killProcessGroup(child, "SIGTERM");
+      askToStop(child);
     });
     return stopping;
   };
+}
+
+// askToStop sends the daemon SIGTERM.  Windows has no such signal - Node's kill there ends the process
+// at once, before it can end its Chrome and remove the profile directory - so there the daemon goes by
+// its stdin closing, which it also does when this process exits.
+function askToStop(child: DaemonChild): void {
+  if (platform() !== "win32") killProcessGroup(child, "SIGTERM");
 }
 
 function killProcessGroup(child: DaemonChild, signal: NodeJS.Signals): void {
