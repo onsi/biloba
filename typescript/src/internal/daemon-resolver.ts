@@ -7,11 +7,12 @@ import {BilobaError} from "../index.js";
 import {packageVersion} from "./package-version.js";
 
 /** The npm package that ships the bilobad binary for a given `process.platform`/`process.arch`
- *  pair. Windows and every architecture other than x64/arm64 are unsupported: `go install` (see
+ *  pair. Windows ships on x64 only. Every pair not listed here is unsupported: `go install` (see
  *  `resolveDaemonExecutable`) is the escape hatch there. */
 const PLATFORM_PACKAGES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   darwin: {x64: "biloba-darwin-x64", arm64: "biloba-darwin-arm64"},
   linux: {x64: "biloba-linux-x64", arm64: "biloba-linux-arm64"},
+  win32: {x64: "biloba-win32-x64"},
 };
 
 export interface ResolveDaemonExecutableOptions {
@@ -54,7 +55,7 @@ export async function resolveDaemonExecutable(options: ResolveDaemonExecutableOp
   if (!packageName) {
     throw new BilobaError({
       code: "DRIVER_ERROR",
-      message: `Biloba does not ship a bilobad daemon for ${platform}-${arch} yet (only darwin/linux on x64 or arm64; Windows is not supported yet). ` +
+      message: `Biloba does not ship a bilobad daemon for ${platform}-${arch} yet (only darwin/linux on x64 or arm64, and win32 on x64). ` +
         `Install Go and run \`${goInstallHint()}\` to build one, then point at it with the daemonExecutable option or the BILOBA_DAEMON_EXECUTABLE environment variable.`,
     });
   }
@@ -73,14 +74,16 @@ export async function resolveDaemonExecutable(options: ResolveDaemonExecutableOp
     });
   }
 
-  const executablePath = join(dirname(manifestPath), "bin", "bilobad");
-  await ensureExecutable(executablePath, packageName);
+  const executablePath = join(dirname(manifestPath), "bin", platform === "win32" ? "bilobad.exe" : "bilobad");
+  await ensureExecutable(executablePath, packageName, platform);
   return executablePath;
 }
 
-/** `access`+`chmod` fallback for a packaging slip that ships `bin/bilobad` without the executable
- *  bit set (for example a tarball built on a filesystem that doesn't preserve permissions). */
-async function ensureExecutable(executablePath: string, packageName: string): Promise<void> {
+/** Checks that the packaged binary is there, with an `access`+`chmod` fallback for a packaging slip
+ *  that ships `bin/bilobad` without the executable bit set (for example a tarball built on a
+ *  filesystem that doesn't preserve permissions). Windows has no executable bit, so on win32 only a
+ *  missing binary is an error. */
+async function ensureExecutable(executablePath: string, packageName: string, platform: NodeJS.Platform): Promise<void> {
   try {
     await access(executablePath, fsConstants.X_OK);
     return;
@@ -92,6 +95,8 @@ async function ensureExecutable(executablePath: string, packageName: string): Pr
       });
     }
   }
+
+  if (platform === "win32") return;
 
   try {
     await chmod(executablePath, 0o755);

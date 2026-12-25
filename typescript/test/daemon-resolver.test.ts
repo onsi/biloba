@@ -1,4 +1,4 @@
-import {chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promises";
+import {chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {afterEach, describe, expect, it} from "vitest";
@@ -52,11 +52,13 @@ describe("resolveDaemonExecutable", () => {
       ["darwin", "x64", "biloba-darwin-x64"],
       ["linux", "arm64", "biloba-linux-arm64"],
       ["linux", "x64", "biloba-linux-x64"],
+      ["win32", "x64", "biloba-win32-x64"],
     ];
     for (const [platform, arch, packageName] of cases) {
       const caseDirectory = await realpath(await mkdtemp(join(tmpdir(), "biloba-resolver-test-")));
       try {
-        const executable = await stagePlatformPackage(caseDirectory, packageName, {mode: 0o755});
+        const name = platform === "win32" ? "bilobad.exe" : "bilobad";
+        const executable = await stagePlatformPackage(caseDirectory, packageName, {mode: 0o755, name});
         const resolved = await resolveDaemonExecutable({
           env: {},
           platform,
@@ -70,7 +72,8 @@ describe("resolveDaemonExecutable", () => {
     }
   });
 
-  it("chmods a bin/bilobad that was packaged without the executable bit", async () => {
+  // A Windows filesystem keeps no executable bit, so there is nothing for this spec to observe there.
+  it.skipIf(process.platform === "win32")("chmods a bin/bilobad that was packaged without the executable bit", async () => {
     directory = await realpath(await mkdtemp(join(tmpdir(), "biloba-resolver-test-")));
     const executable = await stagePlatformPackage(directory, "biloba-linux-x64", {mode: 0o644});
 
@@ -82,8 +85,39 @@ describe("resolveDaemonExecutable", () => {
     });
 
     expect(resolved).toBe(executable);
-    const stats = await import("node:fs/promises").then((fs) => fs.stat(executable));
+    const stats = await stat(executable);
     expect(stats.mode & 0o111).not.toBe(0);
+  });
+
+  it("resolves bin/bilobad.exe on win32 without looking for an executable bit", async () => {
+    directory = await realpath(await mkdtemp(join(tmpdir(), "biloba-resolver-test-")));
+    const executable = await stagePlatformPackage(directory, "biloba-win32-x64", {mode: 0o644, name: "bilobad.exe"});
+
+    const resolved = await resolveDaemonExecutable({
+      env: {},
+      platform: "win32",
+      arch: "x64",
+      resolveFrom: join(directory, "project.js"),
+    });
+
+    expect(resolved).toBe(executable);
+    expect((await stat(executable)).mode & 0o111).toBe(0);
+  });
+
+  it("reports a missing bin/bilobad.exe on win32", async () => {
+    directory = await realpath(await mkdtemp(join(tmpdir(), "biloba-resolver-test-")));
+    // A bin/bilobad without the .exe is not the binary Windows needs.
+    const unsuffixed = await stagePlatformPackage(directory, "biloba-win32-x64", {mode: 0o755});
+
+    await expect(resolveDaemonExecutable({
+      env: {},
+      platform: "win32",
+      arch: "x64",
+      resolveFrom: join(directory, "project.js"),
+    })).rejects.toMatchObject({
+      code: "DRIVER_ERROR",
+      message: expect.stringContaining(`missing its bilobad binary at ${unsuffixed}.exe`),
+    });
   });
 
   it("explains a missing platform package with likely causes and both overrides", async () => {
@@ -135,18 +169,18 @@ describe("resolveDaemonExecutable", () => {
     await expect(resolveDaemonExecutable({
       env: {},
       platform: "win32",
-      arch: "x64",
+      arch: "arm64",
     })).rejects.toMatchObject({
       code: "DRIVER_ERROR",
-      message: expect.stringContaining("win32-x64"),
+      message: expect.stringContaining("win32-arm64"),
     });
 
     try {
-      await resolveDaemonExecutable({env: {}, platform: "win32", arch: "x64"});
+      await resolveDaemonExecutable({env: {}, platform: "win32", arch: "arm64"});
       expect.unreachable();
     } catch (error) {
       const message = (error as Error).message;
-      expect(message).toContain("win32-x64");
+      expect(message).toContain("win32-arm64");
       expect(message).toContain("daemonExecutable");
       expect(message).toContain("BILOBA_DAEMON_EXECUTABLE");
       expect(message).toContain(`go install github.com/onsi/biloba/cmd/bilobad@v${ownVersion}`);
@@ -166,7 +200,7 @@ describe("resolveDaemonExecutable", () => {
       explicit: "/explicit/bilobad",
       env: {},
       platform: "win32",
-      arch: "x64",
+      arch: "arm64",
     })).resolves.toBe("/explicit/bilobad");
   });
 
@@ -174,17 +208,17 @@ describe("resolveDaemonExecutable", () => {
     await expect(resolveDaemonExecutable({
       env: {BILOBA_DAEMON_EXECUTABLE: "/env/bilobad"},
       platform: "win32",
-      arch: "x64",
+      arch: "arm64",
     })).resolves.toBe("/env/bilobad");
   });
 });
 
-async function stagePlatformPackage(root: string, packageName: string, options: {mode: number}): Promise<string> {
+async function stagePlatformPackage(root: string, packageName: string, options: {mode: number; name?: string}): Promise<string> {
   const packageDirectory = join(root, "node_modules", packageName);
   const binDirectory = join(packageDirectory, "bin");
   await mkdir(binDirectory, {recursive: true});
   await writeFile(join(packageDirectory, "package.json"), JSON.stringify({name: packageName, version: "0.0.0", os: [], cpu: []}));
-  const executable = join(binDirectory, "bilobad");
+  const executable = join(binDirectory, options.name ?? "bilobad");
   await writeFile(executable, "#!/usr/bin/env node\n");
   await chmod(executable, options.mode);
   return executable;

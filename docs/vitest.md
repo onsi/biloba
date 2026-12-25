@@ -55,7 +55,7 @@ This has a consequence worth internalizing early: **polling happens on the daemo
 npm install -D vitest biloba
 ```
 
-This pulls in `biloba` plus exactly one platform package - `biloba-darwin-arm64`, `biloba-darwin-x64`, `biloba-linux-x64`, or `biloba-linux-arm64` - chosen by npm for the machine running the install. That package carries the `bilobad` daemon binary (a few MB, no install scripts). Windows isn't supported yet: `biloba` has nothing to resolve there, and the error names the fallback, `go install github.com/onsi/biloba/cmd/bilobad@vX.Y.Z` plus `BILOBA_DAEMON_EXECUTABLE`.
+This pulls in `biloba` plus exactly one platform package - `biloba-darwin-arm64`, `biloba-darwin-x64`, `biloba-linux-x64`, `biloba-linux-arm64`, or `biloba-win32-x64` - chosen by npm for the machine running the install. That package carries the `bilobad` daemon binary (a few MB, no install scripts). The supported platforms are macOS and Linux on x64 and arm64, and Windows on x64. On any other, Windows on arm64 included, `biloba` has nothing to resolve, and the error names the fallback, `go install github.com/onsi/biloba/cmd/bilobad@vX.Y.Z` plus `BILOBA_DAEMON_EXECUTABLE`.
 
 Then, once per Chrome version, fetch the browser build the daemon drives:
 
@@ -63,7 +63,7 @@ Then, once per Chrome version, fetch the browser build the daemon drives:
 npx biloba install-chrome
 ```
 
-This runs `bilobad install-chrome`, which downloads Chrome for Testing's current Stable `chrome-headless-shell` into a per-user cache (`~/Library/Caches/biloba/…` on macOS, `~/.cache/biloba/…` on Linux) and prints the path it resolved to. Re-running it is a no-op once that version is already cached. Biloba never downloads Chrome on its own outside this command - `autoInstall: true` on `startSharedBrowser`/`connect` is the explicit opt-in for that - so run it once locally and again in CI (see below).
+This runs `bilobad install-chrome`, which downloads Chrome for Testing's current Stable `chrome-headless-shell` into a per-user cache (`~/Library/Caches/biloba/…` on macOS, `~/.cache/biloba/…` on Linux, `%LocalAppData%\biloba\…` on Windows) and prints the path it resolved to. Re-running it is a no-op once that version is already cached. Biloba never downloads Chrome on its own outside this command - `autoInstall: true` on `startSharedBrowser`/`connect` is the explicit opt-in for that - so run it once locally and again in CI (see below).
 
 Chrome lookup, in order: an explicit `chromePath`, `BILOBA_CHROME_HEADLESS_SHELL`, `chrome-headless-shell` on `PATH`, then the newest build cached across the puppeteer and Biloba caches. When none of those find anything, the error names `npx biloba install-chrome`.
 
@@ -140,7 +140,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser.close(); });
 ```
 
-`connect` and `startSharedBrowser` resolve the daemon executable the same way, in order: an explicit `daemonExecutable`/`executable` option, then `BILOBA_DAEMON_EXECUTABLE`, then the platform package installed alongside `biloba`. You normally don't pass either option - the platform package covers it. Reach for `BILOBA_DAEMON_EXECUTABLE` (or the option) to point at a daemon built from source, which is the path for Windows and for any platform npm doesn't ship a package for yet. If the platform package is missing at run time, the error calls out `--omit=optional`/`--no-optional` installs and a lockfile or `node_modules` moved between operating systems (a Mac install reused inside a Linux container, say) as the likely causes.
+`connect` and `startSharedBrowser` resolve the daemon executable the same way, in order: an explicit `daemonExecutable`/`executable` option, then `BILOBA_DAEMON_EXECUTABLE`, then the platform package installed alongside `biloba`. You normally don't pass either option - the platform package covers it. Reach for `BILOBA_DAEMON_EXECUTABLE` (or the option) to point at a daemon built from source, which is the path for Windows on arm64 and any other platform npm doesn't ship a package for. If the platform package is missing at run time, the error calls out `--omit=optional`/`--no-optional` installs and a lockfile or `node_modules` moved between operating systems (a Mac install reused inside a Linux container, say) as the likely causes.
 
 `bilobad version` reports the daemon's own version; when you've overridden the daemon and its version differs from the `biloba` package's, `connect` emits a `BILOBA_VERSION_MISMATCH` process warning (skipped for `dev` builds, which don't carry a comparable version).
 

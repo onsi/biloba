@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Stages the five packages `make npm-pack` (and, later, the release workflow) will `npm pack`:
-// `biloba` (the TS client) plus four per-platform packages that each carry just a `bilobad`
+// Stages the six packages `make npm-pack` (and, later, the release workflow) will `npm pack`:
+// `biloba` (the TS client) plus five per-platform packages that each carry just a `bilobad`
 // binary. Usage: prepare-npm-packages.mjs <binaries-dir>, where <binaries-dir> is the output of
-// scripts/build-bilobad.sh (<binaries-dir>/<os>-<arch>/bilobad, Go's GOOS/GOARCH spelling).
+// scripts/build-bilobad.sh (<binaries-dir>/<os>-<arch>/bilobad, bilobad.exe for windows, Go's
+// GOOS/GOARCH spelling).
 
 import {chmod, cp, mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
@@ -24,13 +25,18 @@ const sourceManifest = JSON.parse(await readFile(resolve(sourceRoot, "package.js
 const version = sourceManifest.version;
 
 // npm/node's os/cpu naming for each platform package, mapped to the Go build's GOOS/GOARCH
-// directory name (Go says "amd64" where node says "x64").
+// directory name (Go says "amd64" where node says "x64", and "windows" where node says "win32").
 const platforms = [
   {os: "darwin", cpu: "arm64", goDir: "darwin-arm64"},
   {os: "darwin", cpu: "x64", goDir: "darwin-amd64"},
   {os: "linux", cpu: "arm64", goDir: "linux-arm64"},
   {os: "linux", cpu: "x64", goDir: "linux-amd64"},
-].map((platform) => ({...platform, name: `biloba-${platform.os}-${platform.cpu}`}));
+  {os: "win32", cpu: "x64", goDir: "windows-amd64"},
+].map((platform) => ({
+  ...platform,
+  name: `biloba-${platform.os}-${platform.cpu}`,
+  binary: platform.os === "win32" ? "bilobad.exe" : "bilobad",
+}));
 
 await rm(releaseRoot, {recursive: true, force: true});
 
@@ -39,8 +45,8 @@ for (const platform of platforms) {
   const binDestination = resolve(destination, "bin");
   await mkdir(binDestination, {recursive: true});
 
-  const sourceBinary = resolve(binariesDir, platform.goDir, "bilobad");
-  const destinationBinary = resolve(binDestination, "bilobad");
+  const sourceBinary = resolve(binariesDir, platform.goDir, platform.binary);
+  const destinationBinary = resolve(binDestination, platform.binary);
   await cp(sourceBinary, destinationBinary);
   await chmod(destinationBinary, 0o755);
 
@@ -82,4 +88,4 @@ for (const platform of platforms) {
   await writeFile(resolve(destination, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-console.log(`staged biloba ${version} and its four platform packages in .release/npm`);
+console.log(`staged biloba ${version} and its ${platforms.length} platform packages in .release/npm`);

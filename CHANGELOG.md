@@ -2,6 +2,8 @@
 
 ### Features
 
+- TypeScript: Windows on x64 is supported. `npm install -D vitest biloba` installs the `bilobad` daemon from the new `biloba-win32-x64` package, and the GitHub release carries a `windows_amd64` archive. Windows on arm64 is not supported.
+
 ### Fixes
 
 - Go and TypeScript: on Windows, Chrome no longer outlives the process that launched it. Chrome runs in a job object, so Windows ends it and everything it started when that process exits or is killed, and a Chrome that hangs during launch is ended before the retry. The TypeScript client lets `bilobad` shut down by itself rather than killing it, so the temporary profile directory is removed too, also when the process that called `startSharedBrowser` or `connect` exits or is killed.

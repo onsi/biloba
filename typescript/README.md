@@ -8,7 +8,7 @@ A TypeScript client for [Biloba](https://onsi.github.io/biloba/) that lets a `vi
 npm install -D vitest biloba
 ```
 
-This pulls in `biloba` plus one small per-platform package that carries the `bilobad` daemon binary — `biloba-darwin-arm64`, `biloba-darwin-x64`, `biloba-linux-x64`, or `biloba-linux-arm64`, whichever matches the install machine. No Go toolchain required, no install scripts. Windows isn't supported yet; the daemon-resolution error there points at building `bilobad` from source and `BILOBA_DAEMON_EXECUTABLE`.
+This pulls in `biloba` plus one small per-platform package that carries the `bilobad` daemon binary — `biloba-darwin-arm64`, `biloba-darwin-x64`, `biloba-linux-x64`, `biloba-linux-arm64`, or `biloba-win32-x64`, whichever matches the install machine. No Go toolchain required, no install scripts. macOS and Linux on x64/arm64 and Windows on x64 are supported. Elsewhere, Windows on arm64 included, the daemon-resolution error points at building `bilobad` from source and `BILOBA_DAEMON_EXECUTABLE`.
 
 Then, once per Chrome version:
 

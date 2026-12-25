@@ -29,7 +29,7 @@ sync-plugin-versions:
 check-release:
 	node ./scripts/check-npm-release.mjs "$(TAG)"
 
-## npm-pack: build the TS client and the four bilobad binaries, stage all five npm packages under
+## npm-pack: build the TS client and the five bilobad binaries, stage all six npm packages under
 ## .release/npm (see scripts/prepare-npm-packages.mjs), and pack real tarballs into
 ## .release/tarballs - a CI packaging check installs these, so this is not a dry run.
 npm-pack: check-release

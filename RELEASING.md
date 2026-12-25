@@ -18,12 +18,12 @@ The run:
    - writes `BILOBA_VERSION` and runs `make sync-plugin-versions check-plugins check-release`,
    - commits `vX.Y.Z` as `github-actions[bot]`, tags it `vX.Y.Z`, and pushes the commit and the tag
      together (`git push --atomic`, fast-forward only),
-   - builds `bilobad` for darwin/linux × amd64/arm64 and creates the GitHub release `vX.Y.Z` with
-     `bilobad_X.Y.Z_<os>_<arch>.tar.gz` archives and `SHA256SUMS` attached. The release notes are
-     the body of `## X.Y.Z`,
+   - builds `bilobad` for darwin/linux × amd64/arm64 and windows/amd64 and creates the GitHub
+     release `vX.Y.Z` with `bilobad_X.Y.Z_<os>_<arch>.tar.gz` archives (the Windows one holds
+     `bilobad.exe`) and `SHA256SUMS` attached. The release notes are the body of `## X.Y.Z`,
    - publishes `biloba-darwin-arm64`, `biloba-darwin-x64`, `biloba-linux-arm64`,
-     `biloba-linux-x64`, then `biloba` to npm, using trusted publishing (no npm token; npm adds
-     provenance).
+     `biloba-linux-x64`, `biloba-win32-x64`, then `biloba` to npm, using trusted publishing (no npm
+     token; npm adds provenance).
 
 The Go module is released by the `vX.Y.Z` tag. There is no other release tooling.
 
@@ -49,7 +49,7 @@ changing anything.
 
 ## One-time npm setup
 
-`biloba` already exists on npm. The four platform packages need to exist before a trusted publisher
+`biloba` already exists on npm. The platform packages need to exist before a trusted publisher
 can be attached to them, so claim each name once with a `0.0.0` placeholder, logged in to npm as a
 maintainer:
 
@@ -71,12 +71,13 @@ done
 
 `biloba`'s `optionalDependencies` pin exact versions, so nothing ever installs `0.0.0`.
 
-`biloba-win32-x64` and `biloba-win32-arm64` are reserved the same way for a future Windows build.
-The release workflow doesn't publish them and `biloba` doesn't depend on them, so they need no
-trusted publisher until Windows ships.
+`biloba-win32-x64` and `biloba-win32-arm64` are already reserved the same way. The release publishes
+`biloba-win32-x64`, so it needs only the two settings below, and they must be in place before the
+first release that includes it. `biloba-win32-arm64` is not published and `biloba` doesn't depend on
+it, so it needs no trusted publisher.
 
-Then, for each of the five packages (`biloba` and the four above), on npmjs.com → the package →
-**Settings**:
+Then, for each of the six packages (`biloba`, the four above, and `biloba-win32-x64`), on
+npmjs.com → the package → **Settings**:
 
 1. **Trusted Publisher** → GitHub Actions: organization or user `onsi`, repository `biloba`,
    workflow filename `release.yml`, environment left blank. Check **Allow `npm publish`**: without

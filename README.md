@@ -256,7 +256,7 @@ npm install -D vitest biloba
 npx biloba install-chrome   # fetches chrome-headless-shell; once per Chrome version
 ```
 
-the `install` command pulls in the library and a precompiled `bilobad` — no Go toolchain required - for macOS/Linux, x64/armn64.  Windows isn't supported yet - open an issue if you want it.
+the `install` command pulls in the library and a precompiled `bilobad` — no Go toolchain required - for macOS and Linux on x64/arm64, and Windows on x64.  Windows on arm64 isn't supported yet - open an issue if you want it.
 
 Here's the chat app from the top of this README, in TypeScript.  Actions and assertions poll by default, exactly as they do in Go:
 

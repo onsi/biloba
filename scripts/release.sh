@@ -5,7 +5,7 @@
 # Usage: scripts/release.sh patch|minor
 #
 # One run: release ## Unreleased as vX.Y.Z, commit and tag it, push both, attach bilobad archives
-# to a GitHub release, and publish the five npm packages.  Re-running after a failure resumes: once
+# to a GitHub release, and publish the six npm packages.  Re-running after a failure resumes: once
 # the tag is on origin, the run builds from the tag and skips whatever is already released.
 #
 # BILOBA_RELEASE_DRY_RUN=1 does everything locally, then stops short of pushing, creating the
@@ -70,7 +70,9 @@ mkdir -p .release/github
 scripts/build-bilobad.sh "$version" .release/bin
 for dir in .release/bin/*/; do
 	platform=$(basename "$dir")
-	tar -czf ".release/github/bilobad_${version}_${platform%-*}_${platform#*-}.tar.gz" -C "$dir" bilobad -C "$PWD" LICENSE
+	binary=bilobad
+	if [[ "$platform" == windows-* ]]; then binary=bilobad.exe; fi
+	tar -czf ".release/github/bilobad_${version}_${platform%-*}_${platform#*-}.tar.gz" -C "$dir" "$binary" -C "$PWD" LICENSE
 done
 (cd .release/github && if command -v sha256sum >/dev/null; then sha256sum bilobad_*.tar.gz; else shasum -a 256 bilobad_*.tar.gz; fi >SHA256SUMS)
 tool notes "$version" >.release/notes.md
@@ -90,7 +92,7 @@ fi
 say "Publishing to npm"
 (cd typescript && pnpm install --frozen-lockfile && pnpm build)
 node scripts/prepare-npm-packages.mjs .release/bin
-platform_packages=(biloba-darwin-arm64 biloba-darwin-x64 biloba-linux-arm64 biloba-linux-x64)
+platform_packages=(biloba-darwin-arm64 biloba-darwin-x64 biloba-linux-arm64 biloba-linux-x64 biloba-win32-x64)
 # The platform packages go first: biloba's exact-version optionalDependencies must resolve the
 # moment it is published.
 for package in "${platform_packages[@]}" biloba; do

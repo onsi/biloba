@@ -34,4 +34,4 @@ This preserves parallelism without launching a browser per test file. A big run 
 | Remove races, order dependence, or redundant polling | `biloba-vitest:flaky-tests` |
 | Measure failure rates or suite performance across many runs (a flake hunt) | `biloba-vitest:flake-hunt` |
 
-Canonical docs: <https://onsi.github.io/biloba/vitest.html>. `npm install -D vitest biloba` also pulls in the `bilobad` daemon via a per-platform package — no Go toolchain needed (macOS/Linux, x64/arm64; Windows isn't supported yet). The package is pre-1.0; pin the plugin and client to the same Biloba version.
+Canonical docs: <https://onsi.github.io/biloba/vitest.html>. `npm install -D vitest biloba` also pulls in the `bilobad` daemon via a per-platform package — no Go toolchain needed (macOS and Linux on x64/arm64, and Windows on x64). The package is pre-1.0; pin the plugin and client to the same Biloba version.
