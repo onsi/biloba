@@ -271,7 +271,7 @@ const frames = await recording.stop(); // [{data, timestamp, deviceWidth, device
 
 - `stop()` waits for Chrome, so no frame arrives after it; frames are sorted by `timestamp` (epoch ms when Chrome expects to display the frame, comparable with `Date.now()` on Chrome's machine; from Chrome 156 about one frame after it was drawn, so the last one can postdate `stop()` resolving); calling it again returns the same frames.
 - One recording per tab at a time; frame handles refuse with `INVALID_ARGUMENT`. `prepare()`/`close()` stop and **discard** a running recording — stop it inside the test to keep the frames.
-- Chrome sends frames only when the page changes; on Windows it can also repeat an unchanged frame while other tabs in the same browser are busy, so compare images rather than counting frames. For timing you rely on, record in `chrome-headless-shell`: full Chrome can deliver frames late, out of order, and with gaps under load.
+- Chrome sends frames only when the page changes; it can also redraw and resend an unchanged page, for example when another worker disconnects from the shared Chrome, so compare images rather than counting frames. For timing you rely on, record in `chrome-headless-shell`: full Chrome can deliver frames late, out of order, and with gaps under load.
 
 ## 10. Failures and diagnostics
 

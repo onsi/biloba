@@ -7,7 +7,6 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
-	"runtime"
 	"slices"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/onsi/biloba"
+	"github.com/onsi/biloba/engine"
 )
 
 var _ = Describe("Screencasts", func() {
@@ -118,30 +118,36 @@ var _ = Describe("Screencasts", func() {
 		Ω(recordPNG(biloba.ScreencastOptions{MaxWidth: 300, MaxHeight: 150}).Bounds().Size()).Should(Equal(image.Pt(200, 150)))
 	})
 
-	It("sends a static page's current frame and then nothing until it changes", func() {
+	It("sends a static page's current frame and then no other image until it changes", func(ctx SpecContext) {
 		pauseSpinner()
 		rec := b.StartScreencast(biloba.ScreencastOptions{Format: "png"})
-		// On Windows, Chrome sends the frame again now and then while other tabs in the same browser are
-		// busy, so there a frame counts only when its image differs from the one before it.
-		framesSoFar := func() int {
-			frames := rec.FramesSoFarForTest()
-			if runtime.GOOS == "windows" {
-				frames = slices.CompactFunc(slices.Clone(frames), func(a, b biloba.ScreencastFrame) bool { return bytes.Equal(a.Data, b.Data) })
-			}
-			return len(frames)
+		// Chrome can redraw a page that has not changed, and sends that frame too, so this counts images.
+		imagesSoFar := func() int {
+			return len(slices.CompactFunc(slices.Clone(rec.FramesSoFarForTest()), func(a, b biloba.ScreencastFrame) bool { return bytes.Equal(a.Data, b.Data) }))
+		}
+		describe := func() string {
+			return fmt.Sprintf("%d frames so far, showing %d different images in a row", len(rec.FramesSoFarForTest()), imagesSoFar())
 		}
 		// A rAF after pausing proves the style committed, not that the compositor drew it, so the first
 		// frame may still be a moving one and the paused frame the second.
 		var n int
 		var since time.Time
 		Eventually(func() bool {
-			if count := framesSoFar(); count != n || since.IsZero() {
+			if count := imagesSoFar(); count != n || since.IsZero() {
 				n, since = count, time.Now()
 			}
 			return n >= 1 && time.Since(since) >= 300*time.Millisecond
-		}).WithTimeout(5*time.Second).Should(BeTrue(), func() string { return fmt.Sprintf("a frame arrives and then the count holds still (count %d)", n) })
-		Ω(n).Should(BeNumerically("<=", 2), "at most the moving frame and the paused one")
-		Consistently(framesSoFar, 200*time.Millisecond).Should(Equal(n))
+		}).WithTimeout(5*time.Second).Should(BeTrue(), func() string { return "a frame arrives and then the image holds still: " + describe() })
+		Ω(n).Should(BeNumerically("<=", 2), func() string { return "at most the moving image and the paused one: " + describe() })
+
+		// A client disconnecting has Chrome send every page its renderer preferences again, and on Linux
+		// and Windows the page redraws itself for that.  Other processes' specs do it at any time.
+		drawn := len(rec.FramesSoFarForTest())
+		client, err := engine.StartBrowser(ctx, engine.BrowserConfig{WebSocketURL: b.ChromeConnection.WebSocketURL})
+		Ω(err).ShouldNot(HaveOccurred())
+		Ω(client.Close()).Should(Succeed())
+		Consistently(imagesSoFar, 300*time.Millisecond).Should(Equal(n), describe)
+		GinkgoWriter.Printf("frames of the unchanged page after a client disconnected: %d\n", len(rec.FramesSoFarForTest())-drawn)
 
 		b.Click("#repaint")
 		Eventually(func() color.Color {
