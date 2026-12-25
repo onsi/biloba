@@ -591,14 +591,21 @@ new MutationObserver(function () {
 		Expect(result.Schemes[0].BaselinePath).To(BeAnExistingFile())
 	})
 
-	It("uses unequal growing settle gaps that do not lock onto a periodic renderer", func(ctx SpecContext) {
+	It("schedules unequal, growing settle gaps, so they cannot lock onto a periodic renderer", Label("no-browser"), func() {
+		gaps := engine.ScreenshotSettleGapsForTest(100*time.Millisecond, 4)
+		Expect(gaps).To(Equal([]time.Duration{100 * time.Millisecond, 140 * time.Millisecond, 200 * time.Millisecond, 280 * time.Millisecond}))
+	})
+
+	It("waits at least the scheduled gap between the end of one capture and the start of the next", func(ctx SpecContext) {
 		session, err := browser.OpenSession(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(session.Close)
 		Expect(session.Navigate(ctx, "data:text/html,<style>body{margin:0}.box{width:10px;height:10px;background:black}</style><div class=box></div>")).To(Succeed())
 		_, err = session.Exists(ctx, engine.CSS(".box"))
 		Expect(err).NotTo(HaveOccurred())
-		_, err = session.Evaluate(ctx, `window.captureTimes=[];_biloba.freezeRendering=()=>{window.captureTimes.push(performance.now());return {success:true,result:true}}`)
+		_, err = session.Evaluate(ctx, `window.captureTimes=[];window.releaseTimes=[];
+			_biloba.freezeRendering=()=>{window.captureTimes.push(performance.now());return {success:true,result:true}};
+			_biloba.unfreezeRendering=()=>{window.releaseTimes.push(performance.now());return {success:true,result:true}}`)
 		Expect(err).NotTo(HaveOccurred())
 
 		_, err = session.CompareScreenshot(ctx, "cadence", engine.ElementScreenshotTarget(engine.CSS(".box")), engine.VisualOptions{
@@ -606,13 +613,17 @@ new MutationObserver(function () {
 			SettleAttempts: 3, SettleStreak: 3, SettleInterval: 100 * time.Millisecond,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		value, err := session.Evaluate(ctx, `window.captureTimes`)
+		value, err := session.Evaluate(ctx, `[window.captureTimes, window.releaseTimes]`)
 		Expect(err).NotTo(HaveOccurred())
-		times := value.([]any)
-		Expect(times).To(HaveLen(3))
-		firstGap := times[1].(float64) - times[0].(float64)
-		secondGap := times[2].(float64) - times[1].(float64)
-		Expect(secondGap-firstGap).To(BeNumerically("<", 80), "canonical gaps grow by about 40ms, not another full base interval")
+		captures, releases := value.([]any)[0].([]any), value.([]any)[1].([]any)
+		Expect(captures).To(HaveLen(3))
+		Expect(releases).To(HaveLen(3))
+		// The capture itself is outside this interval, and load can only lengthen what is in it, so the
+		// claim is one-sided, as in the root suite's twin of this spec.
+		for i, gap := range engine.ScreenshotSettleGapsForTest(100*time.Millisecond, 2) {
+			wait := time.Duration((captures[i+1].(float64) - releases[i].(float64)) * float64(time.Millisecond))
+			Expect(wait).To(BeNumerically(">=", gap-5*time.Millisecond), "wait %d", i)
+		}
 	})
 
 	It("restores color and animation state when update settling is canceled", func(ctx SpecContext) {

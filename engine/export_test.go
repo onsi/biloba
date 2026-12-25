@@ -369,3 +369,12 @@ func SetAttachAttemptReturnedForTest(hook func()) func() {
 	attachAttemptReturned = hook
 	return func() { attachAttemptReturned = previous }
 }
+
+// ScreenshotSettleGapsForTest is how long update mode waits before each of its first n follow-up captures.
+func ScreenshotSettleGapsForTest(base time.Duration, n int) []time.Duration {
+	gaps := make([]time.Duration, n)
+	for i := range gaps {
+		gaps[i] = screenshotSettleGap(base, i)
+	}
+	return gaps
+}
