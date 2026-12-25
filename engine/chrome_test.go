@@ -169,11 +169,15 @@ var _ = Describe("LocateFullChrome", func() {
 	})
 
 	It("searches PATH when neither is set", func() {
-		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
-			Skip("this platform's candidates are install locations, not PATH names")
+		if runtime.GOOS == "darwin" {
+			Skip("macOS browsers are apps in /Applications, not programs on PATH")
+		}
+		name := "chromium"
+		if runtime.GOOS == "windows" {
+			name = "chrome.exe"
 		}
 		pathDir := GinkgoT().TempDir()
-		onPath := filepath.Join(pathDir, "chromium")
+		onPath := filepath.Join(pathDir, name)
 		Expect(os.WriteFile(onPath, []byte("fake"), 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", pathDir)
 

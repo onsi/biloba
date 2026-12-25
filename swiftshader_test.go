@@ -233,8 +233,11 @@ var _ = Describe("WebGL", func() {
 		})
 
 		It("keeps WebGL on the GPU in full headless Chrome on macOS, which does not need the flag", func() {
-			if runtime.GOOS != "darwin" || os.Getenv("BILOBA_TEST_HIGH_FIDELITY") == "" {
-				Skip("this is about full headless Chrome on a GPU, and only a Mac is known to have one")
+			if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") == "" {
+				Skip("this suite runs chrome-headless-shell; set BILOBA_TEST_HIGH_FIDELITY to run full headless Chrome")
+			}
+			if runtime.GOOS != "darwin" {
+				Skip("a Linux or Windows machine may have no GPU, as CI runners do not; only a Mac is known to have one")
 			}
 			ok, renderer := readWebGL(tab)
 			Ω(ok).Should(BeTrue(), "the page could not create a WebGL context")
