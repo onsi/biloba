@@ -1,10 +1,13 @@
-import {mkdtemp, readFile, rm, writeFile, chmod} from "node:fs/promises";
+import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {connect, startDaemon, startSharedBrowser, type DaemonProcess, type SharedBrowserProcess} from "../src/index.js";
 import {resolveUpdateScreenshots, resolveVisualConnectOptions} from "../src/internal/client.js";
+import {writeFakeDaemon} from "./support/fake-daemon.js";
+
+vi.mock("node:child_process", async (original) => (await import("./support/fake-daemon.js")).spawningScripts(await original()));
 
 describe("bilobad process manager", () => {
   let daemon: DaemonProcess | undefined;
@@ -21,7 +24,7 @@ describe("bilobad process manager", () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-daemon-test-"));
     const executable = join(directory, "fake-bilobad");
     const argumentsPath = join(directory, "arguments.json");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 const fs = require("node:fs");
 fs.writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
 process.on("SIGTERM", () => process.exit(0));
@@ -29,7 +32,6 @@ process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
 
     daemon = await startDaemon({
       executable,
@@ -74,11 +76,10 @@ setInterval(() => {}, 1000);
   it("reports retained stderr when the daemon exits before handshake", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-daemon-test-"));
     const executable = join(directory, "broken-bilobad");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 process.stderr.write("chrome executable is missing\\n");
 process.exit(7);
 `);
-    await chmod(executable, 0o755);
 
     await expect(connect({daemonExecutable: executable})).rejects.toMatchObject({
       code: "DRIVER_CLOSED",
@@ -147,14 +148,13 @@ process.exit(7);
   it("starts a shared-browser host and reads its websocket endpoint", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 if (process.argv[2] !== "serve-browser") process.exit(2);
 console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless", executablePath: "/opt/chrome", chromeArgs: ["--site-per-process"], windowSize: {width: 640, height: 480}, autoInstalled: false}}));
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
 
     browser = await startSharedBrowser({executable, chromePath: "/opt/chrome", mode: "headless", chromeArgs: ["--site-per-process"], windowSize: {width: 640, height: 480}, output: () => {}});
     expect(browser.wsURL).toBe("ws://127.0.0.1:43123/devtools/browser/test");
@@ -166,7 +166,7 @@ setInterval(() => {}, 1000);
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
     const argumentsPath = join(directory, "arguments.json");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 const fs = require("node:fs");
 fs.writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
 console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: ["--no-sandbox"], windowSize: {width: 1024, height: 768}, autoInstalled: false}}));
@@ -174,7 +174,6 @@ process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
 
     browser = await startSharedBrowser({executable, chromeSandbox: false, output: () => {}});
     expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--chrome-sandbox=false"]);
@@ -185,7 +184,7 @@ setInterval(() => {}, 1000);
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
     const argumentsPath = join(directory, "arguments.json");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 const fs = require("node:fs");
 fs.writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
 console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: [], windowSize: {width: 1024, height: 768}, autoInstalled: false}}));
@@ -193,7 +192,6 @@ process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
 
     browser = await startSharedBrowser({executable, chromeSwiftShader: false, output: () => {}});
     expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--chrome-swiftshader=false"]);
@@ -203,7 +201,7 @@ setInterval(() => {}, 1000);
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
     const argumentsPath = join(directory, "arguments.json");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 const fs = require("node:fs");
 fs.writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
 console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: [], windowSize: {width: 1024, height: 768}, autoInstalled: false}}));
@@ -211,7 +209,6 @@ process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
 
     browser = await startSharedBrowser({executable, chromeGPU: true, output: () => {}});
     expect(JSON.parse(await readFile(argumentsPath, "utf8"))).toEqual(["serve-browser", "--chrome-gpu=true"]);
@@ -220,13 +217,12 @@ setInterval(() => {}, 1000);
   it("prints the host's one-line notice naming the Chrome it launched", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: ["--enable-unsafe-swiftshader"], windowSize: {width: 1024, height: 768}, autoInstalled: false, chromeProduct: "HeadlessChrome/159.0.8154.59", chromeExecutable: "/opt/real/chrome-headless-shell"}, notice: "Biloba: using chrome-headless-shell HeadlessChrome/159.0.8154.59 (/opt/real/chrome-headless-shell)"}));
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
     const notices: string[] = [];
 
     browser = await startSharedBrowser({executable, output: (text) => notices.push(text)});
@@ -240,14 +236,15 @@ setInterval(() => {}, 1000);
   it("rejects and reaps a host that writes malformed ready metadata", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-browser-test-"));
     const executable = join(directory, "fake-bilobad");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 console.log(JSON.stringify({wsURL: "ws://127.0.0.1:43123/devtools/browser/test", pid: process.pid, launch: {mode: "unknown", executablePath: "", chromeArgs: [42], windowSize: {width: 0, height: 768}, autoInstalled: "no"}}));
 process.stdin.resume(); setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
     await expect(startSharedBrowser({executable, readyTimeoutMs: 2_000})).rejects.toMatchObject({code: "DRIVER_ERROR"});
   });
 
+  // Windows has no SIGTERM and no process groups: there the daemon goes by its stdin closing, which
+  // the first spec's stop() covers.
   it.runIf(process.platform !== "win32")("signals the process group while the daemon is still alive", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-daemon-test-"));
     const executable = join(directory, "slow-bilobad");
@@ -255,7 +252,7 @@ process.stdin.resume(); setInterval(() => {}, 1000);
     const readyPath = join(directory, "ready.txt");
     // Exits a beat after stdin closes, so a group signal sent only from the exit handler - once the
     // pgid may already have been recycled - would never reach this process at all.
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 const fs = require("node:fs");
 process.on("SIGTERM", () => { fs.writeFileSync(${JSON.stringify(signalPath)}, "sigterm"); process.exit(0); });
 fs.writeFileSync(${JSON.stringify(readyPath)}, "ready");
@@ -263,7 +260,6 @@ process.stdin.resume();
 process.stdin.on("end", () => setTimeout(() => process.exit(0), 100));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
     daemon = await startDaemon({executable});
     await expect.poll(async () => await readFile(readyPath, "utf8").catch(() => "")).toBe("ready");
 
@@ -272,11 +268,13 @@ setInterval(() => {}, 1000);
     expect(await readFile(signalPath, "utf8").catch(() => "")).toBe("sigterm");
   });
 
+  // The same sweep of the process group.  On Windows bilobad's job object ends what bilobad started,
+  // which cleanup.e2e.test.ts covers with the real daemon.
   it.runIf(process.platform !== "win32")("reaps descendant processes when the daemon stops", async () => {
     directory = await mkdtemp(join(tmpdir(), "biloba-daemon-test-"));
     const executable = join(directory, "daemon-with-child");
     const descendantPath = join(directory, "descendant.pid");
-    await writeFile(executable, `#!/usr/bin/env node
+    await writeFakeDaemon(executable, `
 const fs = require("node:fs");
 const {spawn} = require("node:child_process");
 const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {stdio: "ignore"});
@@ -285,7 +283,6 @@ process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-    await chmod(executable, 0o755);
     daemon = await startDaemon({executable});
     await expect.poll(async () => await readFile(descendantPath, "utf8").catch(() => "")).not.toBe("");
     const descendantPid = Number(await readFile(descendantPath, "utf8"));

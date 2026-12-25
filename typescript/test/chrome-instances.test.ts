@@ -1,10 +1,13 @@
-import {chmod, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {availableParallelism, tmpdir} from "node:os";
 import {join} from "node:path";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {connect, startSharedBrowser, type SharedBrowserConnection, type SharedBrowserProcess} from "../src/index.js";
 import {defaultWorkers, selectChromeWsURL} from "../src/internal/browser-manager.js";
+import {writeFakeDaemon} from "./support/fake-daemon.js";
+
+vi.mock("node:child_process", async (original) => (await import("./support/fake-daemon.js")).spawningScripts(await original()));
 
 const launch = {mode: "headless-shell", executablePath: "/opt/chrome-headless-shell", chromeArgs: [], windowSize: {width: 1024, height: 768}, autoInstalled: false} as const;
 const chromes = ["ws://127.0.0.1:1001/devtools/browser/a", "ws://127.0.0.1:1002/devtools/browser/b", "ws://127.0.0.1:1003/devtools/browser/c"];
@@ -44,11 +47,10 @@ describe("several Chromes", () => {
       directory = await mkdtemp(join(tmpdir(), "biloba-chrome-instances-test-"));
       const executable = join(directory, "fake-bilobad");
       const argumentsPath = join(directory, "arguments.json");
-      await writeFile(executable, `#!/usr/bin/env node
+      await writeFakeDaemon(executable, `
 require("node:fs").writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
 process.exit(7);
 `);
-      await chmod(executable, 0o755);
 
       vi.stubEnv("VITEST_POOL_ID", "5");
       await expect(connect({daemonExecutable: executable, chromeConnection: connection})).rejects.toMatchObject({code: "DRIVER_CLOSED"});
@@ -82,14 +84,13 @@ process.exit(7);
       directory = await mkdtemp(join(tmpdir(), "biloba-chrome-instances-test-"));
       const executable = join(directory, "fake-bilobad");
       const argumentsPath = join(directory, "arguments.json");
-      await writeFile(executable, `#!/usr/bin/env node
+      await writeFakeDaemon(executable, `
 require("node:fs").writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
 console.log(JSON.stringify({...${JSON.stringify(ready)}, pid: process.pid}));
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 setInterval(() => {}, 1000);
 `);
-      await chmod(executable, 0o755);
       return {executable, argumentsPath};
     };
 
