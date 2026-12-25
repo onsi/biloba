@@ -97,6 +97,10 @@ func launchAttempt(parent context.Context, opts LaunchOptions, timeout time.Dura
 	if err != nil {
 		return nil, err
 	}
+	if err := prepareProfile(profile); err != nil {
+		removeDir(profile)
+		return nil, fmt.Errorf("prepare Chrome's profile directory: %w", err)
+	}
 	processes := newChromeProcesses(profile, opts.Logf)
 	allocator := append([]chromedp.ExecAllocatorOption{
 		chromedp.UserDataDir(profile),

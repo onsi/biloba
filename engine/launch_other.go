@@ -19,4 +19,6 @@ func (*chromeProcesses) started(*os.Process) {}
 
 func (*chromeProcesses) end(bool) {}
 
+func prepareProfile(string) error { return nil }
+
 func removeDir(dir string) { _ = os.RemoveAll(dir) }

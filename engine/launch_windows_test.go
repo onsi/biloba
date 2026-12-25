@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/chromedp/chromedp"
 	. "github.com/onsi/ginkgo/v2"
@@ -94,5 +95,53 @@ var _ = Describe("a session's download directory on Windows", func() {
 		Expect(session.Close()).To(Succeed())
 
 		Expect(dir).NotTo(BeADirectory())
+	})
+})
+
+// failedSignIns is Windows' count of failed sign-ins to the current user's account, which locks the
+// account when it gets high enough.  The Security event log lists each one, but takes an administrator
+// to read.
+func failedSignIns() (uint32, error) {
+	// USER_INFO_2, which x/sys/windows does not define.
+	type userInfo struct {
+		Name, Password                                               *uint16
+		PasswordAge, Privilege                                       uint32
+		HomeDir, Comment                                             *uint16
+		Flags                                                        uint32
+		ScriptPath                                                   *uint16
+		AuthFlags                                                    uint32
+		FullName, UserComment, Parameters, Workstations              *uint16
+		LastLogon, LastLogoff, AccountExpires, MaxStorage, WeekUnits uint32
+		LogonHours                                                   *byte
+		BadPasswordCount, LogonCount                                 uint32
+	}
+	name, err := windows.UTF16PtrFromString(os.Getenv("USERNAME"))
+	if err != nil {
+		return 0, err
+	}
+	var buffer *byte
+	if err := windows.NetUserGetInfo(nil, name, 2, &buffer); err != nil {
+		return 0, err
+	}
+	defer func() { _ = windows.NetApiBufferFree(buffer) }()
+	return (*userInfo)(unsafe.Pointer(buffer)).BadPasswordCount, nil
+}
+
+var _ = Describe("launching full Chrome on Windows", func() {
+	It("does not try to sign in to Windows as the current user, which could lock them out", func(ctx SpecContext) {
+		before, err := failedSignIns()
+		if err != nil {
+			Skip("this user has no account on this machine for Windows to count failed sign-ins to: " + err.Error())
+		}
+		chrome, err := engine.StartBrowser(ctx, engine.BrowserConfig{Mode: engine.ChromeModeHeadless})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(chrome.Close)
+		session, err := chrome.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		Expect(session.Navigate(ctx, server.URL)).To(Succeed())
+
+		// Chrome tries it as it starts.  The count only goes down when Windows resets it.
+		Consistently(failedSignIns).WithTimeout(time.Second).Should(BeNumerically("<=", before))
 	})
 })

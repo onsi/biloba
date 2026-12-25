@@ -33,6 +33,8 @@ func (c *chromeProcesses) end(started bool) {
 	}
 }
 
+func prepareProfile(string) error { return nil }
+
 func removeDir(dir string) { _ = os.RemoveAll(dir) }
 
 // killProcessesNaming kills the processes whose command line has --user-data-dir=profile as a whole

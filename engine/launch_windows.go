@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -181,6 +182,20 @@ type onFirstRead struct {
 func (r *onFirstRead) Read([]byte) (int, error) {
 	r.once.Do(r.do)
 	return 0, io.EOF
+}
+
+// prepareProfile keeps full Chrome from signing in to Windows as the current user, which counts towards
+// locking them out: by default Windows 11 locks an account for ten minutes after ten failures.
+//
+// Chrome checks whether the user's password is blank by trying a blank one, and remembers the answer in
+// the profile, so with a new profile each launch is one failed sign-in.  It only looks again when the
+// password was changed after the time it remembers (CheckBlankPasswordWithPrefs, in Chromium's
+// chrome/browser/password_manager/password_manager_util_win.cc).  This is that answer in advance: not
+// blank, which is also what Chrome assumes when it cannot tell, as of a time no password change is
+// later than.  Chrome later puts the time of the last change in its place.
+func prepareProfile(profile string) error {
+	const localState = `{"password_manager":{"os_password_blank":false,"os_password_last_changed":"9223372036854775807"}}`
+	return os.WriteFile(filepath.Join(profile, "Local State"), []byte(localState), 0o600)
 }
 
 // removeDir removes a directory Chrome has used: a profile, or a session's downloads.  Windows does not
