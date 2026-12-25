@@ -504,7 +504,7 @@ func (b *Browser) openTabLocked(ctx, opCtx context.Context, browserContextID cdp
 	if err := session.setupDownloads(tabCtx); err != nil {
 		cancelTab()
 		if ownsContext {
-			_ = os.RemoveAll(session.downloadDir)
+			removeDir(session.downloadDir)
 		}
 		return nil, contextError("configure downloads", err)
 	}

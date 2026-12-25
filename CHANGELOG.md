@@ -7,6 +7,7 @@
 ### Fixes
 
 - Go and TypeScript: on Windows, Chrome no longer outlives the process that launched it. Chrome runs in a job object, so Windows ends it and everything it started when that process exits or is killed, and a Chrome that hangs during launch is ended before the retry. The TypeScript client lets `bilobad` shut down by itself rather than killing it, so the temporary profile directory is removed too, also when the process that called `startSharedBrowser` or `connect` exits or is killed.
+- TypeScript: closing a session just after a download began no longer leaves an empty `biloba-engine-downloads-*` directory behind in the temporary directory, which happened mostly on Windows.
 
 ## 0.28.1
 

@@ -33,7 +33,7 @@ func (c *chromeProcesses) end(started bool) {
 	}
 }
 
-func removeProfile(profile string) { _ = os.RemoveAll(profile) }
+func removeDir(dir string) { _ = os.RemoveAll(dir) }
 
 // killProcessesNaming kills the processes whose command line has --user-data-dir=profile as a whole
 // argument, until a few passes in a row find none (a child can fork just as its parent dies).  It is

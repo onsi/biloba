@@ -84,6 +84,7 @@ type Session struct {
 	downloads             map[string]*Download
 	downloadOrder         []string
 	downloadDir           string
+	downloadBegan         time.Time // the last one in this session's browser context, kept on its root
 	networkMu             sync.Mutex
 	networkHandlers       map[string]*networkHandlerEntry
 	networkOrder          []string
@@ -246,7 +247,7 @@ func (s *Session) Close() error {
 	}
 	s.cancel()
 	if s.ownsContext && s.downloadDir != "" {
-		_ = os.RemoveAll(s.downloadDir)
+		s.removeDownloadDir()
 	} else if s.downloadDir != "" {
 		s.removeOwnDownloadArtifacts()
 		if root := s.contextRoot(); root != s {

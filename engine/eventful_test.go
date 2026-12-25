@@ -988,6 +988,23 @@ var _ = Describe("eventful engine state", func() {
 		engine.MarkSessionCrashedForTest(session)
 		Eventually(session.Downloads).WithArguments(engine.DownloadQuery{State: engine.DownloadCancelled}).Should(ContainElement(HaveField("ID", download.ID)))
 	})
+
+	It("leaves no download directory behind when it closes just after a download begins", func(ctx SpecContext) {
+		session, err := browser.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		Expect(session.Navigate(ctx, server.URL)).To(Succeed())
+		_, err = session.Evaluate(ctx, `(() => { const a=document.createElement("a"); a.href="/slow-download"; a.download=""; document.documentElement.append(a); a.click(); })()`)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = session.WaitForDownload(ctx, engine.DownloadQuery{State: engine.DownloadActive}, engine.PollPolicy{Timeout: time.Second, Interval: time.Millisecond})
+		Expect(err).NotTo(HaveOccurred())
+		engine.MarkSessionCrashedForTest(session) // Close refuses while a live page has an active download
+
+		Expect(session.Close()).To(Succeed())
+
+		// Chrome may still be choosing the download's file name, which makes the directory when it is missing.
+		Consistently(engine.SessionDownloadDirForTest(session)).WithTimeout(300 * time.Millisecond).ShouldNot(BeADirectory())
+	})
 })
 
 func stringPtr(value string) *string { return &value }

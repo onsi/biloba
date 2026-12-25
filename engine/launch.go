@@ -111,7 +111,7 @@ func launchAttempt(parent context.Context, opts LaunchOptions, timeout time.Dura
 		cancelAllocator()
 		// The main process is gone now, but a process it started can outlive it.
 		processes.end(started.Load())
-		removeProfile(profile)
+		removeDir(profile)
 	})
 	if opts.Track != nil {
 		opts.Track(cancel)

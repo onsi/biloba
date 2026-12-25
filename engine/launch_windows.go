@@ -183,10 +183,11 @@ func (r *onFirstRead) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
-// removeProfile removes a profile directory.  Windows refuses to delete a file that is open, and can
-// keep one open briefly after the process using it has exited, so this retries.
-func removeProfile(profile string) {
-	for deadline := time.Now().Add(5 * time.Second); os.RemoveAll(profile) != nil && time.Now().Before(deadline); {
+// removeDir removes a directory Chrome has used: a profile, or a session's downloads.  Windows does not
+// remove a directory while a file in it is open, which one can be for a moment after Chrome has exited,
+// so this retries.
+func removeDir(dir string) {
+	for deadline := time.Now().Add(5 * time.Second); os.RemoveAll(dir) != nil && time.Now().Before(deadline); {
 		time.Sleep(20 * time.Millisecond)
 	}
 }

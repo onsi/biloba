@@ -175,6 +175,9 @@ func SessionBrowserContextForTest(session *Session) cdp.BrowserContextID {
 	return session.browserContextID
 }
 
+// SessionDownloadDirForTest is the directory Chrome saves a session's downloads in.
+func SessionDownloadDirForTest(session *Session) string { return session.downloadDir }
+
 // StallAttachForTest holds back every command sent on the next session attached to targetID after its
 // first (the Runtime.enable chromedp's attach starts with), until release is called.  An attach
 // therefore gets through (Target.attachToTarget answers on the browser's session), has Chrome announce

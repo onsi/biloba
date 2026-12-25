@@ -49,7 +49,30 @@ func (s *Session) setupDownloads(ctx context.Context) error {
 	}
 	return ConfigureDownloadsContext(ctx, s.browserContextID, s.downloadDir)
 }
+
+// downloadStartWindow is how long after a download begins Chrome can still be choosing its file name.
+const downloadStartWindow = 250 * time.Millisecond
+
+// removeDownloadDir removes the directory Chrome saves the session's downloads in, once the session's
+// browser context is gone.  Chrome chooses a download's file name on a background thread just after the
+// download begins, whatever has become of the context, and makes the directory again if it is not
+// there, so this keeps removing it until that is over.
+func (s *Session) removeDownloadDir() {
+	removeDir(s.downloadDir)
+	s.downloadMu.Lock()
+	over := s.downloadBegan.Add(downloadStartWindow)
+	s.downloadMu.Unlock()
+	for time.Now().Before(over) {
+		time.Sleep(10 * time.Millisecond)
+		removeDir(s.downloadDir)
+	}
+}
+
 func (s *Session) handleDownloadBegin(event *cdpbrowser.EventDownloadWillBegin) {
+	root := s.contextRoot()
+	root.downloadMu.Lock()
+	root.downloadBegan = time.Now()
+	root.downloadMu.Unlock()
 	if !s.eventsEnabled.Load() {
 		return
 	}

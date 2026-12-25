@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/chromedp/chromedp"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"golang.org/x/sys/windows"
 
 	"github.com/onsi/biloba/engine"
 	"github.com/onsi/biloba/internal/chrometest"
@@ -73,4 +75,24 @@ var _ = Describe("a launcher that is killed on Windows", func() {
 		Entry("when Biloba starts Chrome in its job"),
 		Entry("when the caller's own ModifyCmdFunc replaces Biloba's", launcherModifiesCmdVar+"=1"),
 	)
+})
+
+var _ = Describe("a session's download directory on Windows", func() {
+	It("is removed on Close even when a file in it stays open for a moment, as Chrome's can", func(ctx SpecContext) {
+		session, err := browser.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		dir := engine.SessionDownloadDirForTest(session)
+		path, err := windows.UTF16PtrFromString(filepath.Join(dir, "held"))
+		Expect(err).NotTo(HaveOccurred())
+		file, err := windows.CreateFile(path, windows.GENERIC_WRITE, 0, nil, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
+		Expect(err).NotTo(HaveOccurred())
+		release := time.AfterFunc(300*time.Millisecond, func() { _ = windows.CloseHandle(file) })
+		DeferCleanup(release.Stop)
+		Expect(os.RemoveAll(dir)).NotTo(Succeed(), "Windows does not remove a file that is open")
+
+		Expect(session.Close()).To(Succeed())
+
+		Expect(dir).NotTo(BeADirectory())
+	})
 })
