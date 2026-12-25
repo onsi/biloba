@@ -50,19 +50,28 @@ func (s *Session) setupDownloads(ctx context.Context) error {
 	return ConfigureDownloadsContext(ctx, s.browserContextID, s.downloadDir)
 }
 
-// downloadStartWindow is how long after a download begins Chrome can still be choosing its file name.
-const downloadStartWindow = 250 * time.Millisecond
+// Chrome chooses a download's file name on a background thread just after the download begins, whatever
+// has become of the browser context, and makes the download directory again if it is not there.
+// downloadStartLimit is how long after a download begins that can still be to come, on a slow machine,
+// and downloadStartWindow how long removeDownloadDir then watches for it.
+const (
+	downloadStartLimit  = 5 * time.Second
+	downloadStartWindow = 250 * time.Millisecond
+)
 
 // removeDownloadDir removes the directory Chrome saves the session's downloads in, once the session's
-// browser context is gone.  Chrome chooses a download's file name on a background thread just after the
-// download begins, whatever has become of the context, and makes the directory again if it is not
-// there, so this keeps removing it until that is over.
+// browser context is gone.  When a download began recently it keeps removing it for a moment, in case
+// Chrome makes it again.  The moment counts from the removal: closing the session can take longer than
+// that by itself, so counting from the download's start could leave none.
 func (s *Session) removeDownloadDir() {
 	removeDir(s.downloadDir)
 	s.downloadMu.Lock()
-	over := s.downloadBegan.Add(downloadStartWindow)
+	began := s.downloadBegan
 	s.downloadMu.Unlock()
-	for time.Now().Before(over) {
+	if time.Since(began) > downloadStartLimit {
+		return
+	}
+	for over := time.Now().Add(downloadStartWindow); time.Now().Before(over); {
 		time.Sleep(10 * time.Millisecond)
 		removeDir(s.downloadDir)
 	}
