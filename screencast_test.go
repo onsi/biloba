@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"runtime"
+	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -119,18 +121,27 @@ var _ = Describe("Screencasts", func() {
 	It("sends a static page's current frame and then nothing until it changes", func() {
 		pauseSpinner()
 		rec := b.StartScreencast(biloba.ScreencastOptions{Format: "png"})
+		// On Windows, Chrome sends the frame again now and then while other tabs in the same browser are
+		// busy, so there a frame counts only when its image differs from the one before it.
+		framesSoFar := func() int {
+			frames := rec.FramesSoFarForTest()
+			if runtime.GOOS == "windows" {
+				frames = slices.CompactFunc(slices.Clone(frames), func(a, b biloba.ScreencastFrame) bool { return bytes.Equal(a.Data, b.Data) })
+			}
+			return len(frames)
+		}
 		// A rAF after pausing proves the style committed, not that the compositor drew it, so the first
 		// frame may still be a moving one and the paused frame the second.
 		var n int
 		var since time.Time
 		Eventually(func() bool {
-			if count := len(rec.FramesSoFarForTest()); count != n || since.IsZero() {
+			if count := framesSoFar(); count != n || since.IsZero() {
 				n, since = count, time.Now()
 			}
 			return n >= 1 && time.Since(since) >= 300*time.Millisecond
 		}).WithTimeout(5*time.Second).Should(BeTrue(), func() string { return fmt.Sprintf("a frame arrives and then the count holds still (count %d)", n) })
 		Ω(n).Should(BeNumerically("<=", 2), "at most the moving frame and the paused one")
-		Consistently(func() int { return len(rec.FramesSoFarForTest()) }, 200*time.Millisecond).Should(Equal(n))
+		Consistently(framesSoFar, 200*time.Millisecond).Should(Equal(n))
 
 		b.Click("#repaint")
 		Eventually(func() color.Color {
