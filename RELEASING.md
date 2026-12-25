@@ -71,10 +71,12 @@ done
 
 `biloba`'s `optionalDependencies` pin exact versions, so nothing ever installs `0.0.0`.
 
-`biloba-win32-x64` and `biloba-win32-arm64` are already reserved the same way. The release publishes
-`biloba-win32-x64`, so it needs only the two settings below, and they must be in place before the
-first release that includes it. `biloba-win32-arm64` is not published and `biloba` doesn't depend on
-it, so it needs no trusted publisher.
+`biloba-win32-x64` is already claimed the same way. The release publishes it, so it needs only the
+two settings below, and they must be in place before the first release that includes it.
+
+`biloba-win32-arm64` is not published and `biloba` doesn't depend on it. npm replaced our placeholder
+with its own `0.0.1-security` holding package on 2026-09-23, so shipping Windows on arm64 would mean
+asking npm support for the name first.
 
 Then, for each of the six packages (`biloba`, the four above, and `biloba-win32-x64`), on
 npmjs.com → the package → **Settings**:
