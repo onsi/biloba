@@ -558,8 +558,7 @@ var _ = Describe("lifecycle engine foundations", func() {
 	It("never installs the headless shell unless explicitly opted in", func(ctx SpecContext) {
 		GinkgoT().Setenv(engine.ChromeEnvVar, "")
 		GinkgoT().Setenv("PATH", "")
-		GinkgoT().Setenv("HOME", GinkgoT().TempDir())
-		GinkgoT().Setenv("XDG_CACHE_HOME", GinkgoT().TempDir())
+		DeferCleanup(engine.SetChromeCacheRootsForTest(nil))
 		installedPath := filepath.Join(GinkgoT().TempDir(), engine.ChromeBinaryName())
 		Expect(os.WriteFile(installedPath, []byte("binary"), 0o755)).To(Succeed())
 		calls := 0

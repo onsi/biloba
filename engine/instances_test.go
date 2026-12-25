@@ -4,9 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"runtime"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -140,12 +137,7 @@ var _ = Describe("StartBrowsers", func() {
 	})
 
 	It("fails with the first error, and closes the Chromes that started, when a launch fails", Label("no-browser"), func() {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-			Skip("the stand-in Chrome is a shell script")
-		}
-		script := filepath.Join(GinkgoT().TempDir(), "failing-chrome")
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexit 1\n"), 0o755)).To(Succeed())
-		browsers, err := engine.StartBrowsers(context.Background(), engine.BrowserConfig{ExecutablePath: script}, 2)
+		browsers, err := engine.StartBrowsers(context.Background(), engine.BrowserConfig{ExecutablePath: exitingChrome().Path}, 2)
 		Expect(err).To(HaveOccurred())
 		Expect(browsers).To(BeNil())
 	})

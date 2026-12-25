@@ -281,6 +281,13 @@ var _ = Describe("bilobad", func() {
 	})
 
 	It("parses daemon flags", func() {
+		// parseConfig makes directories absolute, which on Windows adds the drive
+		absolute := func(path string) string {
+			GinkgoHelper()
+			path, err := filepath.Abs(path)
+			Expect(err).NotTo(HaveOccurred())
+			return path
+		}
 		parsed, err := parseConfig([]string{
 			"-chrome-path", "/opt/chrome",
 			"-chrome-mode", "headless-shell",
@@ -299,8 +306,8 @@ var _ = Describe("bilobad", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(parsed).To(Equal(config{
 			chromePath: "/opt/chrome", chromeMode: engine.ChromeModeHeadlessShell,
-			chromeArgs: []string{"--site-per-process", "--lang=en-US"}, autoInstall: true, windowWidth: 640, windowHeight: 480, artifactDir: "/tmp/artifacts",
-			screenshotBaselinesDir: "/tmp/baselines", updateScreenshots: true, screenshotPixelTolerance: 0.02, screenshotChannelTolerance: 8, maxScreenshotBytes: 1024,
+			chromeArgs: []string{"--site-per-process", "--lang=en-US"}, autoInstall: true, windowWidth: 640, windowHeight: 480, artifactDir: absolute("/tmp/artifacts"),
+			screenshotBaselinesDir: absolute("/tmp/baselines"), updateScreenshots: true, screenshotPixelTolerance: 0.02, screenshotChannelTolerance: 8, maxScreenshotBytes: 1024,
 			workers: 1,
 		}))
 	})

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -15,6 +16,15 @@ import (
 	ginkgo "github.com/onsi/ginkgo/v2"
 	gomega "github.com/onsi/gomega"
 )
+
+// connectionRefused is the errno of a refused dial.  Windows has its own, WSAECONNREFUSED, which
+// syscall's ECONNREFUSED is not there.
+var connectionRefused = func() syscall.Errno {
+	if runtime.GOOS == "windows" {
+		return 10061
+	}
+	return syscall.ECONNREFUSED
+}()
 
 // modifyWebSocketURL is the address resolution the Go client's ConnectToChrome keeps from chromedp's
 // remote allocator, which leaves it unexported.  These pin each rule of it without a browser.
@@ -215,7 +225,7 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 			gomega.Expect(err).To(gomega.MatchError(gomega.ContainSubstring("could not dial")))
 			gomega.Expect(err.Error()).To(gomega.ContainSubstring("ws://127.0.0.1:1/devtools/browser/abc"))
 			expectHidden(err, "", "SECRET")
-			gomega.Expect(errors.Is(err, syscall.ECONNREFUSED)).To(gomega.BeTrue(), err.Error())
+			gomega.Expect(errors.Is(err, connectionRefused)).To(gomega.BeTrue(), err.Error())
 		}
 	})
 
@@ -228,7 +238,7 @@ var _ = ginkgo.Describe("modifyWebSocketURL", ginkgo.Label("no-browser"), func()
 			err := allocateError(address, false)
 			expectHidden(err, address, "SECRET", "hunter2", "alice", "frag")
 			gomega.Expect(err.Error()).To(gomega.ContainSubstring("127.0.0.1:1/devtools/browser/abc"), address)
-			gomega.Expect(errors.Is(err, syscall.ECONNREFUSED)).To(gomega.BeTrue(), err.Error())
+			gomega.Expect(errors.Is(err, connectionRefused)).To(gomega.BeTrue(), err.Error())
 		}
 	})
 

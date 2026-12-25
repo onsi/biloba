@@ -97,7 +97,7 @@ var _ = Describe("LocateChrome's cache search", func() {
 		writeFakeShell(biloba2Root, "999.0.0.0", "mac-arm64")
 
 		pathDir := GinkgoT().TempDir()
-		pathBinary := filepath.Join(pathDir, "chrome-headless-shell")
+		pathBinary := filepath.Join(pathDir, engine.ChromeBinaryName())
 		Expect(os.WriteFile(pathBinary, []byte("fake"), 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", pathDir)
 

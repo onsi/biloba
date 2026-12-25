@@ -34,6 +34,23 @@ func silentChrome() chrometest.StandIn {
 	return chrome
 }
 
+// exitingChrome is a stand-in for Chrome that records how it was launched and exits, so a launch fails
+// at once.
+func exitingChrome() chrometest.StandIn {
+	GinkgoHelper()
+	chrome, err := chrometest.Exiting(GinkgoT().TempDir(), GinkgoT().Setenv)
+	Ω(err).ShouldNot(HaveOccurred())
+	return chrome
+}
+
+// wrapperChrome is a wrapper that runs the Chrome at real.
+func wrapperChrome(real string) chrometest.StandIn {
+	GinkgoHelper()
+	chrome, err := chrometest.Wrapping(GinkgoT().TempDir(), GinkgoT().Setenv, real)
+	Ω(err).ShouldNot(HaveOccurred())
+	return chrome
+}
+
 // processesNaming lists the running processes whose command line names path.
 func processesNaming(path string) []string {
 	GinkgoHelper()

@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -223,24 +222,16 @@ var _ = Describe("ChromeInstances", func() {
 	})
 
 	It("launches every Chrome it was asked for, then fails once and writes nothing when they cannot start", Label("no-browser"), func() {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-			Skip("the stand-in Chrome is a shell script")
-		}
 		DeferCleanup(biloba.SetLaunchAttemptTimeoutForTest(time.Second))
 		dir := inScratchDir()
-		launches := filepath.Join(GinkgoT().TempDir(), "launches")
-		script := filepath.Join(GinkgoT().TempDir(), "failing-chrome")
-		// Records each launch's profile directory, then exits without ever printing a DevTools line.
-		Ω(os.WriteFile(script, []byte("#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in --user-data-dir=*) printf '%s\\n' \"${a#--user-data-dir=}\" >> '"+launches+"';; esac; done\nexit 1\n"), 0o755)).Should(Succeed())
+		chrome := exitingChrome()
 		spinUpT := &multiChromeT{bilobaT: newBilobaT(GinkgoT()), process: 1, total: 3}
 
-		connection := biloba.SpinUpChrome(spinUpT, biloba.HeadlessShellPath(script), biloba.ChromeInstances(3))
+		connection := biloba.SpinUpChrome(spinUpT, biloba.HeadlessShellPath(chrome.Path), biloba.ChromeInstances(3))
 
 		Ω(connection).Should(Equal(biloba.ChromeConnection{}))
 		Ω(spinUpT.failures).Should(ConsistOf(ContainSubstring("failed to spin up chrome")))
-		contents, err := os.ReadFile(launches)
-		Ω(err).ShouldNot(HaveOccurred())
-		profiles := strings.Fields(string(contents))
+		profiles := chrome.Profiles()
 		Ω(profiles).Should(HaveLen(3), "one launch per Chrome: this one exits at once, so there is no retry")
 		Ω(profiles[0]).ShouldNot(Equal(profiles[1]), "each launch has its own profile")
 		Ω(profiles[0]).ShouldNot(Equal(profiles[2]))

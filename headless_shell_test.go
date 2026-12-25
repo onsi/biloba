@@ -8,6 +8,7 @@ import (
 
 	"github.com/onsi/biloba"
 	"github.com/onsi/biloba/engine"
+	"github.com/onsi/biloba/internal/chrometest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -52,7 +53,7 @@ var _ = Describe("locating chrome-headless-shell", Label("no-browser"), func() {
 		os.Unsetenv("BILOBA_CHROME_HEADLESS_SHELL")
 		GinkgoT().Setenv("PATH", "")
 		cacheRoot := filepath.Join(GinkgoT().TempDir(), ".cache", "puppeteer")
-		GinkgoT().Setenv("HOME", filepath.Dir(filepath.Dir(cacheRoot)))
+		chrometest.IsolateCaches(filepath.Dir(filepath.Dir(cacheRoot)), GinkgoT().Setenv)
 		fake := filepath.Join(cacheRoot, "chrome-headless-shell", "999.0.0", "chrome-headless-shell-test", biloba.HeadlessShellBinaryNameForTest())
 		Expect(os.MkdirAll(filepath.Dir(fake), 0o755)).To(Succeed())
 		Expect(os.WriteFile(fake, []byte("#!/bin/sh\n"), 0o755)).To(Succeed())
@@ -65,8 +66,7 @@ var _ = Describe("chrome-headless-shell acquisition helpers", Label("no-browser"
 	It("delegates local resolution and installation policy to the engine", func() {
 		GinkgoT().Setenv(engine.ChromeEnvVar, "")
 		GinkgoT().Setenv("PATH", "")
-		GinkgoT().Setenv("HOME", GinkgoT().TempDir())
-		GinkgoT().Setenv("XDG_CACHE_HOME", GinkgoT().TempDir())
+		chrometest.IsolateCaches(GinkgoT().TempDir(), GinkgoT().Setenv)
 		calls := []bool{}
 		restore := biloba.SetHeadlessShellResolverForTest(func(_ context.Context, explicit string, autoInstall bool) (string, bool, error) {
 			Expect(explicit).To(Equal("/configured/shell"))

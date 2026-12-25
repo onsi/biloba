@@ -1,8 +1,6 @@
 package engine_test
 
 import (
-	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -93,12 +91,7 @@ var _ = Describe("the browser product", func() {
 	})
 
 	It("names the executable Chrome is running, beside the wrapper it was launched through", func(ctx SpecContext) {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-			Skip("the wrapper is a shell script")
-		}
-		shell := chromePath()
-		wrapper := filepath.Join(GinkgoT().TempDir(), "wrapper-chrome")
-		Expect(os.WriteFile(wrapper, []byte("#!/bin/sh\nexec '"+shell+"' \"$@\"\n"), 0o755)).To(Succeed())
+		wrapper := wrapperChrome(chromePath()).Path
 
 		wrapped, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: wrapper})
 		Expect(err).NotTo(HaveOccurred())
@@ -122,23 +115,13 @@ var _ = Describe("the --enable-unsafe-swiftshader launch flag", Label("no-browse
 	// exits, so the launch fails fast and the spec reads exactly what StartBrowser passed.
 	launchedArguments := func(ctx SpecContext, config engine.BrowserConfig) []string {
 		GinkgoHelper()
-		dir := GinkgoT().TempDir()
-		record := filepath.Join(dir, "arguments")
-		script := filepath.Join(dir, "recording-chrome")
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '"+record+"'\nexit 1\n"), 0o755)).To(Succeed())
-		config.ExecutablePath = script
+		chrome := exitingChrome()
+		config.ExecutablePath = chrome.Path
 		_, err := engine.StartBrowser(ctx, config)
 		Expect(err).To(HaveOccurred())
-		contents, err := os.ReadFile(record)
-		Expect(err).NotTo(HaveOccurred())
-		return strings.Fields(string(contents))
+		Expect(chrome.Launches()).To(HaveLen(1))
+		return chrome.Launches()[0].Arguments
 	}
-
-	BeforeEach(func() {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-			Skip("the stand-in Chrome is a shell script")
-		}
-	})
 
 	boolPtr := func(v bool) *bool { return &v }
 

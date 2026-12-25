@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -29,24 +28,17 @@ var _ = Describe("SpinUpChrome and --enable-unsafe-swiftshader", Label("no-brows
 	// exits, so the launch fails fast and the spec reads what SpinUpChrome passed.
 	launchedArguments := func(options ...biloba.SpinUpOption) []string {
 		GinkgoHelper()
-		dir := GinkgoT().TempDir()
-		record := filepath.Join(dir, "arguments")
-		script := filepath.Join(dir, "recording-chrome")
-		Ω(os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '"+record+"'\nexit 1\n"), 0o755)).Should(Succeed())
-		GinkgoT().Setenv("BILOBA_CHROME", script)
-		options = append(options, biloba.HeadlessShellPath(script))
+		chrome := exitingChrome()
+		GinkgoT().Setenv("BILOBA_CHROME", chrome.Path)
+		options = append(options, biloba.HeadlessShellPath(chrome.Path))
 		biloba.SpinUpChrome(newBilobaT(GinkgoT()), options...)
-		contents, err := os.ReadFile(record)
-		Ω(err).ShouldNot(HaveOccurred())
-		return strings.Fields(string(contents))
+		Ω(chrome.Launches()).Should(HaveLen(1))
+		return chrome.Launches()[0].Arguments
 	}
 
 	var optOut = chromedp.Flag(engine.UnsafeSwiftShaderFlag, false)
 
 	BeforeEach(func() {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-			Skip("the stand-in Chrome is a shell script")
-		}
 		DeferCleanup(biloba.SetLaunchAttemptTimeoutForTest(time.Second))
 		GinkgoT().Setenv("BILOBA_INTERACTIVE", "")
 	})
@@ -313,15 +305,11 @@ var _ = Describe("the notice naming the Chrome", func() {
 	})
 
 	It("names the executable Chrome is running, not the wrapper it was launched through", func() {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-			Skip("the wrapper is a shell script")
-		}
 		// The Chrome the suite is already running, launched again in the suite's own mode, so
 		// nothing is installed.
 		running := b.ChromeConnection.ChromePath
 		Ω(running).ShouldNot(BeEmpty(), "the suite's connection names the Chrome it runs")
-		wrapper := filepath.Join(GinkgoT().TempDir(), "wrapper-chrome")
-		Ω(os.WriteFile(wrapper, []byte("#!/bin/sh\nexec '"+running+"' \"$@\"\n"), 0o755)).Should(Succeed())
+		wrapper := wrapperChrome(running).Path
 		options := []biloba.SpinUpOption{biloba.HeadlessShellPath(wrapper)}
 		if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") != "" {
 			options = []biloba.SpinUpOption{biloba.HighFidelityHeadless(), biloba.ChromeFlags(chromedp.NoSandbox, chromedp.ExecPath(wrapper))}

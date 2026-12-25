@@ -24,6 +24,23 @@ func silentChrome(real string) chrometest.StandIn {
 	return chrome
 }
 
+// exitingChrome is a stand-in for Chrome that records how it was launched and exits, so a launch fails
+// at once.
+func exitingChrome() chrometest.StandIn {
+	GinkgoHelper()
+	chrome, err := chrometest.Exiting(GinkgoT().TempDir(), GinkgoT().Setenv)
+	Expect(err).NotTo(HaveOccurred())
+	return chrome
+}
+
+// wrapperChrome is a wrapper that runs the Chrome at real.
+func wrapperChrome(real string) chrometest.StandIn {
+	GinkgoHelper()
+	chrome, err := chrometest.Wrapping(GinkgoT().TempDir(), GinkgoT().Setenv, real)
+	Expect(err).NotTo(HaveOccurred())
+	return chrome
+}
+
 // processesNaming lists the running processes whose command line names path.
 func processesNaming(path string) []string {
 	GinkgoHelper()
@@ -155,10 +172,9 @@ var _ = Describe("launching Chrome", func() {
 	})
 
 	It("does not retry a launch that fails for another reason", func(ctx SpecContext) {
-		chrome, err := chrometest.Exiting(GinkgoT().TempDir(), GinkgoT().Setenv)
-		Expect(err).NotTo(HaveOccurred())
+		chrome := exitingChrome()
 
-		_, err = engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chrome.Path})
+		_, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chrome.Path})
 
 		var engineErr *engine.Error
 		Expect(errors.As(err, &engineErr)).To(BeTrue())
