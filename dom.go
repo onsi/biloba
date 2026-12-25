@@ -1808,7 +1808,7 @@ MiddleClick() middle-clicks (auxiliary-clicks) the first element matching select
 
 	tab.MiddleClick("#row")
 
-it polls by default until the element exists, is visible, and is enabled, then middle-clicks it (fast mode dispatches mousedown/mouseup/auxclick events; realistic mode dispatches a real middle-button mouse click) - failing the spec if that never happens before the timeout.  Opt out with [Biloba.Immediate], or tune the wait with [Biloba.WithTimeout]/[Biloba.WithPolling]/[Biloba.WithContext].
+it polls by default until the element exists, is visible, and is enabled, then middle-clicks it (fast mode dispatches mousedown/mouseup/auxclick events; realistic mode dispatches a real middle-button mouse click, which on Windows starts autoscroll and fires no auxclick when what is under the pointer scrolls and the page does not prevent the mousedown) - failing the spec if that never happens before the timeout.  Opt out with [Biloba.Immediate], or tune the wait with [Biloba.WithTimeout]/[Biloba.WithPolling]/[Biloba.WithContext].
 
 When invoked with no selector, tab.MiddleClick() returns a Gomega matcher:
 

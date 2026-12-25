@@ -1,11 +1,12 @@
 package biloba_test
 
 import (
-	"github.com/onsi/biloba"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/onsi/biloba"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -285,9 +286,22 @@ var _ = Describe("BeClickable and realistic interactions", func() {
 	})
 
 	Describe("realistic MiddleClick", func() {
-		It("dispatches a real middle-button click that fires auxclick", func() {
+		It("dispatches a real middle-button click that fires auxclick, except on Windows, where it starts Chrome's autoscroll instead", func() {
 			b.Realistic().MiddleClick("#aux-btn")
+			if runtime.GOOS == "windows" {
+				// the page scrolls, so this is what a user's middle click does there: the press starts
+				// autoscroll, and Chrome sends the page no auxclick
+				Eventually("#aux-events").Should(b.HaveInnerText("mousedown mouseup"))
+				Consistently("#aux-result", 200*time.Millisecond).Should(b.HaveInnerText("no"))
+				return
+			}
 			Eventually("#aux-result").Should(b.HaveInnerText("middle"))
+			Expect("#aux-events").To(b.HaveInnerText("mousedown mouseup auxclick"))
+		})
+
+		It("fires auxclick on every platform when the page prevents the mousedown, which stops autoscroll", func() {
+			b.Realistic().MiddleClick("#aux-guarded-btn")
+			Eventually("#aux-events").Should(b.HaveInnerText("mousedown mouseup auxclick"))
 		})
 	})
 

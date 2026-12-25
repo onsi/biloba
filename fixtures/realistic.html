@@ -18,6 +18,8 @@
   <!-- middle-click and modifier-click targets, positioned near the top so they're in view -->
   <button id="aux-btn">Middle me</button>
   <span id="aux-result">no</span>
+  <button id="aux-guarded-btn">Middle me, no autoscroll</button>
+  <span id="aux-events"></span>
   <button id="mod-btn">Modify me</button>
   <span id="mod-result">no</span>
   <button id="tap-btn">Tap me</button>
@@ -166,6 +168,12 @@
     document.getElementById('bottom-scroll-box').addEventListener('wheel', () => set('bottom-wheel-result', 'wheeled'));
     document.getElementById('click-pad').addEventListener('click', (e) => { const r = document.getElementById('click-pad').getBoundingClientRect(); set('click-pad-result', Math.round(e.clientX - r.left) + ',' + Math.round(e.clientY - r.top)); });
     document.getElementById('aux-btn').addEventListener('auxclick', (e) => { if (e.button === 1) set('aux-result', 'middle'); });
+    document.getElementById('aux-guarded-btn').addEventListener('mousedown', (e) => e.preventDefault());
+    for (const id of ['aux-btn', 'aux-guarded-btn']) {
+      for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+        document.getElementById(id).addEventListener(type, (e) => { const log = document.getElementById('aux-events'); if (e.button === 1) log.textContent = (log.textContent + ' ' + type).trim(); });
+      }
+    }
     document.getElementById('tap-btn').addEventListener('touchend', () => set('tap-result', 'tapped'));
     document.getElementById('mod-btn').addEventListener('click', (e) => {
       let mods = [];

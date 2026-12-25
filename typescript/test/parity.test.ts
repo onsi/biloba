@@ -786,6 +786,22 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     });
   });
 
+  it("middle-clicks with auxclick, except on Windows, where the click starts Chrome's autoscroll unless the page prevents its mousedown", async () => {
+    const tab = await browser.openSession();
+    try {
+      await tab.navigate(`${baseUrl}/realistic.html`);
+      await tab.locator("#aux-guarded-btn").realistic().middleClick();
+      await tab.locator("#aux-events").expectText("mousedown mouseup auxclick");
+
+      await tab.navigate(`${baseUrl}/realistic.html`);
+      await tab.locator("#aux-btn").realistic().middleClick();
+      await tab.locator("#aux-events").expectText(process.platform === "win32" ? "mousedown mouseup" : "mousedown mouseup auxclick");
+      await tab.locator("#aux-result").expectText(process.platform === "win32" ? "no" : "middle");
+    } finally {
+      await tab.close();
+    }
+  });
+
   describe("saying why a realistic click was refused", () => {
     let tab: Session;
     const fast = {timeoutMs: 300, intervalMs: 5};
