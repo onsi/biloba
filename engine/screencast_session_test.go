@@ -29,8 +29,9 @@ var _ = Describe("Session screencasts", func() {
 		Expect(session.Navigate(ctx, fixtures.URL+"/screencast.html")).To(Succeed())
 	})
 
-	// Full Chrome can go a few hundred milliseconds without a frame while other tabs are busy, so the
-	// specs wait for frames rather than sleeping for a fixed time.
+	// Chrome can go a few hundred milliseconds without a frame while other tabs are busy, and seconds
+	// while a suite's Chromes are all starting, so the specs wait for frames rather than sleeping for a
+	// fixed time.
 	waitForFrames := func(framesSoFar func() int, n int) {
 		GinkgoHelper()
 		Eventually(framesSoFar).WithTimeout(5 * time.Second).Should(BeNumerically(">=", n))
@@ -151,7 +152,7 @@ var _ = Describe("Session screencasts", func() {
 		id, err := tab.StartScreencast(ctx, engine.ScreencastParams{})
 		Expect(err).NotTo(HaveOccurred())
 		// a frame was delivered, so a delivery goroutine ran
-		Eventually(engine.ScreencastFramesSoFarForTest(tab, id)).Should(BeNumerically(">", 0))
+		waitForFrames(engine.ScreencastFramesSoFarForTest(tab, id), 1)
 
 		// as a popup closing itself would: nothing in Biloba stops or closes the recording
 		_, err = chromedp.CallBrowser(engine.SessionContextForTest(session), target.CloseTarget, target.CloseTargetParams{TargetID: tab.TargetID()})

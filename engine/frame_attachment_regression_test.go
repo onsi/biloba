@@ -28,7 +28,7 @@ var _ = Describe("frame attachment cancellation", func() {
 		// document would never start.
 		isolatedBrowser, err := engine.StartBrowser(ctx, engine.BrowserConfig{
 			ExecutablePath: chromePath(),
-			Arguments:      []string{"--site-per-process", "--host-resolver-rules=MAP replacement.test 127.0.0.1"},
+			Arguments:      []string{"--site-per-process", "--host-resolver-rules=MAP replacement.test 127.0.0.1", ignoreSystemProxy},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(isolatedBrowser.Close)

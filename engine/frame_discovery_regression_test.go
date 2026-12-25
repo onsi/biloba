@@ -14,6 +14,11 @@ import (
 	"github.com/onsi/biloba/engine"
 )
 
+// ignoreSystemProxy keeps the machine's proxy settings out of a spec that gives a made-up host to
+// Chrome.  Windows detects proxies automatically by default, which can hold up the first request to a
+// host that is not loopback for seconds.  chrome-headless-shell does not know --no-proxy-server.
+const ignoreSystemProxy = "--no-system-proxy-config-service"
+
 var _ = Describe("frame discovery regressions", func() {
 	It("discovers a same-server sandboxed frame whose opaque origin blocks parent DOM access", func(ctx SpecContext) {
 		sandboxServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -103,7 +108,7 @@ var _ = Describe("frame discovery regressions", func() {
 
 		isolatedBrowser, err := engine.StartBrowser(ctx, engine.BrowserConfig{
 			ExecutablePath: chromePath(),
-			Arguments:      []string{"--site-per-process", "--host-resolver-rules=MAP healthy.test 127.0.0.1", "--no-proxy-server"},
+			Arguments:      []string{"--site-per-process", "--host-resolver-rules=MAP healthy.test 127.0.0.1", ignoreSystemProxy},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(isolatedBrowser.Close)
