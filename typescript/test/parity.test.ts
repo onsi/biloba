@@ -458,9 +458,9 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
     });
 
     // Chrome 159 dropped the implicit SwiftShader fallback.  Full headless Chrome can render on a
-    // hardware GPU instead (it does on macOS), which keeps WebGL without the flag, and an older shell
-    // still falls back to SwiftShader.
-    it.skipIf(highFidelity)("has no context when chromeSwiftShader: false turns the flag off, on a Chrome with no GPU fallback", async (context) => {
+    // hardware GPU instead (it does on macOS and Windows), which keeps WebGL without the flag, and an
+    // older shell still falls back to SwiftShader.
+    it.skipIf(highFidelity)("has no context when chromeSwiftShader: false turns the flag off, except on Windows, which has a software renderer of its own", async (context) => {
       const major = Number(/\/(\d+)\./.exec(sharedBrowser.launch.chromeProduct ?? "")?.[1]);
       if (!(major >= 159)) context.skip();
       const isolated = await startSharedBrowser({executable: daemonExecutable!, chromeSwiftShader: false, output: () => {}});
@@ -469,26 +469,34 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         worker = await connect({daemonExecutable: daemonExecutable!, chromeConnection: isolated.connection, artifactDir});
         const tab = await worker.openSession();
         await tab.navigate(`${baseUrl}/webgl.html`);
-        expect(await tab.evaluate("window.webglOK")).toBe(false);
+        const windows = process.platform === "win32";
+        expect(await tab.evaluate("window.webglOK")).toBe(windows);
+        // WARP, the software renderer that is part of Direct3D 11
+        if (windows) expect(await tab.evaluate<string>("window.webglRenderer")).toContain("Microsoft Basic Render Driver");
       } finally {
         await worker?.close();
         await isolated.stop();
       }
     });
 
-    // Only macOS is known to have a GPU here; Linux CI runners have none.  The high-fidelity lane is
-    // skipped because its default browser is full headless Chrome, which renders on the GPU on macOS
-    // without being asked, so the "SwiftShader by default" half only holds for chrome-headless-shell.
-    it.skipIf(process.platform !== "darwin" || highFidelity)("renders on the GPU, not in SwiftShader, when chromeGPU: true, and in SwiftShader by default", async () => {
-      const rendererOf = async (host: Browser) => {
-        const tab = await host.openSession();
-        try {
-          await tab.navigate(`${baseUrl}/webgl.html`);
-          return await tab.evaluate<string>("window.webglRenderer");
-        } finally {
-          await tab.close();
-        }
-      };
+    const rendererOf = async (host: Browser) => {
+      const tab = await host.openSession();
+      try {
+        await tab.navigate(`${baseUrl}/webgl.html`);
+        return await tab.evaluate<string>("window.webglRenderer");
+      } finally {
+        await tab.close();
+      }
+    };
+
+    // Skipped in the high-fidelity lane because full headless Chrome renders on the GPU on macOS and
+    // Windows without being asked, and on Linux because CI runners have no GPU to leave unused.
+    it.skipIf(process.platform === "linux" || highFidelity)("renders in SwiftShader by default, whether or not there is a GPU", async () => {
+      expect(await rendererOf(browser)).toContain("SwiftShader");
+    });
+
+    // A Linux or Windows machine may have no GPU, as CI runners do not; only a Mac is known to have one.
+    it.skipIf(process.platform !== "darwin")("renders on the GPU, not in SwiftShader, when chromeGPU: true", async () => {
       const accelerated = await startSharedBrowser({executable: daemonExecutable!, chromeGPU: true, output: () => {}});
       let worker: Browser | undefined;
       try {
@@ -499,7 +507,6 @@ describe.skipIf(process.env.BILOBA_SKIP_PARITY === "true")("Go and TypeScript pa
         await worker?.close();
         await accelerated.stop();
       }
-      expect(await rendererOf(browser)).toContain("SwiftShader");
     });
 
     it("names the Chrome in the failure diagnostics", async () => {

@@ -196,31 +196,38 @@ var _ = Describe("WebGL in the default headless browser", func() {
 		Expect(created).To(BeTrue())
 	})
 
-	It("renders in SwiftShader, and on the GPU once GPU is true", func(ctx SpecContext) {
-		if runtime.GOOS != "darwin" {
-			Skip("no hardware renderer to assert on: only macOS is known to have a GPU here, and Linux CI runners have none")
+	// rendererOf is the renderer behind a WebGL context in browser, or nil when it has no WebGL.
+	rendererOf := func(ctx SpecContext, browser *engine.Browser) any {
+		GinkgoHelper()
+		session, err := browser.OpenSession(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(session.Close)
+		Expect(session.Navigate(ctx, server.URL)).To(Succeed())
+		renderer, err := session.Evaluate(ctx, `(() => { const gl = document.createElement("canvas").getContext("webgl"); if (!gl) return null; const info = gl.getExtension("WEBGL_debug_renderer_info"); return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })()`)
+		Expect(err).NotTo(HaveOccurred())
+		return renderer
+	}
+
+	It("renders in SwiftShader by default, whether or not there is a GPU", func(ctx SpecContext) {
+		if runtime.GOOS == "linux" {
+			Skip("no GPU to leave unused: the Linux machines this runs on, CI runners, have none")
 		}
-		rendererOf := func(browser *engine.Browser) string {
-			GinkgoHelper()
-			session, err := browser.OpenSession(ctx)
-			Expect(err).NotTo(HaveOccurred())
-			DeferCleanup(session.Close)
-			Expect(session.Navigate(ctx, server.URL)).To(Succeed())
-			renderer, err := session.Evaluate(ctx, `(() => { const gl = document.createElement("canvas").getContext("webgl"); if (!gl) return ""; const info = gl.getExtension("WEBGL_debug_renderer_info"); return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })()`)
-			Expect(err).NotTo(HaveOccurred())
-			return renderer.(string)
+		plain, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath()})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(plain.Close)
+		Expect(rendererOf(ctx, plain)).To(ContainSubstring("SwiftShader"))
+	})
+
+	It("renders on the GPU once GPU is true", func(ctx SpecContext) {
+		if runtime.GOOS != "darwin" {
+			Skip("a Linux or Windows machine may have no GPU, as CI runners do not; only a Mac is known to have one")
 		}
 		on := true
 		accelerated, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath(), GPU: &on})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(accelerated.Close)
-		Expect(rendererOf(accelerated)).NotTo(ContainSubstring("SwiftShader"), "Chrome rendered WebGL in SwiftShader where this Mac's GPU was expected even with GPU: true: it could not use the GPU, as in a VM or with a blocklisted GPU")
+		Expect(rendererOf(ctx, accelerated)).NotTo(Or(BeNil(), BeEmpty(), ContainSubstring("SwiftShader")), "Chrome rendered WebGL in SwiftShader where this Mac's GPU was expected even with GPU: true: it could not use the GPU, as in a VM or with a blocklisted GPU")
 		Expect(accelerated.LaunchMetadata().Arguments).To(ContainElement("--" + engine.GPUFlag))
-
-		plain, err := engine.StartBrowser(ctx, engine.BrowserConfig{ExecutablePath: chromePath()})
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(plain.Close)
-		Expect(rendererOf(plain)).To(ContainSubstring("SwiftShader"))
 	})
 
 	It("reports the product and the flag in the launch metadata", func() {
@@ -236,7 +243,7 @@ var _ = Describe("WebGL in the default headless browser", func() {
 		Expect(own.LaunchMetadata().Arguments).To(ConsistOf("--" + engine.UnsafeSwiftShaderFlag))
 	})
 
-	It("has no WebGL when SwiftShader is forced off, on a Chrome that has no GPU fallback", func(ctx SpecContext) {
+	It("does not render in SwiftShader when it is forced off: there is no WebGL, except on Windows, which has a software renderer of its own", func(ctx SpecContext) {
 		// Chrome 159 dropped the implicit SwiftShader fallback; an older shell still falls back, which
 		// says nothing about the flag.
 		off := false
@@ -248,14 +255,11 @@ var _ = Describe("WebGL in the default headless browser", func() {
 		if major < 159 {
 			Skip("this Chrome still falls back to SwiftShader without the flag")
 		}
-		session, err := isolated.OpenSession(ctx)
-		Expect(err).NotTo(HaveOccurred())
-		DeferCleanup(session.Close)
-		Expect(session.Navigate(ctx, server.URL)).To(Succeed())
-
-		created, err := session.Evaluate(ctx, `document.createElement("canvas").getContext("webgl") !== null`)
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(created).To(BeFalse())
+		if runtime.GOOS == "windows" {
+			// WARP, the software renderer that is part of Direct3D 11
+			Expect(rendererOf(ctx, isolated)).To(ContainSubstring("Microsoft Basic Render Driver"))
+			return
+		}
+		Expect(rendererOf(ctx, isolated)).To(BeNil())
 	})
 })

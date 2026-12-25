@@ -264,7 +264,7 @@ func ChromeSandbox(enabled bool) SpinUpOption {
 /*
 ChromeSwiftShader overrides SpinUpChrome's default for --enable-unsafe-swiftshader, the switch that gives a GPU-less headless Chrome WebGL.
 
-By default SpinUpChrome passes the switch in both headless modes (the default chrome-headless-shell, and HighFidelityHeadless) and leaves it off for headful Chrome.  ChromeSwiftShader(false) never passes it, so a headless Chrome with no GPU has no WebGL; ChromeSwiftShader(true) passes it in any mode.  A raw [ChromeFlags] option still wins over both: ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false)) removes the flag even after ChromeSwiftShader(true).
+By default SpinUpChrome passes the switch in both headless modes (the default chrome-headless-shell, and HighFidelityHeadless) and leaves it off for headful Chrome.  ChromeSwiftShader(false) never passes it, so a headless Chrome with no GPU has no WebGL (except on Windows, where it falls back to the software renderer that is part of Direct3D 11); ChromeSwiftShader(true) passes it in any mode.  A raw [ChromeFlags] option still wins over both: ChromeFlags(chromedp.Flag("enable-unsafe-swiftshader", false)) removes the flag even after ChromeSwiftShader(true).
 
 Read https://onsi.github.io/biloba/#webgl-in-headless-chrome to learn more
 */
@@ -275,7 +275,7 @@ func ChromeSwiftShader(enabled bool) SpinUpOption {
 /*
 ChromeGPU opts in to hardware (GPU) WebGL rendering in headless Chrome by passing --enable-gpu.
 
-It is off by default: on macOS, chrome-headless-shell renders WebGL in software (SwiftShader) even on a machine with a GPU.  ChromeGPU(true) lets it use the GPU, which is far faster for heavy scenes.  SwiftShader stays on as the fallback, so a machine with no GPU still gets WebGL.  GPU output differs from SwiftShader's, and between GPUs and drivers, so b.HaveScreenshot baselines recorded with it on will not match a machine without it.  On macOS full headless Chrome already uses the GPU; on other platforms it may not, and ChromeGPU(true) turns it on.  A raw [ChromeFlags] option wins: ChromeFlags(chromedp.Flag("enable-gpu", false)) removes the flag even after ChromeGPU(true).
+It is off by default: on macOS and Windows, chrome-headless-shell renders WebGL in software (SwiftShader) even on a machine with a GPU.  ChromeGPU(true) lets it use the GPU, which is far faster for heavy scenes.  SwiftShader stays on as the fallback, so a machine with no GPU still gets WebGL.  GPU output differs from SwiftShader's, and between GPUs and drivers, so b.HaveScreenshot baselines recorded with it on will not match a machine without it.  On macOS and Windows full headless Chrome already uses the GPU; on Linux it may not, and ChromeGPU(true) turns it on.  A raw [ChromeFlags] option wins: ChromeFlags(chromedp.Flag("enable-gpu", false)) removes the flag even after ChromeGPU(true).
 
 Read https://onsi.github.io/biloba/#webgl-in-headless-chrome to learn more
 */

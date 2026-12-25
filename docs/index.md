@@ -407,7 +407,9 @@ Attaching to an already-running Chrome (a shared browser, or a WebSocket URL) la
 
 From Chrome 159 a headless Chrome with no GPU no longer falls back to a software renderer for WebGL on its own: `getContext('webgl')` returns `null` ("Could not create a WebGL context, VENDOR = 0xffff, DEVICE = 0xffff") unless Chrome is started with `--enable-unsafe-swiftshader`.  So in both headless modes - the default `chrome-headless-shell` and `HighFidelityHeadless` - `SpinUpChrome` passes that flag by default, and WebGL renders through [SwiftShader](https://github.com/google/swiftshader), a CPU implementation of the graphics APIs.  Headful Chrome (`BILOBA_INTERACTIVE`) is left alone: it has a display and a real GPU.
 
-Chrome calls the flag "unsafe" because SwiftShader's JIT compiler is an attack surface for a hostile page.  A test browser that loads only your own suite's pages does not face that, which is why Biloba turns it on.  If your suite does load content you don't control, or you would rather have no WebGL than software WebGL, turn it off with `ChromeSwiftShader`:
+Windows is different: Direct3D 11 comes with a software renderer of its own, WARP, and Chrome uses it when it has neither a GPU nor SwiftShader.  So on Windows a headless Chrome without the flag still has WebGL, and names its renderer `Microsoft Basic Render Driver`.  Biloba passes the flag there too, so WebGL renders in SwiftShader on every platform.
+
+Chrome calls the flag "unsafe" because SwiftShader's JIT compiler is an attack surface for a hostile page.  A test browser that loads only your own suite's pages does not face that, which is why Biloba turns it on.  If your suite does load content you don't control, or you would rather have no WebGL than software WebGL (which on Windows this does not get you), turn it off with `ChromeSwiftShader`:
 
 ```go
 biloba.SpinUpChrome(GinkgoT(), biloba.ChromeSwiftShader(false)) // never pass --enable-unsafe-swiftshader
@@ -428,13 +430,13 @@ Biloba takes the newest cached `chrome-headless-shell`, so a Chrome release you 
 
 ##### Hardware (GPU) WebGL in headless Chrome
 
-SwiftShader renders on the CPU, so `chrome-headless-shell` draws WebGL in software even on a machine with a GPU (as it does on macOS).  `ChromeGPU(true)` opts in to the GPU by passing `--enable-gpu`:
+SwiftShader renders on the CPU, so `chrome-headless-shell` draws WebGL in software even on a machine with a GPU (as it does on macOS and Windows).  `ChromeGPU(true)` opts in to the GPU by passing `--enable-gpu`:
 
 ```go
 biloba.SpinUpChrome(GinkgoT(), biloba.ChromeGPU(true))
 ```
 
-SwiftShader stays on as the fallback, so a machine with no GPU - a Linux CI runner, say - still gets WebGL, just in software.  On macOS, full headless Chrome (`HighFidelityHeadless`) already uses the GPU without it; on other platforms it may not, and `ChromeGPU(true)` turns it on there.  Headful Chrome has a display and a GPU of its own.  It is off by default.  On one M1 Max a heavy fragment shader took about 1.3 ms per frame on the GPU against about 19.7 ms in SwiftShader, so it is worth turning on for a WebGL-heavy suite.  A suite that is not WebGL-bound gains little: a real ~5,800-spec end-to-end suite ran about 3% faster with the GPU for its non-visual specs, within noise, while its screenshot specs failed against baselines recorded in SwiftShader.
+SwiftShader stays on as the fallback, so a machine with no GPU - a Linux CI runner, say - still gets WebGL, just in software.  On macOS and Windows, full headless Chrome (`HighFidelityHeadless`) already uses the GPU without it; on Linux it may not, and `ChromeGPU(true)` turns it on there.  Headful Chrome has a display and a GPU of its own.  It is off by default.  On one M1 Max a heavy fragment shader took about 1.3 ms per frame on the GPU against about 19.7 ms in SwiftShader, so it is worth turning on for a WebGL-heavy suite.  A suite that is not WebGL-bound gains little: a real ~5,800-spec end-to-end suite ran about 3% faster with the GPU for its non-visual specs, within noise, while its screenshot specs failed against baselines recorded in SwiftShader.
 
 The cost is reproducibility: GPU output differs from SwiftShader's, and from one GPU and driver to the next.  `b.HaveScreenshot` baselines recorded with `ChromeGPU(true)` will not match a machine without it, CI included.  Use it for suites that are WebGL-heavy and do not depend on pixel baselines of WebGL content.
 

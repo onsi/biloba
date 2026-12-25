@@ -156,7 +156,7 @@ var _ = Describe("WebGL", func() {
 
 		BeforeAll(func() {
 			if runtime.GOOS != "darwin" {
-				Skip("no hardware renderer to assert on: only macOS is known to have a GPU here, and Linux CI runners have none")
+				Skip("a Linux or Windows machine may have no GPU, as CI runners do not; only a Mac is known to have one")
 			}
 			spinUpT := newBilobaT(GinkgoT())
 			options := []biloba.SpinUpOption{biloba.AutoInstallHeadlessShell()}
@@ -180,11 +180,11 @@ var _ = Describe("WebGL", func() {
 	})
 
 	It("renders WebGL in SwiftShader by default in chrome-headless-shell, even with a GPU present", func() {
-		if runtime.GOOS != "darwin" {
-			Skip("no GPU to leave unused: only macOS is known to have one here")
+		if runtime.GOOS == "linux" {
+			Skip("no GPU to leave unused: the Linux machines this runs on, CI runners, have none")
 		}
 		if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") != "" {
-			Skip("the high-fidelity lane runs full headless Chrome, which renders on the GPU on macOS without being asked; this spec is about chrome-headless-shell")
+			Skip("the high-fidelity lane runs full headless Chrome, which renders on the GPU on macOS and Windows without being asked; this spec is about chrome-headless-shell")
 		}
 		_, renderer := readWebGL(b)
 		Ω(renderer).Should(ContainSubstring("SwiftShader"))
@@ -192,7 +192,7 @@ var _ = Describe("WebGL", func() {
 
 	It("renders WebGL on the GPU by default in full headless Chrome on macOS, with no ChromeGPU", func() {
 		if runtime.GOOS != "darwin" {
-			Skip("full headless Chrome using the GPU unprompted is known only on macOS")
+			Skip("a Linux or Windows machine may have no GPU, as CI runners do not; only a Mac is known to have one")
 		}
 		if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") == "" {
 			Skip("this suite runs chrome-headless-shell; set BILOBA_TEST_HIGH_FIDELITY to run full headless Chrome")
@@ -234,21 +234,27 @@ var _ = Describe("WebGL", func() {
 
 		It("keeps WebGL on the GPU in full headless Chrome on macOS, which does not need the flag", func() {
 			if runtime.GOOS != "darwin" || os.Getenv("BILOBA_TEST_HIGH_FIDELITY") == "" {
-				Skip("only full headless Chrome on macOS is known to render on the GPU unprompted")
+				Skip("this is about full headless Chrome on a GPU, and only a Mac is known to have one")
 			}
 			ok, renderer := readWebGL(tab)
 			Ω(ok).Should(BeTrue(), "the page could not create a WebGL context")
 			Ω(renderer).ShouldNot(ContainSubstring("SwiftShader"), gpuUnused)
 		})
 
-		It("has no WebGL context, which is what the flag was for", func() {
+		It("has no WebGL context, which is what the flag was for, except on Windows, which has a software renderer of its own", func() {
 			if os.Getenv("BILOBA_TEST_HIGH_FIDELITY") != "" {
-				Skip("full headless Chrome can render on a hardware GPU instead, as it does on macOS, which keeps WebGL without the flag")
+				Skip("full headless Chrome can render on a hardware GPU instead, as it does on macOS and Windows, which keeps WebGL without the flag")
 			}
 			if major < 159 {
 				Skip("this Chrome still falls back to SwiftShader without the flag")
 			}
-			ok, _ := readWebGL(tab)
+			ok, renderer := readWebGL(tab)
+			if runtime.GOOS == "windows" {
+				// WARP, the software renderer that is part of Direct3D 11
+				Ω(ok).Should(BeTrue())
+				Ω(renderer).Should(ContainSubstring("Microsoft Basic Render Driver"))
+				return
+			}
 			Ω(ok).Should(BeFalse())
 		})
 	})
