@@ -15,6 +15,8 @@ mkdir browser && cd browser
 ginkgo bootstrap
 ```
 
+Biloba runs on macOS, Linux, and Windows.
+
 Edit the generated `*_suite_test.go`:
 
 ```go

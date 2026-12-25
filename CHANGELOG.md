@@ -2,6 +2,7 @@
 
 ### Features
 
+- Go: Windows is supported. Biloba's suites now run on Windows x64 in CI.
 - TypeScript: Windows on x64 is supported. `npm install -D vitest biloba` installs the `bilobad` daemon from the new `biloba-win32-x64` package, and the GitHub release carries a `windows_amd64` archive. Windows on arm64 is not supported.
 
 ### Fixes

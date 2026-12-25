@@ -28,7 +28,7 @@ Biloba is currently under development.  Until a v1.0 release is made there are n
 
 ### Bootstrapping Biloba
 
-Biloba requires you use the latest versions of Ginkgo v2 and Gomega to build your test suite.  You can add Biloba to a project via:
+Biloba runs on macOS, Linux, and Windows, and requires you use the latest versions of Ginkgo v2 and Gomega to build your test suite.  You can add Biloba to a project via:
 
 ```bash
 go get github.com/onsi/biloba
@@ -4676,7 +4676,7 @@ That stylesheet goes into **every open shadow root** as well as into the documen
 
 **Scrollbars — not handled.**  Whether a scrollbar is drawn as an overlay or takes real layout width depends on the platform, on an OS setting, and on macOS on whether a mouse happens to be attached.  A classic scrollbar takes width away from the content next to it, so the same page lays out differently and a baseline captured on one machine can be wrong on another for reasons that have nothing to do with your app.  Prefer element captures over whole-page ones where you can — they're clipped to the element's box.  When you do need the whole page, hide the scrollbars yourself: a `::-webkit-scrollbar { display: none }` rule in the page, or `chromedp.Call(b.Context, emulation.SetScrollbarsHidden, emulation.SetScrollbarsHiddenParams{Hidden: true})` through the [chromedp escape hatch](#codechromedpcode-breaking-the-fourth-wall).
 
-**Font rendering across machines — not handled either.**  Text rendering is not portable.  Subpixel antialiasing, hinting, and font fallback all differ between macOS and Linux, so the same page rendered on your Mac and on a Linux CI box produces images that differ in every glyph — which shows up as exactly the scattered diff described above.  The honest model is that **a baseline belongs to the platform that produced it.**  Either generate baselines on the same platform CI runs on, or give each platform its own directory:
+**Font rendering across machines — not handled either.**  Text rendering is not portable.  Subpixel antialiasing, hinting, and font fallback all differ between macOS, Linux, and Windows, so the same page rendered on your Mac and on a Linux CI box produces images that differ in every glyph — which shows up as exactly the scattered diff described above.  The honest model is that **a baseline belongs to the platform that produced it.**  Either generate baselines on the same platform CI runs on, or give each platform its own directory:
 
 ```go
 b = biloba.ConnectToChrome(GinkgoT(),

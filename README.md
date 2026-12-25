@@ -18,7 +18,7 @@ Biloba builds on top of [chromedp](https://github.com/chromedp/chromedp) to brin
 
 It's [blazing fast](#performance) and designed to work [_really_ well with AI toolchains like Claude Code](#using-biloba-with-claude-code).  
 
-Take a look at the [documentation](https://onsi.github.io/biloba) to learn more and [get started](https://onsi.github.io/biloba/#getting-started)!  Biloba tests can be written in Go using Ginkgo, [and in typescript using vitest](#vitest-support) ([quick-start for vitest](https://onsi.github.io/biloba/vitest.html#getting-set-up)).
+Take a look at the [documentation](https://onsi.github.io/biloba) to learn more and [get started](https://onsi.github.io/biloba/#getting-started)!  Biloba runs on macOS, Linux, and Windows.  Biloba tests can be written in Go using Ginkgo, [and in typescript using vitest](#vitest-support) ([quick-start for vitest](https://onsi.github.io/biloba/vitest.html#getting-set-up)).
 
 Or [let Claude Code set it up for you](#using-biloba-with-claude-code).
 
