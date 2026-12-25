@@ -19,11 +19,17 @@ var _ = Describe("Emulation", func() {
 	Describe("SetMedia", func() {
 		// The full-chrome lane follows the OS colour scheme, so the specs read the ambient scheme and
 		// emulate the other one: a hardcoded "dark" would be a no-op on a machine already in dark mode.
+		// The same goes for reduced motion, which Windows Server asks for out of the box.
 		var ambient, other string
+		var ambientMotion, otherMotion string
 		BeforeEach(func() {
 			ambient, other = "light", "dark"
 			if b.Run(`matchMedia("(prefers-color-scheme: dark)").matches`) == true {
 				ambient, other = "dark", "light"
+			}
+			ambientMotion, otherMotion = "no-preference", "reduce"
+			if b.Run(`matchMedia("(prefers-reduced-motion: reduce)").matches`) == true {
+				ambientMotion, otherMotion = "reduce", "no-preference"
 			}
 		})
 
@@ -33,29 +39,29 @@ var _ = Describe("Emulation", func() {
 
 		Describe("emulating and resetting", Ordered, func() {
 			It("emulates the colour scheme, reduced motion, and media type, across navigations", func() {
-				b.SetMedia(biloba.Media{ColorScheme: other, ReducedMotion: "reduce", Type: "print"})
+				b.SetMedia(biloba.Media{ColorScheme: other, ReducedMotion: otherMotion, Type: "print"})
 				Ω(prefers("prefers-color-scheme: " + other)).Should(b.EvaluateTo(true))
-				Ω(prefers("prefers-reduced-motion: reduce")).Should(b.EvaluateTo(true))
+				Ω(prefers("prefers-reduced-motion: " + otherMotion)).Should(b.EvaluateTo(true))
 				Ω(`matchMedia("print").matches`).Should(b.EvaluateTo(true))
 
 				b.Navigate(fixtureServer + "/dom.html")
 				Eventually("#hello").Should(b.Exist())
 				Ω(prefers("prefers-color-scheme: " + other)).Should(b.EvaluateTo(true))
-				Ω(prefers("prefers-reduced-motion: reduce")).Should(b.EvaluateTo(true))
+				Ω(prefers("prefers-reduced-motion: " + otherMotion)).Should(b.EvaluateTo(true))
 			})
 
 			It("resets it for the next spec", func() {
 				Ω(prefers("prefers-color-scheme: " + ambient)).Should(b.EvaluateTo(true))
-				Ω(prefers("prefers-reduced-motion: reduce")).Should(b.EvaluateTo(false))
+				Ω(prefers("prefers-reduced-motion: " + ambientMotion)).Should(b.EvaluateTo(true))
 				Ω(`matchMedia("print").matches`).Should(b.EvaluateTo(false))
 			})
 		})
 
 		It("replaces the previous media rather than merging into it", func() {
-			b.SetMedia(biloba.Media{ColorScheme: other, ReducedMotion: "reduce"})
-			b.SetMedia(biloba.Media{ReducedMotion: "reduce"})
+			b.SetMedia(biloba.Media{ColorScheme: other, ReducedMotion: otherMotion})
+			b.SetMedia(biloba.Media{ReducedMotion: otherMotion})
 			Ω(prefers("prefers-color-scheme: " + ambient)).Should(b.EvaluateTo(true))
-			Ω(prefers("prefers-reduced-motion: reduce")).Should(b.EvaluateTo(true))
+			Ω(prefers("prefers-reduced-motion: " + otherMotion)).Should(b.EvaluateTo(true))
 		})
 
 		It("is per tab", func() {

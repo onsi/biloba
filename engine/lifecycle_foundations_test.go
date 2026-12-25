@@ -327,23 +327,31 @@ var _ = Describe("lifecycle engine foundations", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(session.Close)
 		Expect(session.Navigate(ctx, server.URL)).To(Succeed())
+		// The machine can ask for reduced motion itself, as Windows Server does out of the box.
+		const reducedMotion = `matchMedia("(prefers-reduced-motion: reduce)").matches`
+		ambientReduced, err := session.Evaluate(ctx, reducedMotion)
+		Expect(err).NotTo(HaveOccurred())
+		otherMotion := "reduce"
+		if ambientReduced == true {
+			otherMotion = "no-preference"
+		}
 
 		Expect(session.SetDeviceMetrics(ctx, engine.DeviceMetrics{Width: 390, Height: 844, DeviceScaleFactor: 2, Mobile: true})).To(Succeed())
 		Expect(session.SetLocale(ctx, "fr-FR")).To(Succeed())
 		Expect(session.SetTimezone(ctx, "America/New_York")).To(Succeed())
-		Expect(session.SetMedia(ctx, engine.Media{ColorScheme: "dark", ReducedMotion: "reduce"})).To(Succeed())
-		state, err := session.Evaluate(ctx, `[screen.width, screen.height, devicePixelRatio, matchMedia("(prefers-color-scheme: dark)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches, Intl.DateTimeFormat().resolvedOptions().timeZone]`)
+		Expect(session.SetMedia(ctx, engine.Media{ColorScheme: "dark", ReducedMotion: otherMotion})).To(Succeed())
+		state, err := session.Evaluate(ctx, `[screen.width, screen.height, devicePixelRatio, matchMedia("(prefers-color-scheme: dark)").matches, `+reducedMotion+`, Intl.DateTimeFormat().resolvedOptions().timeZone]`)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(state).To(Equal([]any{float64(390), float64(844), float64(2), true, true, "America/New_York"}))
+		Expect(state).To(Equal([]any{float64(390), float64(844), float64(2), true, ambientReduced != true, "America/New_York"}))
 
 		Expect(session.SetPermissions(ctx, server.URL, map[engine.Permission]engine.PermissionState{engine.PermissionGeolocation: engine.PermissionGranted})).To(Succeed())
 		Expect(session.SetGeolocation(ctx, engine.Geolocation{Latitude: 40.7, Longitude: -74, Accuracy: 10})).To(Succeed())
 
 		Expect(session.Prepare(ctx)).To(Succeed())
 		Expect(session.Navigate(ctx, server.URL)).To(Succeed())
-		reset, err := session.Evaluate(ctx, `[innerWidth === 390, devicePixelRatio === 2, matchMedia("(prefers-color-scheme: dark)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches, Intl.DateTimeFormat().resolvedOptions().timeZone === "America/New_York"]`)
+		reset, err := session.Evaluate(ctx, `[innerWidth === 390, devicePixelRatio === 2, matchMedia("(prefers-color-scheme: dark)").matches, `+reducedMotion+`, Intl.DateTimeFormat().resolvedOptions().timeZone === "America/New_York"]`)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(reset).To(Equal([]any{false, false, false, false, false}))
+		Expect(reset).To(Equal([]any{false, false, false, ambientReduced, false}))
 	})
 
 	It("grants every permission the daemon accepts, camera and microphone included", func(ctx SpecContext) {

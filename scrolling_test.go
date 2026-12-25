@@ -33,6 +33,9 @@ var _ = Describe("Scrolling", func() {
 	})
 
 	It("uses a fixture whose scrollers are smooth", func() {
+		if b.Run(`matchMedia("(prefers-reduced-motion: reduce)").matches`) == true {
+			Skip("this machine has animations turned off, as Windows Server does out of the box, and Chrome then scrolls at once whatever the page asks for")
+		}
 		Ω(b.Run(`(() => { let s = document.querySelector(".scroller"); s.scrollTop = 400; return s.scrollTop })()`)).Should(BeNumerically("<", 400))
 		Ω(b.Run(`(() => { window.scrollTo(0, 400); return window.scrollY })()`)).Should(BeNumerically("<", 400))
 	})
