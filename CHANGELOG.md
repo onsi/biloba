@@ -4,6 +4,10 @@
 
 ### Fixes
 
+### Maintenance
+
+- Go: Biloba requires chromedp v0.25.0 or later, cdproto v0.162.7 or later, Ginkgo v2.40.4 or later and Gomega v1.47.5 or later.
+
 ## 0.29.0
 
 ### Features
