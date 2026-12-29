@@ -133,9 +133,10 @@ top holds the exclusion lists, each entry with a reason) does the work:
   dependencies with newer versions, the `go` directive, `govulncheck`, GitHub Actions whose major
   version is behind the latest (needs an authenticated `gh`; see `DEPS_SKIP_ACTIONS` below), and outdated or
   vulnerable pnpm packages in `typescript/` (`pnpm outdated`, `pnpm audit`).
-- `make deps-update` sets the `go` directive, runs `go get -u ./... && go get -u -t ./... && go mod tidy`,
+- `make deps-update` sets the `go` directive to `1.N.0`, runs `go get -u ./... && go get -u -t ./... && go mod tidy`,
   runs `pnpm update --latest` (keeping `pnpm-lock.yaml` committed) and bumps each action's `@vN` to its
-  latest major. It never commits, tests or pushes.
+  latest major. If a Go dependency needs more than `go 1.N.0`, it restores `go.mod` and `go.sum` and
+  reports the offenders. It never commits, tests or pushes.
 - `make deps` runs `deps-update`, `deps-check`, then the full gates (`make test-all driver-test
   driver-parity driver-e2e packaging-check check-plugins`).
 - `make deps-audit` is run after committing the refresh. It lists every file that differs from
@@ -148,9 +149,10 @@ There is one exit-code contract.  `make deps` runs `scripts/deps.sh all`: update
 
 Modules held in `HELD` in `scripts/deps.sh` (and packages held in `JS_EXCLUDE`), and the "can drop the hold" reports, need a decision each week: keep the hold, or drop it and update.
 
-The support rule: Go supports its two newest releases, and the `go` directive is the older one, at
-the lowest patch release the dependencies need (`go 1.26.x` while 1.27 and 1.26 are supported), so
-Biloba builds on every supported Go.
+The support rule: Go supports its two newest releases, and the `go` directive is always the first
+patch of the older one (`go 1.26.0` while 1.27 and 1.26 are supported), because consumers on an older
+patch than the directive can't use the module. A dependency whose latest release needs anything
+newer, whether a later patch or a newer minor, is held in `HELD` rather than followed.
 Chrome is not pinned in the repository: `chrome-tracking.yml` runs the suite daily against the
 newest Chrome and `chromedp-tracking.yml` against the newest chromedp and cdproto, so `deps-update`
 leaves Chrome alone. `@types/node` is held to the Node major CI builds on.
