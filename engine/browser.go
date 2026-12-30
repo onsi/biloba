@@ -795,16 +795,23 @@ func executorContext(executorCtx, requestCtx context.Context) (context.Context, 
 		baseCancel := cancel
 		cancel = func() { deadlineCancel(); baseCancel() }
 	}
+	end := func() {
+		// Past its deadline, ctx's own timer ends it: cancelling first would report a timeout as a cancellation.
+		if _, ok := requestCtx.Deadline(); ok && errors.Is(requestCtx.Err(), context.DeadlineExceeded) {
+			<-ctx.Done()
+		}
+		cancel()
+	}
 	if requestCtx.Err() != nil {
 		// The goroutine below notices cancellation on its own schedule; a request that is already
 		// cancelled must not reach Chrome in the meantime.
-		cancel()
+		end()
 		return ctx, cancel
 	}
 	go func() {
 		select {
 		case <-requestCtx.Done():
-			cancel()
+			end()
 		case <-ctx.Done():
 		}
 	}()
