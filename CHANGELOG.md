@@ -6,6 +6,11 @@
 
 - TypeScript: `bilobad` no longer sometimes reports work that ran out of time as cancelled (`CANCELLED`, or `context canceled` in a message), for example while listing or waiting for frames and tabs.
 
+### Maintenance
+
+- Go: Biloba can be used with any Go 1.26 release: its `go.mod` asks for Go 1.26.0 instead of 1.26.7.
+- Go: Biloba requires cdproto v0.162.8 or later, Ginkgo v2.41.2 or later and Gomega v1.47.8 or later.
+
 ## 0.29.1
 
 ### Maintenance
