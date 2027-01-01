@@ -4,6 +4,10 @@
 
 ### Fixes
 
+## 0.29.2
+
+### Fixes
+
 - TypeScript: `bilobad` no longer sometimes reports work that ran out of time as cancelled (`CANCELLED`, or `context canceled` in a message), for example while listing or waiting for frames and tabs.
 
 ### Maintenance
